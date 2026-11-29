@@ -1175,7 +1175,7 @@ fn attachments_follow_path_rules_and_save_where_ancestors_are_safe() {
         assert!(env.error().is_some());
         return;
     }
-    assert_eq!(env.notice(), Some("Attachment saved."));
+    assert_eq!(env.notice(), Some("File saved."));
     assert_eq!(std::fs::read(&out).unwrap(), b"attachment-bytes");
     // Never overwrite an existing destination.
     env.act(WsAction::SaveAttachment(rows[0].handle));

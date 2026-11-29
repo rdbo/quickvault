@@ -1,9 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-# Fuzz targets (fuzz/Cargo.toml) and the plan 0070 prototype
-# (prototypes/tauri-leptos) have their own workspaces and lockfiles.
-exclude = ["fuzz", "prototypes"]
+# Fuzz targets (fuzz/Cargo.toml) have their own workspace and lockfile.
+exclude = ["fuzz"]
 
 [workspace.package]
 version = "1.2.1"

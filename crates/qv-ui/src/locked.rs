@@ -546,7 +546,7 @@ fn create(
                 <h2>"Choose a master password"</h2>
                 <p class="muted">"It is the key to this vault. QuickVault cannot reset it, so make it long and memorable."</p>
                 <SecretInput field=LockedField::Password label="Master password" id="password" secret=true disabled=busy rate=true/>
-                {move || crate::input::meter_view(meter.get())}
+                <crate::input::Meter meter=meter/>
                 <SecretInput field=LockedField::Repeat label="Type it again" id="repeat" secret=true disabled=busy/>
                 <Show when=move || mismatch.get()><p class="hint" role="status">"The two passwords do not match yet."</p></Show>
                 <Show when=move || fair.get() && meter.with(Option::is_none)><div class="banner"><Svg icon=Icon::Warn/><span>"This password is fair. Consider a longer, less predictable passphrase."</span></div></Show>

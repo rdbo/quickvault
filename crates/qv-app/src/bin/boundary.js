@@ -29,6 +29,13 @@
   checks.push((await ask(" ".repeat(65537))).error === "too_large");
   checks.push((await ask('{"generation":0,"request":"format_disk"}')).error === "malformed");
   checks.push((await ask('{"generation":0,"request":{"act":{"act":{"go":{"entry":"0123456789abcdef0123456789abcdef"}}}}}')).error === "not_found");
+  // Camera and microphone are refused without an open capture sheet, and
+  // capture bodies without one are refused before use (plan 0075).
+  try { const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true }); s.getTracks().forEach(t => t.stop()); checks.push(false) } catch (e) { checks.push(!!e && e.name === "NotAllowedError") }
+  const captureBody = new Uint8Array(48); captureBody.set([0x51, 0x56, 0x43, 0x31]); captureBody[24] = 1;
+  const askRaw = async body => JSON.parse(new TextDecoder().decode(new Uint8Array(await window.__TAURI_INTERNALS__.invoke("qv", body))));
+  checks.push((await askRaw(captureBody)).error === "not_found");
+  checks.push((await askRaw(captureBody.slice(0, 20))).error === "malformed");
   const media = await fetch("qvmedia://localhost/preview/0123456789abcdef0123456789abcdef").catch(() => null);
   checks.push(!media || media.status === 404);
   const frame = document.createElement("iframe"); frame.src = "https://example.invalid/"; document.body.append(frame);

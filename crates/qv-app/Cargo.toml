@@ -48,8 +48,9 @@ jni = { version = "=0.21.1", default-features = false }
 [target.'cfg(target_os = "linux")'.dependencies]
 qv-platform.workspace = true
 # The WebKitGTK settings and handlers Tauri does not expose (context menu,
-# permission and file-chooser requests); the version wry already uses.
-webkit2gtk = { version = "=2.0.2", optional = true, default-features = false }
+# permission and file-chooser requests); the version and API level wry
+# already uses (`v2_40`: user-media requests and media streams, plan 0075).
+webkit2gtk = { version = "=2.0.2", optional = true, default-features = false, features = ["v2_40"] }
 [build-dependencies]
 tauri-build = { version = "=2.7.4", optional = true , features = [] }
 [dev-dependencies]

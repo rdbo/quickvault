@@ -2,7 +2,7 @@
 
 //! The unlocked shell: sidebar, content, tabs, toasts, confirmations.
 use super::{Ctx, convert, items, pages};
-use crate::controller::View;
+use crate::controller::{Controller, FormEpoch, View};
 use crate::page_read::{Lane, Rows, Spec};
 use crate::workspace::{ConfirmKind, Pane, Screen, WsField};
 use qv_ui_api as api;
@@ -178,6 +178,7 @@ pub(super) fn shell(ctx: &mut Ctx<'_>, view: &View) -> api::Shell {
     };
     let lan = pages::lan(ctx);
     let viewer = items::viewer(ctx);
+    let capture = items::capture(ctx);
     let palette = palette(ctx, root);
     if !vault_screen {
         ctx.ui.copy_menu = None;
@@ -186,11 +187,15 @@ pub(super) fn shell(ctx: &mut Ctx<'_>, view: &View) -> api::Shell {
         ctx.ui.bar_pop = None;
     }
     let confirm = pending.filter(|_| !busy).map(|kind| {
-        confirm(
+        let mut card = confirm(
             kind,
             view.live.weak_seconds,
             c.peek(epoch, |ws| ws.pending_keep()).unwrap_or(false),
-        )
+        );
+        if matches!(kind, ConfirmKind::RemoveAttachment(_)) {
+            card.subject = removal_name(c, epoch, &screen);
+        }
+        card
     });
     let toasts = api::Toasts {
         clipboard: view.live.clipboard,
@@ -229,6 +234,7 @@ pub(super) fn shell(ctx: &mut Ctx<'_>, view: &View) -> api::Shell {
         lan,
         cards: cards(ctx),
         viewer,
+        capture,
         confirm,
         toasts,
         palette,
@@ -315,6 +321,18 @@ fn palette(ctx: &mut Ctx<'_>, root: Option<qv_core::GroupHandle>) -> Option<api:
     })
 }
 
+/// The name of the file a pending removal names (the item page or the
+/// Files screen it was asked from).
+fn removal_name(c: &Controller, epoch: FormEpoch, screen: &Screen) -> Option<Z> {
+    let handle = c.peek(epoch, |ws| ws.pending_removal()).flatten()?;
+    let (Screen::Entry(e) | Screen::Attachments(e)) = screen else {
+        return None;
+    };
+    let rows = c.read(epoch, |s| crate::views::attachments(s, *e))?.ok()?;
+    let name = rows.iter().find(|a| a.handle == handle)?.name.clone();
+    Some(Z::from(name))
+}
+
 /// A confirmation's texts.
 fn confirm(kind: ConfirmKind, seconds: u64, keep: bool) -> api::Confirm {
     let holding = match kind {
@@ -337,8 +355,8 @@ fn confirm(kind: ConfirmKind, seconds: u64, keep: bool) -> api::Confirm {
         ConfirmKind::PurgeExpired(false, _) => format!("Permanently delete the trash items past their retention period?{snapshots}"),
         ConfirmKind::PurgeExpired(true, _) => format!("Vault dates are ahead of this device's clock, so expiry may be wrong. Check the clock first. Permanently delete the expired items anyway?{snapshots}"),
         ConfirmKind::PurgeHistory(_) => format!("Purge this entry's local history? Active versions remain.{snapshots} Unseen concurrent history and independent copies may remain; there is no secure erasure."),
-        ConfirmKind::RemoveAttachment(_) => format!("Permanently remove this attachment?{snapshots} Independent copies may remain; there is no secure erasure."),
-        ConfirmKind::SaveAttachment => "Write this attachment's plaintext to the chosen file? It is not encrypted there, and a failure may leave incomplete plaintext.".to_owned(),
+        ConfirmKind::RemoveAttachment(_) => format!("It is removed from this item for good.{snapshots} Independent copies may remain; there is no secure erasure."),
+        ConfirmKind::SaveAttachment => "Write this file's plaintext to the chosen file? It is not encrypted there, and a failure may leave incomplete plaintext.".to_owned(),
         ConfirmKind::SelfContained => "Include the password slot? Anyone holding this file can try offline master-password guessing, and a later password change does not revoke it.".to_owned(),
         ConfirmKind::Resolve(false) => "Create a new complete version from this choice, covering every version shown? Edits not seen here may still conflict.".to_owned(),
         ConfirmKind::Resolve(true) => "This choice permanently deletes the record's payload and history. Independent copies may remain. Create this resolution?".to_owned(),
@@ -352,8 +370,15 @@ fn confirm(kind: ConfirmKind, seconds: u64, keep: bool) -> api::Confirm {
         ConfirmKind::LargeAttachment(n) => format!("This file is {}. Adding it takes a while and makes the vault that much larger, and previews of large files may be slow. Add it?", crate::views::human_size(n)),
         ConfirmKind::WeakPassword => "This password is weak and could be guessed by an attacker who obtains your vault file. Use it anyway?".to_owned(),
     };
+    let (heading, yes) = match kind {
+        ConfirmKind::RemoveAttachment(_) => ("Remove this file?", "Remove"),
+        _ => ("", ""),
+    };
     api::Confirm {
+        heading: heading.to_owned(),
+        subject: None,
         message,
+        yes: yes.to_owned(),
         weak: kind == ConfirmKind::WeakPassword,
         holding,
         keep,

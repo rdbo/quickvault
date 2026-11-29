@@ -152,22 +152,22 @@ public class PlatformTest extends InstrumentationTestCase {
         java.io.File input=new java.io.File(root,"input.bin");
         try(java.io.FileOutputStream out=new java.io.FileOutputStream(input)){out.write("phone-attachment-canary".getBytes(java.nio.charset.StandardCharsets.UTF_8));}
         click(instrumentation,view,"Synthetic phone entry");
-        click(instrumentation,view,"More actions");click(instrumentation,view,"Attachments");
+        click(instrumentation,view,"More actions");click(instrumentation,view,"Files");
         pick(instrumentation,view,"Choose a file",input,"picked input");
         js(instrumentation,view,"window.qvDeviceFixture.attachmentFields()");
-        click(instrumentation,view,"Add attachment");
-        awaitJs(instrumentation,view,"Array.from(document.querySelectorAll('.row-title, .dev .l b')).some(t=>t.textContent==='phone-canary.bin')","attachment added");
+        click(instrumentation,view,"Add file");
+        awaitJs(instrumentation,view,"Array.from(document.querySelectorAll('.row-title, .fr-name')).some(t=>t.textContent==='phone-canary.bin')","attachment added");
         java.io.File output=new java.io.File(root,"output.bin");
         pick(instrumentation,view,"Choose where to save",output,"picked output");
         // Back and a late native result must not carry a destination to a new screen.
         click(instrumentation,view,"Back");awaitHeading(instrumentation,view,"Synthetic phone entry");
         assertNull("Back forgets the native document",main.qvPickedName());
-        click(instrumentation,view,"More actions");click(instrumentation,view,"Attachments");
+        click(instrumentation,view,"More actions");click(instrumentation,view,"Files");
         awaitJs(instrumentation,view,"!Array.from(document.querySelectorAll('.hint')).some(h=>h.textContent.startsWith('Chosen:'))","Back cleared chosen hint");
         pick(instrumentation,view,"Choose where to save",output,"picked replacement output");
-        click(instrumentation,view,"Save…");
+        click(instrumentation,view,"Save a copy of phone-canary.bin");
         click(instrumentation,view,"Continue");
-        awaitJs(instrumentation,view,"(document.querySelector('.notice')?.textContent||'')==='Attachment saved.'","attachment saved");
+        awaitJs(instrumentation,view,"(document.querySelector('.notice')?.textContent||'')==='File saved.'","attachment saved");
         assertEquals("phone-attachment-canary",new String(java.nio.file.Files.readAllBytes(output.toPath()),java.nio.charset.StandardCharsets.UTF_8));
         // Archive export then merge back through staged ciphertext.
         awaitJs(instrumentation,view,"window.qvDeviceFixture.nav('Archives')","archives");

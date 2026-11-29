@@ -41,6 +41,11 @@ never merely buried in logs. Do not claim that zeroizing RAM erases swap.
 Keep protected values encrypted when idle. Wipe decrypted record buffers after
 building metadata views or completing an edit; do not build a plaintext password
 search index. Metadata is confidential even when marked non-protected.
+Plaintext too large to lock (an in-app capture, 0003 §6.5) is kept sealed in
+ordinary memory: XChaCha20-Poly1305 over 64 KiB blocks under a random key in a
+locked buffer, the block index in the nonce, so that a block cannot be moved;
+only the block being written or read is plaintext, in a protected buffer, and
+dropping the buffer wipes the key (plan 0075).
 
 1.3. The locked-device full-disk-image guarantee requires encrypted OS storage,
 swap and hibernation with keys unavailable to the thief in the relevant locked
@@ -130,6 +135,27 @@ to the request bytes it carries. Media requests on the app's `qvmedia` scheme
 `http://qvmedia.localhost/…`) admit no Origin or only the document's origin;
 Linux may also accept the engine's opaque `null` origin, but never grants it
 CORS access. Do not broaden admission to other schemes, hosts or paths.
+
+Camera and microphone (0009 §1.9; plan 0075): every webview permission
+request is denied, except media capture of exactly the kinds that an open
+in-app capture sheet of an unlocked vault has armed (a photo: the camera; a
+video: camera and microphone; audio: the microphone). Closing the sheet,
+navigation and lock disarm it first. Linux checks the engine's user-media
+request against the armed kinds; Windows answers WebView2's permission
+event the same way; Android grants the webview only armed kinds and only
+after Android's own runtime permission. Device-information, display-capture,
+geolocation and every other request stay denied. Captured data reaches Rust
+through the same command as a binary body: the prefix `QVC1`, a fixed 48-byte
+header (the capture's random 16-byte token, a sequence number, the operation
+and its bounded fields) and the raw payload, all within the 64 KiB body limit
+and checked before any copy; it is never JSON-decoded. A stale token, a
+sequence gap or a replay is refused. Recordings are encoded with WebCodecs,
+never `MediaRecorder`, so no recording becomes blob storage that the engine
+may page to disk; a photo is a canvas JPEG data URL. A recording under
+review plays back from Rust's sealed buffer through the media scheme like a
+preview (0003 §6.4, §6.5). Camera frames, canvas
+copies, encoder buffers and these renderer copies keep the best-effort
+limits of §4.4.
 
 The page renders view models (frames) built in Rust and never receives Rust
 handles: it gets random per-session references that a lock invalidates.
@@ -234,6 +260,12 @@ out of scope. Remotely supplied parser/rendering inputs remain in scope.
 
 ## Changelog
 
+- 2026-11-29: §4: a recording under review plays back through the media
+  scheme like a preview (owner request, plan 0075 D12).
+- 2026-11-29: §1.2: plaintext too large to lock is kept sealed in memory
+  (in-app capture); §4: camera and microphone only for an armed capture
+  sheet, captured data as a bounded binary command body, no recording blobs
+  on Chromium engines (owner request, design delegated, plan 0075).
 - 2026-11-20: §4.3: an open entry's current two-factor code reaches the
   page without a reveal, once per period, dropped on close, lock and hide;
   the stored URI still needs one (owner report, plan 0073).

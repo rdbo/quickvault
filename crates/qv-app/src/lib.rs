@@ -4,8 +4,11 @@
 #[cfg(all(feature = "ui", target_os = "android"))]
 mod android;
 pub mod autofill;
+// The page bridge feeds and shows captures (plan 0075); tests drive it headlessly.
 #[cfg(feature = "desktop")]
 mod bridge;
+#[cfg_attr(not(feature = "desktop"), allow(dead_code))]
+pub mod capture;
 pub mod controller;
 mod documents;
 pub mod editor;
@@ -16,6 +19,8 @@ pub mod lan;
 mod lan_tests;
 mod last_view;
 mod meter;
+#[cfg_attr(not(feature = "desktop"), allow(dead_code))]
+mod mp4;
 mod ops;
 // Native UI read workers are exercised headlessly in tests, but unused in the headless library.
 #[cfg_attr(not(feature = "ui"), allow(dead_code))]

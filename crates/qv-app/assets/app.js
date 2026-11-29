@@ -245,3 +245,42 @@ for(const name of ["focusin","focusout"])document.addEventListener(name,()=>setT
 // inputs never copy (plan 0069).
 const plainField=t=>t instanceof HTMLTextAreaElement||(t instanceof HTMLInputElement&&t.type!=="password");
 for(const name of ["copy","cut"])document.addEventListener(name,event=>{if(!plainField(event.target))event.preventDefault()});
+// A popover menu opens below its control; one that would run past the
+// visible part of its scrolling pane (or the window) opens above the control
+// when there is more room there, and scrolls inside when neither side fits.
+// One that would run past the pane's right edge aligns to the control's
+// right edge instead. A mutation observer's callback runs before the menu is
+// first painted, so nothing jumps. Phone bottom sheets (fixed, no offset
+// parent) and the list's row menus (items.rs `fit_menu`) are left as they are.
+function popBounds(el){
+    let top=0,bottom=window.innerHeight,right=window.innerWidth;
+    for(let p=el.parentElement;p&&p!==document.body;p=p.parentElement){
+        const style=getComputedStyle(p),clips=v=>/(auto|scroll|hidden|clip)/.test(v);
+        if(!clips(style.overflowY)&&!clips(style.overflowX))continue;
+        const r=p.getBoundingClientRect();
+        if(clips(style.overflowY)){top=Math.max(top,r.top);bottom=Math.min(bottom,r.bottom);}
+        if(clips(style.overflowX))right=Math.min(right,r.right);
+    }
+    return {top,bottom,right};
+}
+function fitPop(menu){
+    const anchor=menu.parentElement;
+    if(!anchor||menu.offsetParent===null||menu.closest(".row-menu,.card-menu"))return;
+    anchor.removeAttribute("data-up");anchor.removeAttribute("data-end");
+    menu.style.removeProperty("max-height");menu.style.removeProperty("overflow-y");
+    const gap=12,bounds=popBounds(anchor),a=anchor.getBoundingClientRect();
+    // Layout sizes: the opening animation scales the box.
+    if(!menu.matches(".end,.mid")&&a.left+menu.offsetWidth>bounds.right-8)anchor.setAttribute("data-end","");
+    const need=menu.offsetHeight+gap,below=bounds.bottom-a.bottom,above=a.top-bounds.top;
+    if(need<=below)return;
+    let room=below;
+    if(above>below){anchor.setAttribute("data-up","");room=above;}
+    if(need>room){menu.style.maxHeight=`${Math.max(120,Math.floor(room-gap))}px`;menu.style.overflowY="auto";}
+}
+new MutationObserver(records=>{
+    for(const record of records)for(const node of record.addedNodes){
+        if(!(node instanceof Element))continue;
+        if(node.matches(".menu.pop"))fitPop(node);
+        for(const menu of node.querySelectorAll(".menu.pop"))fitPop(menu);
+    }
+}).observe(document.documentElement,{childList:true,subtree:true});

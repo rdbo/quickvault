@@ -751,10 +751,115 @@ fn entry_body(
     }
 }
 
+/// The item page's FILES shelf (0009 §1.8; plan 0075 D13): a tile per file
+/// that opens it, each with its own menu (the ⋯ button, or a right-click or
+/// long press): Open, Save a copy…, Remove…; and an Add tile for a file, a
+/// photo or a recording.
+fn files_shelf(
+    id: qv_ui_api::Ref,
+    editable: bool,
+    direct: bool,
+    files: Vec<qv_ui_api::FileTile>,
+    menu: RwSignal<Option<u8>>,
+    file_menu: RwSignal<Option<qv_ui_api::Ref>>,
+) -> impl IntoView {
+    let count = files.len();
+    // Saving goes through the system dialog, or the Files screen picks the
+    // destination first (a typed path, Android's document picker).
+    let save = move |file: qv_ui_api::Ref| {
+        if direct {
+            Act::Pick(qv_ui_api::Pick::SaveAttachment(file))
+        } else {
+            Act::Go(Screen::Attachments(id))
+        }
+    };
+    let choose = move || {
+        if direct {
+            Act::Pick(qv_ui_api::Pick::AddAttachment(id))
+        } else {
+            Act::Go(Screen::Attachments(id))
+        }
+    };
+    view! {
+        <div class="shelf">
+            <div class="shelf-h"><span>"FILES"</span>{(count > 0).then(|| view! { <span class="shelf-n">{count}</span> })}</div>
+            <div class="shelf-row">
+                {files.into_iter().map(|a| {
+                    let fid = a.id;
+                    let name = a.name.to_string();
+                    let open = move || file_menu.get() == Some(fid);
+                    let then = move |act: Act| move |_| { file_menu.set(None); ui().act(act.clone()); };
+                    let facts = if a.conflicted { "conflict".to_owned() } else { a.size.clone() };
+                    view! {
+                        <div class="shelf-file pop-anchor" class:open=open>
+                            <button class=format!("shelf-tile {}", a.tone) disabled=a.conflicted title=name.clone()
+                                aria-label=format!("Open {name}") on:click=act(WsAct::Preview(fid))
+                                on:contextmenu=move |e: web_sys::MouseEvent| { e.prevent_default(); file_menu.set(Some(fid)); }>
+                                <span class="st-glyph"><Svg icon=a.icon large=true/></span>
+                                <b>{name.clone()}</b>
+                                <small>{facts.clone()}</small>
+                            </button>
+                            <button class="st-more" type="button" disabled=a.conflicted aria-haspopup="menu"
+                                aria-expanded=move || if open() { "true" } else { "false" }
+                                aria-label=format!("Actions for {name}") title="Open, save or remove"
+                                on:click=move |_| file_menu.update(|m| *m = if *m == Some(fid) { None } else { Some(fid) })>
+                                <Svg icon=Icon::More/>
+                            </button>
+                            {move || open().then(|| view! {
+                                <button class="pop-scrim" aria-label="Close menu" tabindex="-1" on:click=move |_| file_menu.set(None)></button>
+                                <div class="menu pop file-menu" role="menu" aria-label=name.clone()>
+                                    <div class="menu-h"><b>{name.clone()}</b><span>{facts.clone()}</span></div>
+                                    <button class="mi" role="menuitem" id="file-open" on:click=then(Act::Ws(WsAct::Preview(fid)))><Svg icon=Icon::Eye/>"Open"</button>
+                                    <button class="mi" role="menuitem" id="file-save" on:click=then(save(fid))><Svg icon=Icon::Download/>"Save a copy…"</button>
+                                    {editable.then(|| view! {
+                                        <hr/>
+                                        <button class="mi danger" role="menuitem" id="file-remove" on:click=then(Act::Ws(WsAct::RemoveAttachment(fid)))><Svg icon=Icon::Trash/>"Remove…"</button>
+                                    })}
+                                </div>
+                            })}
+                        </div>
+                    }
+                }).collect_view()}
+                {editable.then(|| view! {
+                    // A file, or a photo or recording taken in the app (plan 0075).
+                    <div class="pop-anchor shelf-add">
+                        <button class="shelf-tile add" id="shelf-add" aria-haspopup="menu"
+                            aria-expanded=move || if menu.get() == Some(2) { "true" } else { "false" }
+                            on:click=move |_| menu.update(|m| *m = if *m == Some(2) { None } else { Some(2) })>
+                            <span class="st-glyph"><Svg icon=Icon::Plus large=true/></span>
+                            <b>"Add"</b>
+                            <small>"File, photo or recording"</small>
+                        </button>
+                        {move || (menu.get() == Some(2)).then(|| view! {
+                            <button class="pop-scrim" aria-label="Close menu" tabindex="-1" on:click=move |_| menu.set(None)></button>
+                            <div class="menu pop" role="menu">
+                                <button class="mi" role="menuitem" id="add-file" on:click=move |_| { menu.set(None); ui().act(choose()); }>
+                                    <Svg icon=Icon::File/>"Choose a file…"<span class="sub">"Up to 2 GiB"</span>
+                                </button>
+                                <hr/>
+                                {crate::capture::KINDS.into_iter().map(|(k, label, icon)| view! {
+                                    <button class="mi" role="menuitem" id=format!("add-{}", crate::capture::kind_name(k))
+                                        on:click=move |_| { menu.set(None); ui().act(Act::Ws(WsAct::CaptureOpen(id, k))); }>
+                                        <Svg icon/>{label}
+                                    </button>
+                                }).collect_view()}
+                                <div class="menu-note"><Svg icon=Icon::Shield/><span>"Photos and recordings stay in memory until they are encrypted into this vault."</span></div>
+                            </div>
+                        })}
+                    </div>
+                })}
+            </div>
+        </div>
+    }
+}
+
 #[component]
 fn EntryScreen(inner: Memo<Option<DetailInner>>, live: Memo<qv_ui_api::Live>) -> impl IntoView {
-    // Which ⋯ opened the menu (0 phone bar, 1 desktop toolbar).
+    // Which ⋯ opened the menu (0 phone bar, 1 desktop toolbar, 2 the FILES
+    // shelf's Add tile).
     let menu = RwSignal::new(None::<u8>);
+    // The FILES shelf file whose menu is open.
+    let file_menu = RwSignal::new(None::<qv_ui_api::Ref>);
     // Codes tick every second in a signal of their own; the body memo sees
     // them blank, so the screen is not rebuilt per tick (plan 0073).
     let codes = Memo::new(move |_| {
@@ -793,7 +898,7 @@ fn EntryScreen(inner: Memo<Option<DetailInner>>, live: Memo<qv_ui_api::Live>) ->
             <button class="pop-scrim" aria-label="Close menu" tabindex="-1" on:click=move |_| menu.set(None)></button>
             <div class="menu pop end" role="menu">
                 <button class="mi" id="menu-history" on:click=close_then(Act::Go(Screen::History(id)))><Svg icon=Icon::History/>"History"</button>
-                <button class="mi" id="menu-attachments" on:click=close_then(Act::Go(Screen::Attachments(id)))><Svg icon=Icon::Attach/>"Attachments"<span class="sub">{n.to_string()}</span></button>
+                <button class="mi" id="menu-attachments" on:click=close_then(Act::Go(Screen::Attachments(id)))><Svg icon=Icon::Attach/>"Files"<span class="sub">{n.to_string()}</span></button>
                 {(!deleted).then(|| view! {
                     <button class="mi" id="menu-move" on:click=close_then(Act::Go(Screen::Move(item, None)))><Svg icon=Icon::Move/>"Move to group…"</button>
                     <hr/>
@@ -807,6 +912,7 @@ fn EntryScreen(inner: Memo<Option<DetailInner>>, live: Memo<qv_ui_api::Live>) ->
             let id = v.entry;
             let editable = v.editable;
             let files = v.files.clone();
+            let direct = v.direct_files;
             let show_shelf = editable || !files.is_empty();
             let v1 = v.clone();
             let v2 = v.clone();
@@ -834,28 +940,7 @@ fn EntryScreen(inner: Memo<Option<DetailInner>>, live: Memo<qv_ui_api::Live>) ->
                         </div>
                     </div>
                     {entry_body(v.body.clone(), live, codes)}
-                    {show_shelf.then(|| view! {
-                        <div class="shelf">
-                            <div class="shelf-h"><span>"FILES"</span>{(!files.is_empty()).then(|| view! { <button class="link" on:click=go(Screen::Attachments(id))>"Manage"</button> })}</div>
-                            <div class="shelf-row">
-                                {files.into_iter().map(|a| view! {
-                                    <button class=format!("shelf-tile {}", a.tone) disabled=a.conflicted title=a.name.to_string()
-                                        aria-label=format!("Preview {}", a.name.as_str()) on:click=act(WsAct::Preview(a.id))>
-                                        <span class="st-glyph"><Svg icon=a.icon large=true/></span>
-                                        <b>{a.name.to_string()}</b>
-                                        <small>{if a.conflicted { "conflict".to_owned() } else { a.size.clone() }}</small>
-                                    </button>
-                                }).collect_view()}
-                                {editable.then(|| view! {
-                                    <button class="shelf-tile add" id="shelf-add" on:click=go(Screen::Attachments(id))>
-                                        <span class="st-glyph"><Svg icon=Icon::Plus large=true/></span>
-                                        <b>"Add a file"</b>
-                                        <small>"Up to 2 GiB"</small>
-                                    </button>
-                                })}
-                            </div>
-                        </div>
-                    })}
+                    {show_shelf.then(|| files_shelf(id, editable, direct, files, menu, file_menu))}
                     <div class="foot">
                         <span>{format!("Modified {} · created {}", v.modified, v.created)}</span>
                         <button class="link" id="entry-history" on:click=go(Screen::History(id))>"History"</button>
@@ -980,25 +1065,28 @@ fn VersionScreen(inner: Memo<Option<DetailInner>>, live: Memo<qv_ui_api::Live>) 
 /// appears only without a picker.
 pub(crate) fn file_picker(picker: Picker, entry: qv_ui_api::Ref) -> impl IntoView {
     match picker {
+        // Android's document picker answers one choice at a time: a file to
+        // add, or where a copy is saved (then Save a copy on that file).
         Picker::Android(picked) => view! {
             <div class="actions start">
                 <button class="btn" on:click=move |_| ui().act(Act::AndroidPick(qv_ui_api::AndroidPick::Open))><Svg icon=Icon::File/>"Choose a file…"</button>
+                <button class="btn primary" on:click=act(WsAct::AddAttachment(entry))><Svg icon=Icon::Plus/>"Add file"</button>
                 <button class="btn" on:click=move |_| ui().act(Act::AndroidPick(qv_ui_api::AndroidPick::Create))><Svg icon=Icon::Folder/>"Choose where to save…"</button>
-                <button class="btn primary" on:click=act(WsAct::AddAttachment(entry))><Svg icon=Icon::Plus/>"Add attachment"</button>
             </div>
             {picked.map(|n| view! { <p class="hint">{format!("Chosen: {}", n.as_str())}</p> })}
+            <p class="hint">"To save a copy, choose where to save it first, then tap Save a copy on the file."</p>
         }
         .into_any(),
         Picker::Portal => view! {
             <div class="actions start">
-                <button class="btn primary" id="add-attachment" on:click=move |_| ui().act(Act::Pick(qv_ui_api::Pick::AddAttachment(entry)))><Svg icon=Icon::Plus/>"Add a file…"</button>
+                <button class="btn primary" id="add-attachment" on:click=move |_| ui().act(Act::Pick(qv_ui_api::Pick::AddAttachment(entry)))><Svg icon=Icon::Plus/>"Choose a file…"</button>
             </div>
         }
         .into_any(),
         Picker::Typed => view! {
-            <Input field=WsField::Path label="File to add, or destination to save to (full path)" kind=Kind::Line/>
+            <Input field=WsField::Path label="File to add, or where to save a copy (full path)" kind=Kind::Line/>
             <div class="actions start">
-                <button class="btn primary" id="add-attachment" on:click=act(WsAct::AddAttachment(entry))><Svg icon=Icon::Plus/>"Add attachment"</button>
+                <button class="btn primary" id="add-attachment" on:click=act(WsAct::AddAttachment(entry))><Svg icon=Icon::Plus/>"Add file"</button>
             </div>
         }
         .into_any(),
@@ -1021,35 +1109,58 @@ fn AttachmentsScreen(inner: Memo<Option<DetailInner>>) -> impl IntoView {
         {back_bar(false)}
         <div class="detail-inner fade-in">
             {sub_back()}
-            <div class="hero"><span class="tile h1"><Svg icon=Icon::Attach large=true/></span><div><h1>"Attachments"</h1><p class="muted">"Up to 2 GiB each. Names and types are shown as text; files are never opened."</p></div></div>
-            <div class="card">
-                {move || rows.get().is_empty().then(|| view! { <div class="set-row"><span class="l"><span>"No attachments yet."</span></span></div> })}
+            <div class="hero"><span class="tile h1"><Svg icon=Icon::Attach large=true/></span><div><h1>"Files"</h1><p class="muted">"Encrypted in this vault, up to 2 GiB each. QuickVault shows images, audio, video and text itself and never opens a file in another app."</p></div></div>
+            <div class="files">
+                {move || rows.get().is_empty().then(|| view! {
+                    <div class="files-empty"><Svg icon=Icon::Attach large=true/><b>"No files yet"</b><span>"Add one below, or take a photo or recording."</span></div>
+                })}
                 {move || {
                     let portal = matches!(picker.get(), Some(Picker::Portal));
                     rows.get().into_iter().map(|a| {
                         let id = a.id;
+                        let name = a.name.to_string();
+                        let save = if portal {
+                            Act::Pick(qv_ui_api::Pick::SaveAttachment(id))
+                        } else {
+                            Act::Ws(WsAct::SaveAttachment(id))
+                        };
                         view! {
-                            <div class="dev">
-                                <div class="di"><Svg icon=Icon::File large=true/></div>
-                                <div class="l"><b>{a.name.to_string()}</b><span>{format!("{} · {} bytes", a.mime.as_str(), a.size)}{a.conflicted.then_some(" · conflict")}</span></div>
-                                <button class="btn" disabled=a.conflicted on:click=act(WsAct::Preview(id))><Svg icon=Icon::Eye/>"Preview"</button>
-                                {if portal {
-                                    view! { <button class="btn" disabled=a.conflicted on:click=move |_| ui().act(Act::Pick(qv_ui_api::Pick::SaveAttachment(id)))>"Save…"</button> }.into_any()
-                                } else {
-                                    view! { <button class="btn" disabled=a.conflicted on:click=act(WsAct::SaveAttachment(id))>"Save…"</button> }.into_any()
-                                }}
-                                <button class="btn subtle" aria-label=format!("Remove {}", a.name.as_str()) disabled=a.conflicted on:click=act(WsAct::RemoveAttachment(id))><Svg icon=Icon::Trash/></button>
+                            <div class="file-row">
+                                <span class=format!("fr-glyph {}", a.tone)><Svg icon=a.icon large=true/></span>
+                                <div class="fr-l">
+                                    <b class="fr-name">{name.clone()}</b>
+                                    <span>{format!("{} · {}", a.mime.as_str(), a.size_label)}{a.conflicted.then_some(" · conflict")}</span>
+                                </div>
+                                <div class="fr-acts">
+                                    <button class="btn" disabled=a.conflicted aria-label=format!("Open {name}") on:click=act(WsAct::Preview(id))><Svg icon=Icon::Eye/>"Open"</button>
+                                    <button class="btn" disabled=a.conflicted aria-label=format!("Save a copy of {name}") on:click=move |_| ui().act(save.clone())><Svg icon=Icon::Download/>"Save a copy…"</button>
+                                    <button class="btn remove" disabled=a.conflicted aria-label=format!("Remove {name}") on:click=act(WsAct::RemoveAttachment(id))><Svg icon=Icon::Trash/>"Remove"</button>
+                                </div>
                             </div>
                         }
                     }).collect_view()
                 }}
             </div>
+            <div class="group-t">"ADD A FILE"</div>
             {move || picker.get().zip(entry.get()).map(|(p, e)| file_picker(p, e))}
             <details class="muted mt">
-                <summary>"Name and type for the next attachment (optional)"</summary>
+                <summary>"Name and type for the next file (optional)"</summary>
                 <Input field=WsField::AttachName label="Name" kind=Kind::Line/>
                 <Input field=WsField::AttachMime label="MIME type" kind=Kind::Line/>
             </details>
+            // Or take one in the app, kept in memory until saved (plan 0075).
+            {move || entry.get().map(|e| view! {
+                <div class="group-t">"OR TAKE ONE NOW"</div>
+                <div class="cap-offer">
+                    {crate::capture::KINDS.into_iter().map(|(k, label, icon)| view! {
+                        <button class=format!("shelf-tile {}", crate::capture::tone(k)) id=format!("attach-{}", crate::capture::kind_name(k))
+                            on:click=move |_| ui().act(Act::Ws(WsAct::CaptureOpen(e, k)))>
+                            <span class="st-glyph"><Svg icon large=true/></span><b>{label}</b>
+                        </button>
+                    }).collect_view()}
+                </div>
+                <p class="hint">"Kept in memory, never written to disk, until it is encrypted into this vault."</p>
+            })}
         </div>
     }
 }

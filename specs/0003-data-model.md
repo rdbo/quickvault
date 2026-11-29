@@ -219,6 +219,38 @@ File size alone is not a decoded-memory bound. Webview decoders still parse
 untrusted bytes, a residual risk; framework and decoder copies follow 0008's
 best-effort cleanup limits.
 
+6.5. **In-app capture** (owner request, 2026-11-29; plan 0075). On the
+user's explicit action, a client may take a photo or record video or audio
+inside the app and add it to an existing entry as an ordinary attachment
+(§6.1–§6.3). The content never touches a file before it is encrypted into
+the vault: no camera app, gallery, temporary, cache or staging file, and no
+engine path that stores media or blobs on disk (0008 §4, 0009 §1.9).
+- Formats: a photo is JPEG; a video is MP4 with H.264 video and AAC or Opus
+  audio; an audio recording is MP4 audio with the major brand `M4A ` (AAC or
+  Opus). The client writes a progressive MP4 (the `moov` box first, complete
+  sample tables) from the encoded samples, losslessly: nothing is
+  re-encoded. All three are in the §6.4 preview allow-list.
+- Until saved, the client holds the content in memory only, sealed in
+  bounded blocks under a random per-capture key kept in locked memory, so
+  that swapped pages hold ciphertext (0008 §1); only the block being written
+  or read is plaintext, in a protected buffer.
+- Bounds: a photo at most 32 MiB; a recording at most 512 MiB, after which
+  recording stops and says so; each encoded sample at most 8 MiB, codec
+  configuration at most 64 KiB, at most one video and one audio track and
+  at most 2^21 samples. Recorded input from the engine is untrusted: its
+  structure is checked against these bounds before allocation, and anything
+  else fails closed.
+- Review: before saving, a video or audio recording plays in the client
+  from that sealed memory under the §6.4 preview rules: an unguessable
+  per-review route on the in-process media scheme, bounded range reads into
+  protected buffers, Linux playback from renderer memory. The route ends
+  with the review (record again, close, navigation, lock) and never
+  outlives the content. Unlike a preview's, it survives hiding the window,
+  as the review does (0009 §1.9); playback pauses then.
+- Saving is one attachment transaction (0004 §5). Closing, navigating away,
+  lock, screen lock and sleep discard unsaved content; a failed save keeps it
+  for another try.
+
 ### 7. Tags
 
 Not in v1. Nested groups cover organization. The CBOR model leaves room to add
@@ -259,6 +291,11 @@ searchable. Paging MUST NOT silently omit records, fields or conflicts.
 
 ## Changelog
 
+- 2026-11-29: §6.5: a recording under review plays from sealed memory under
+  the §6.4 preview rules before it is saved (owner request, plan 0075 D12).
+- 2026-11-29: §6.5: in-app photo, video and audio capture, kept in sealed
+  memory until saved as an ordinary attachment; progressive MP4/M4A or JPEG;
+  bounds (owner request, design delegated, plan 0075).
 - 2026-11-20: §5.4: a setup key is stored as an `otpauth://totp/?secret=`
   URI (no format change); the current code may show without a reveal
   (owner report, plan 0073).

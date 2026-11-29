@@ -7,6 +7,60 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-11-29: Removed the plan 0070 phase A prototype
+  (`prototypes/tauri-leptos/`, Tauri 2 + Leptos; git history keeps it),
+  its workspace exclusion and navigation entry, and stale comments that
+  still named the Dioxus renderer.
+- 2026-11-29: Files on an item are easier to manage (plan 0075 D13/D14;
+  0009 §1.8). Each FILES shelf tile has its own menu button (also a
+  right-click or long press): its name and size, Open, Save a copy… and
+  Remove…, whose confirmation names the file and says "Remove". The
+  shelf shows the count; the hidden "Manage" link is gone. Where there is
+  a system file dialog, "Choose a file…" and "Save a copy…" open it at
+  once. The Attachments screen is now "Files": each file with its icon,
+  type and readable size and labeled Open, Save a copy… and Remove
+  buttons, beside it on a wide pane, under its name on a narrow one and
+  three across on a phone. Images, audio and video tiles get their own
+  icons; notices say "File added/saved/removed."
+- 2026-11-29: Fixed: a popover menu near the window's foot (such as the
+  FILES "Add" menu) was cut off. Menus now open above their control when
+  there is no room below, align to its right edge near the pane's right
+  edge, and scroll inside when neither side fits.
+- 2026-11-29: A recording plays in the capture sheet's review before it is
+  saved (plan 0075 D12; 0003 §6.5, 0009 §1.9): video over the stage, audio
+  as a card, both with the viewer's controls. It plays from Rust's sealed
+  memory through its own random route on the media scheme, like a preview,
+  revoked when the review ends.
+- 2026-11-29: In-app photo, video and audio capture (plan 0075; owner
+  request; specs 0003 §6.5, 0008 §1.2/§4, 0009 §1.9). An item's FILES
+  shelf "Add" menu and its Files screen open the app's own camera
+  sheet (the same on desktop and phone): live viewfinder, Photo · Video ·
+  Audio, shutter, camera switch, timer and levels, review with Retake or
+  Save and an editable name. Nothing touches a file before it is encrypted
+  into the vault: recordings are encoded with WebCodecs in the page and
+  sent to Rust as they are produced (no `MediaRecorder`, no blobs), Rust
+  keeps them sealed in memory (new `qv_crypto::SealedBuffer`:
+  XChaCha20-Poly1305 blocks under a key in locked memory) and writes a
+  progressive MP4/M4A (or the JPEG) as an ordinary attachment. The webview
+  gets the camera or microphone only while a sheet is open for that kind
+  (Linux WebKit permission handler, WebView2 permission event, Android
+  activity with its runtime permission). Capture data reaches Rust as a
+  bounded binary body of the one command (`QVC1`). Bounds: photo 32 MiB,
+  recording 512 MiB. With WebKitGTK's compositing turned off, video is not
+  offered (the engine can freeze; WEBKIT.md W14–W16 record the findings).
+  Android asks for RECORD_AUDIO (and has MODIFY_AUDIO_SETTINGS) only when
+  a sheet needs it. Phone, real-webcam and Windows checks are pending.
+- 2026-11-29: Fixed: the vault strength meter shown while creating a vault
+  (and changing the master password) was drawn as a 6 px clipped bar with a
+  colored block for its label: it shared the class `.meter` with the
+  Generator page's bar. It now has its own classes, stays in place with an
+  empty bar before typing, and updates without moving the fields below
+  (0010 §4.2). The Generator's bar is back to its own spacing.
+- 2026-11-29: Fixed: on the phone, a password field's extras
+  ("Generated", reveal, "Change", card checks) overflowed the field and a
+  revealed password spilled over the next row. The status now sits as a
+  chip in the label line above the field on the phone; the value shrinks
+  or wraps and the field grows instead of overlapping.
 - 2026-11-22: README updated for the released state. It drops the pre-1.0
   warning and badge for an audit warning and a release badge, adds a
   release download table and the Android autofill re-selection note,

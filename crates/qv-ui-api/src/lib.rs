@@ -9,6 +9,7 @@
 //! tagged enums through an untyped buffer, which would copy a secret outside
 //! [`Secret`]. No type here derives `Debug` over vault text.
 mod act;
+pub mod capture;
 mod frame;
 
 pub use act::*;

@@ -231,8 +231,20 @@ RUST_TEST_THREADS=1 cargo test --locked -p qv-app --features validation
 ```
 
 These tests require Xvfb (`QV_TEST_XVFB` can select its executable). They start
-private X servers and use synthetic values. No graphical display is required by
-default workspace tests.
+private X servers and use synthetic values. They run WebKit with compositing on,
+as a desktop session does, and with WebKit's synthetic camera and microphone
+(`QV_TEST_MOCK_CAPTURE=1`, validation builds only) so the flow can take a photo
+and record audio and video in the capture sheet, play a recording in its review
+and remove a file from its shelf menu (plan 0075). `QV_TEST_CONSOLE=1`
+prints the page's console in validation builds.
+
+In-app capture (0009 §1.9) needs WebKitGTK's `VideoEncoder`/`AudioEncoder`
+(GStreamer with an H.264 encoder such as openh264, and AAC or Opus) and a
+camera or microphone the desktop exposes to GStreamer (V4L2 or PipeWire).
+With `WEBKIT_DISABLE_COMPOSITING_MODE` set, video recording is not offered
+(WEBKIT.md W14).
+
+No graphical display is required by default workspace tests.
 
 Player replay/cancellation and control-gesture tests (public synthetic values)
 also run with `node --test crates/qv-app/tests/player.cjs`. For native media

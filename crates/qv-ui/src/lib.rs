@@ -5,6 +5,7 @@
 //! only what the screen shows. The DOM, classes and ids are the ones
 //! `app.css`, `app.js` and `player.js` expect.
 mod bridge;
+mod capture;
 mod editor;
 mod icons;
 mod input;

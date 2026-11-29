@@ -218,6 +218,67 @@ Whenever a new WebKitGTK bug, workaround or limit is found, add an entry here
 - **On change:** if a later engine plays custom-scheme `src`, it still
   needs W1's disk check before Linux may use it.
 
+### W14. Without compositing, recording from a shown camera can freeze the web process
+
+- **Symptom:** with `WEBKIT_DISABLE_COMPOSITING_MODE=1`, a live camera
+  stream shown in a `<video>` while its frames are also read (by
+  `MediaRecorder`, or drawn onto a canvas every frame) sometimes freezes the
+  web process for good, seconds into recording or on `MediaRecorder.stop()`:
+  its main thread waits in `futex_do_wait` at 0% CPU and every GStreamer
+  capture and queue thread waits too, so the page, its timers and its
+  requests stop. Seen in about half of the plan 0075 flow runs with
+  WebKitGTK 2.54.2's synthetic camera under Xvfb; never in six runs with
+  compositing on. Photos (one canvas draw) and audio recordings did not
+  freeze. A small page with the same steps did not reproduce it, so the
+  trigger is timing dependent.
+- **Response:** no workaround. Neither Tauri nor the app turns compositing
+  off; when the variable does (some users set it for GPU drivers), the
+  capture sheet offers no video recording and says why; photos and audio
+  stay available. The real-engine tests run with compositing on, as a
+  desktop session does.
+- **Code:** `src/capture.rs` (`video_blocked`, `NO_VIDEO`),
+  `tests/engine.rs`.
+- **Docs:** plan 0075 (execution log), 0009 §1.9.
+- **On change:** re-run the plan 0075 flow with compositing off a few
+  times; if video records reliably, drop `video_blocked`.
+
+### W15. Camera frames encode only through a canvas; `MediaRecorder` is not used
+
+- **Symptom:** WebKitGTK has `VideoEncoder`/`AudioEncoder` but no
+  `MediaStreamTrackProcessor`. A `VideoFrame` made from the camera's
+  `<video>` fails to encode ("Encoding failed"), and
+  `requestVideoFrameCallback` does not fire with compositing off. Its
+  `MediaRecorder` works but can deadlock (W14) and its blobs are a second
+  copy of the whole recording until read.
+- **Response:** recordings use WebCodecs on every engine. On WebKitGTK the
+  page draws the shown frame onto a canvas about 30 times a second
+  (`new VideoFrame(canvas)`) at about 720p, and takes the microphone's
+  samples from an AudioWorklet (`capture-worklet.js`) as `AudioData`.
+  Starting the worklet (and an `AudioContext` without a sound server) the
+  first time blocks the page for about 3 seconds, which after a tap on
+  record delayed recording and swallowed a quick Stop; the sheet makes the
+  encoders, the context and the worklet while it shows "Opening…", so Live
+  means ready to record at once (`capWarm`). Audio shares its level
+  display's context.
+- **Code:** `assets/capture.js` (`capWarm`, `capDrawVideo`, `capTapAudio`),
+  `assets/capture-worklet.js`.
+- **Docs:** plan 0075, 0009 §1.9, 0008 §4.
+- **On change:** if the engine gains `MediaStreamTrackProcessor`, the
+  Chromium path (`capPumpVideo`, `capPumpAudio`) applies as is.
+
+### W16. AAC chunks from `AudioEncoder` carry their input's time
+
+- **Symptom:** WebKitGTK's AAC `EncodedAudioChunk`s report the timestamp
+  and duration of the `AudioData` that produced them: a 2048-sample input
+  yields two 1024-sample frames with the same timestamp, each claiming
+  46 ms. Trusting either would write sound at half speed.
+- **Response:** Rust times audio by the codec, not the engine: every AAC-LC
+  frame is 1024 samples (960 with the frame length flag), and each Opus
+  packet's duration is read from its first byte (RFC 6716 §3.1).
+- **Code:** `src/mp4.rs` (`aac_frame_len`, `opus_ticks`, `Encoded`).
+- **Docs:** plan 0075; fixture `tests/fixtures/capture-webcodecs.bin`.
+- **On change:** none needed; codec timing is right on every engine.
+
 ## Testing method
 
 Real-engine checks run on a private X server, with a private D-Bus and

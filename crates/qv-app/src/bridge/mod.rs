@@ -231,6 +231,10 @@ async fn qv(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<R
             Ok(b) => b,
             Err(e) => return encoded(&Reply::Error(e)),
         };
+        // Capture data: a binary body, never JSON (0008 §4, plan 0075).
+        if qv_ui_api::capture::is_capture(&body) {
+            return encoded(&capture_reply(&body));
+        }
         let Envelope {
             generation,
             request,
@@ -277,6 +281,28 @@ async fn qv(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<R
     .await
     .map_err(|_| ())?;
     Ok(Response::new(reply))
+}
+
+/// One capture body for the open capture sheet; only a change redraws.
+fn capture_reply(body: &[u8]) -> Reply {
+    use crate::capture::Refusal;
+    let (header, payload) = match qv_ui_api::capture::decode(body) {
+        Ok(d) => d,
+        Err(e) => return Reply::Error(e),
+    };
+    let Some(Ok(c)) = ACTIVE.get() else {
+        return Reply::Error(UiError::Unavailable);
+    };
+    let result = c.capture_input(&header.token, &convert::capture_body(&header), payload);
+    if !matches!(result, Ok(false) | Err(Refusal::Stale)) {
+        bridge().mark_dirty();
+    }
+    match result {
+        Ok(_) => Reply::Ok,
+        Err(Refusal::Stale) => Reply::Error(UiError::NotFound),
+        Err(Refusal::Full) => Reply::Error(UiError::TooLarge),
+        Err(Refusal::Broken) => Reply::Error(UiError::Malformed),
+    }
 }
 
 /// Only the bundled document may load; everything else is refused.
@@ -364,6 +390,23 @@ fn start_app(title: &'static str, script: Option<&'static str>, webview: Option<
             };
             #[cfg(windows)]
             let window = window.general_autofill_enabled(false);
+            // WebView2's permission event: the camera and microphone only
+            // for the open capture sheet, everything else denied (0008 §4,
+            // plan 0075). InPrivate keeps no decision.
+            #[cfg(windows)]
+            let window = window.on_permission_request(|_, kind| {
+                use tauri::webview::{PermissionKind, PermissionResponse};
+                let device = match kind {
+                    PermissionKind::Camera => crate::capture::CAMERA,
+                    PermissionKind::Microphone => crate::capture::MICROPHONE,
+                    _ => 0,
+                };
+                if device != 0 && crate::capture::armed() & device == device {
+                    PermissionResponse::Allow
+                } else {
+                    PermissionResponse::Deny
+                }
+            });
             let window = window.build()?;
             #[cfg(target_os = "linux")]
             let _ = window.with_webview(|webview| webkit::harden(&webview.inner()));
@@ -586,8 +629,9 @@ pub fn run_flow_fixture() -> ! {
         std::process::exit(1);
     }
     let _ = ACTIVE.set(fixture);
+    // The flow includes three in-app captures (plan 0075).
     std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_secs(150));
+        std::thread::sleep(Duration::from_secs(240));
         eprintln!("full UI fixture timeout");
         std::process::exit(2)
     });

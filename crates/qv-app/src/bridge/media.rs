@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The `qvmedia` scheme (0003 §6.4, 0008 §4, plan 0071): in-process media
-//! ranges for the open preview, no socket. A request names the preview's
-//! token and at most one byte range; the answer is at most 64 KiB read into
-//! a protected buffer, so the engine and `player.js` ask again for the rest.
+//! ranges for the open preview and the capture sheet's review, no socket. A
+//! request names the preview's (or review's) token and at most one byte
+//! range; the answer is at most 64 KiB read into a protected buffer, so the
+//! engine and `player.js` ask again for the rest.
 //! Unknown or revoked tokens get 404, malformed or multiple ranges 416.
 use qv_ui_api::MAX_RANGE;
 use tauri::http::{Method, Request, Response, StatusCode, header};
@@ -91,14 +92,23 @@ pub(crate) trait Source {
     fn read(&self, path: &str, offset: u64, length: usize) -> Option<qv_core::SecretBytes>;
 }
 
-/// The app's open preview (`preview.rs`).
+/// The app's open preview (`preview.rs`) or the recording under review in
+/// the capture sheet (`capture.rs`, plan 0075).
 pub(crate) struct Preview;
 impl Source for Preview {
     fn describe(&self, path: &str) -> Option<(&'static str, u64)> {
-        crate::preview::describe(path)
+        if path.starts_with("/capture/") {
+            crate::capture::describe(path)
+        } else {
+            crate::preview::describe(path)
+        }
     }
     fn read(&self, path: &str, offset: u64, length: usize) -> Option<qv_core::SecretBytes> {
-        crate::preview::read(path, offset, length)
+        if path.starts_with("/capture/") {
+            crate::capture::read(path, offset, length)
+        } else {
+            crate::preview::read(path, offset, length)
+        }
     }
 }
 
@@ -118,7 +128,7 @@ pub(crate) fn serve(request: &Request<Vec<u8>>, source: &dyn Source) -> Response
         Some(_) => return refused(StatusCode::FORBIDDEN, None),
     };
     let path = request.uri().path();
-    if !path.starts_with("/preview/") || path.len() > 64 {
+    if !(path.starts_with("/preview/") || path.starts_with("/capture/")) || path.len() > 64 {
         return refused(StatusCode::NOT_FOUND, None);
     }
     let Some((mime, total)) = source.describe(path) else {
@@ -176,17 +186,19 @@ mod tests {
     use super::*;
 
     const LIVE: &str = "/preview/0123456789abcdef0123456789abcdef";
+    /// A capture review's route (plan 0075).
+    const REVIEW: &str = "/capture/0123456789abcdef0123456789abcdef";
 
     struct Fake(Vec<u8>);
     impl Source for Fake {
         fn describe(&self, path: &str) -> Option<(&'static str, u64)> {
-            (path == LIVE).then_some(("video/mp4", self.0.len() as u64))
+            (path == LIVE || path == REVIEW).then_some(("video/mp4", self.0.len() as u64))
         }
         fn read(&self, path: &str, offset: u64, length: usize) -> Option<qv_core::SecretBytes> {
             assert!(length as u64 <= MAX_RANGE, "no read over 64 KiB");
             let at = usize::try_from(offset).ok()?;
             let bytes = self.0.get(at..at + length)?;
-            (path == LIVE).then(|| {
+            (path == LIVE || path == REVIEW).then(|| {
                 qv_core::SecretBytes::try_init(length, |o| {
                     o.copy_from_slice(bytes);
                     Ok::<(), ()>(())
@@ -228,6 +240,9 @@ mod tests {
         let r = ask("HEAD", LIVE, &[("Range", "bytes=2-4")]);
         assert!(r.body().is_empty());
         assert_eq!(r.headers()[header::CONTENT_LENGTH], "3");
+        // A capture review is served the same way.
+        let r = ask("GET", REVIEW, &[("Range", "bytes=10-19")]);
+        assert_eq!((r.status().as_u16(), &r.body()[..]), (206, &data[10..20]));
     }
 
     // 0012 §1: Webview exposure
@@ -260,6 +275,14 @@ mod tests {
             404
         );
         assert_eq!(ask("GET", "/other", &[]).status(), 404);
+        assert_eq!(ask("GET", "/captures/0123456789abcdef", &[]).status(), 404);
+        assert_eq!(
+            ask("GET", &format!("{REVIEW}{}", "0".repeat(30)), &[]).status(),
+            404,
+            "an overlong route"
+        );
+        // With no capture under review, the app's source has no such route.
+        assert!(Preview.describe(REVIEW).is_none());
         assert_eq!(ask("POST", LIVE, &[]).status(), 405);
         assert_eq!(
             ask("GET", LIVE, &[("Origin", "https://evil.example")]).status(),

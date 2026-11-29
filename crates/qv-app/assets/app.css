@@ -466,16 +466,22 @@ button.set-row:hover:enabled{background:var(--raised)}
 .reveal-wrap{position:relative}
 /* The end of a scrolling list while its next page loads (plan 0072). */
 .list-more{display:block;width:100%;border:0;background:none;color:var(--text3);font-size:12.5px;padding:14px 0;text-align:center}
-/* Live master-password strength (plan 0072); widths by class (CSP). */
-.meter{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:-4px 0 10px;font-size:12.5px;color:var(--text2)}
-.meter-bar{display:flex;gap:4px;width:120px}
-.meter-bar i{flex:1;height:4px;border-radius:2px;background:var(--line);transition:background .2s}
-.meter.m0 .meter-bar i:nth-child(-n+1){background:var(--danger)}
-.meter.m1 .meter-bar i:nth-child(-n+2){background:var(--warn)}
-.meter.m2 .meter-bar i:nth-child(-n+3),.meter.m3 .meter-bar i{background:var(--accent)}
-.meter-note{flex-basis:100%}
-.meter.m0 .meter-l b{color:var(--danger)}
-.meter.m1 .meter-l b{color:var(--warn)}
+/* Live master-password strength (plans 0072, 0075): its own classes (the
+   Generator's .meter is another bar), one stable element whose height never
+   changes while typing; segments by class (CSP). */
+.pwm{display:flex;flex-direction:column;gap:5px;margin:-4px 0 14px}
+.pwm-bar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.pwm-bar i{height:4px;border-radius:2px;background:var(--line);transition:background-color .25s ease}
+.pwm.m0 .pwm-bar i:nth-child(1){background:var(--danger)}
+.pwm.m1 .pwm-bar i:nth-child(-n+2){background:var(--warn)}
+.pwm.m2 .pwm-bar i:nth-child(-n+3),.pwm.m3 .pwm-bar i{background:var(--accent)}
+.pwm-l{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-height:18px;font-size:12.5px;line-height:18px;color:var(--text3)}
+.pwm-l b{font-weight:640;color:var(--text3);transition:color .25s ease}
+.pwm.m0 .pwm-l b{color:var(--danger)}
+.pwm.m1 .pwm-l b{color:var(--warn)}
+.pwm.m2 .pwm-l b,.pwm.m3 .pwm-l b{color:var(--accent)}
+.pwm-bits{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pwm-note{min-height:17px;font-size:12px;line-height:17px;color:var(--text3)}
 .field .reveal-wrap input{padding-right:42px}
 .reveal-wrap .reveal{position:absolute;right:5px;top:5px}
 .str{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:11.5px;color:var(--text3)}
@@ -525,6 +531,10 @@ button.set-row:hover:enabled{background:var(--raised)}
 .toasts{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;align-items:center;z-index:60;width:max-content;max-width:calc(100% - 24px)}
 /* An open menu stays above notices and the sync receipt (owner report, 2026-11-21). */
 body:has(.pop-scrim) .toasts,body:has(.pop-scrim) .receipt{z-index:29}
+/* On the phone the item pane is its own layer (z-index 5): a menu open in it
+   (the FILES "Add" menu, plan 0075) stays above notices only if they go
+   under the pane meanwhile. */
+@container app (max-width: 640px){body:has(.detail .pop-scrim) .toasts,body:has(.detail .pop-scrim) .receipt{z-index:4}}
 .toast{position:relative;overflow:hidden;display:flex;align-items:center;gap:12px;padding:10px 12px 10px 14px;border-radius:12px;background:var(--toast);color:var(--toast-ink);box-shadow:var(--pop);animation:rise .2s ease-out;font-size:13px}
 .toast .ico{color:var(--toast-acc)}
 .toast button{border:0;background:none;color:var(--toast-acc);font-weight:600;padding:2px 4px}
@@ -665,6 +675,11 @@ body:has(.pop-scrim) .toasts,body:has(.pop-scrim) .receipt{z-index:29}
 .menu.pop .mi{white-space:nowrap}
 .menu.pop.end{left:auto;right:0}
 .menu.pop.mid{left:50%;right:auto;transform:translateX(-50%);min-width:280px;text-align:left}
+/* Opened above its control when there is no room below, and aligned to its
+   right edge when it would run past the pane's (app.js fitPop). */
+.pop-anchor[data-up]>.menu.pop{top:auto;bottom:calc(100% + 6px);transform-origin:bottom}
+.pop-anchor[data-up]>.menu.pop.mid{transform:translateX(-50%)}
+.pop-anchor[data-end]>.menu.pop{left:auto;right:0}
 .vault-mi{display:flex;flex-direction:column;align-items:flex-start;min-width:0;flex:1}
 .vault-mi b{font-weight:560;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vault-mi small{color:var(--text3);font-size:11.5px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -702,7 +717,12 @@ body:has(.pop-scrim) .toasts,body:has(.pop-scrim) .receipt{z-index:29}
 
 .ie-fields{margin-top:26px;display:flex;flex-direction:column;gap:6px}
 .ie-row{display:grid;grid-template-columns:128px minmax(0,1fr) 30px;align-items:center;gap:12px;padding:2px 0;animation:rise .16s ease-out}
-.ie-label{color:var(--text2);font-size:13px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ie-label{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0;color:var(--text2);font-size:13px;text-align:right}
+.ie-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The value's status in the label line: phone only (plan 0075). */
+.ie-st{display:none;flex:none;align-items:center;gap:3px;max-width:60%;padding:1px 7px;border-radius:999px;background:var(--raised);color:var(--text3);font-size:11px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ie-st .ico{width:11px;height:11px;flex:none}
+.ie-st.ok{background:var(--soft);color:var(--accent)}.ie-st.bad{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}
 .ie-label.renaming input{width:100%;border:0;border-bottom:1.5px solid var(--accent);background:none;text-align:right;padding:2px 0}
 .ie-box{display:flex;align-items:center;gap:4px;min-height:42px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:0 6px 0 12px;transition:border-color .15s,box-shadow .15s}
 .ie-box:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--soft)}
@@ -717,12 +737,13 @@ body:has(.pop-scrim) .toasts,body:has(.pop-scrim) .receipt{z-index:29}
 .ie-ib:disabled{opacity:.4}
 .ie-more{opacity:0;transition:opacity .12s}
 .ie-row:hover .ie-more,.ie-row:focus-within .ie-more,.ie-row.open .ie-more{opacity:1}
-.ie-saved{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:40px;color:var(--text2)}
-.ie-saved .dots{font:16px ui-monospace,monospace;letter-spacing:.1em;color:var(--text3)}
-.ie-saved .mono{overflow-wrap:anywhere;font-size:13.5px}
-.ie-saved .tag{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--text3)}
+.ie-saved{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:40px;color:var(--text2)}
+.ie-saved .dots{flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;font:16px ui-monospace,monospace;letter-spacing:.1em;color:var(--text3)}
+/* A revealed value wraps and the box grows; nothing spills over the next row. */
+.ie-saved .mono{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;padding:9px 0;font-size:13.5px;line-height:1.45}
+.ie-saved .tag{display:inline-flex;flex:none;align-items:center;gap:4px;font-size:11px;color:var(--text3);white-space:nowrap}
 .ie-saved .tag .ico{width:12px;height:12px}
-.ie-change{margin-left:auto;border:0;background:var(--raised);border-radius:8px;padding:4px 11px;font-size:12.5px;color:var(--text)}
+.ie-change{flex:none;margin-left:auto;border:0;background:var(--raised);border-radius:8px;padding:4px 11px;font-size:12.5px;color:var(--text);white-space:nowrap}
 .ie-change:hover{background:var(--raised2)}
 .ie-check{font-size:11.5px;color:var(--text3);white-space:nowrap;padding-right:4px}
 .ie-check.ok{color:var(--accent)}.ie-check.bad{color:var(--danger)}
@@ -762,7 +783,11 @@ body:has(.pop-scrim) .toasts,body:has(.pop-scrim) .receipt{z-index:29}
   .ie-kinds{grid-template-columns:repeat(3,minmax(0,1fr))}
   .ie{padding-top:12px}
   .ie-row{grid-template-columns:minmax(0,1fr) 40px;gap:4px 6px}
-  .ie-label{grid-column:1/-1;text-align:left;font-size:12px;padding-left:4px}
+  .ie-label{grid-column:1/-1;justify-content:flex-start;text-align:left;font-size:12px;padding-left:4px}
+  /* The box keeps the value and its buttons; the status sits in the label line. */
+  .ie-st{display:inline-flex}
+  .ie-saved .tag,.ie-box>.ie-check{display:none}
+  .ie-saved{gap:6px}
   .ie-label.renaming input{text-align:left}
   .ie-more{opacity:1}
   .ie-addrow{grid-template-columns:minmax(0,1fr)}
@@ -889,8 +914,8 @@ body:has(.pop-scrim) .toasts,body:has(.pop-scrim) .receipt{z-index:29}
 .shelf-tile::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.55;transition:opacity .3s;
   background:radial-gradient(140px 100px at 100% 0,color-mix(in srgb,var(--t) 16%,transparent),transparent 70%)}
 .shelf-tile>*{position:relative}
-.shelf-tile:hover:enabled{transform:translateY(-2px);border-color:var(--t)}
-.shelf-tile:hover:enabled::before{opacity:1}
+.shelf-tile:hover:enabled,.shelf-file:hover>.shelf-tile:enabled,.shelf-file.open>.shelf-tile{transform:translateY(-2px);border-color:var(--t)}
+.shelf-tile:hover:enabled::before,.shelf-file:hover>.shelf-tile:enabled::before,.shelf-file.open>.shelf-tile::before{opacity:1}
 .shelf-tile .st-glyph{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;margin-bottom:6px;background:color-mix(in srgb,var(--t) 18%,transparent);color:var(--t)}
 .shelf-tile b{width:100%;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .shelf-tile small{color:var(--text3);font-size:11.5px}
@@ -900,6 +925,45 @@ body:has(.pop-scrim) .toasts,body:has(.pop-scrim) .receipt{z-index:29}
 .shelf-tile.txt{--t:hsl(200,75%,58%)}
 .shelf-tile.add{--t:var(--accent);border-style:dashed;background:transparent}
 .shelf-tile:disabled{opacity:.55}
+/* Every file has its own menu, its button always shown (plan 0075 D13). */
+.shelf-h{justify-content:flex-start;gap:8px}
+.shelf-n{min-width:20px;padding:1px 7px;border-radius:999px;background:var(--raised2);color:var(--text2);font-size:10.5px;letter-spacing:0;text-align:center}
+.shelf-file{display:flex;min-width:0}
+.shelf-file>.shelf-tile{flex:1}
+.st-more{position:absolute;top:8px;right:8px;z-index:1;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--panel) 70%,transparent);color:var(--text2);transition:transform .14s,background .15s,color .15s,border-color .15s}
+.st-more:hover:enabled,.shelf-file.open>.st-more{background:var(--raised2);border-color:var(--line);color:var(--text)}
+.shelf-file:hover>.st-more:enabled,.shelf-file.open>.st-more{transform:translateY(-2px)}
+.st-more:disabled{opacity:.4}
+.st-more:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.file-menu{max-width:320px}
+.menu .menu-h{display:flex;flex-direction:column;gap:2px;min-width:0;padding:6px 10px 9px;margin-bottom:4px;border-bottom:1px solid var(--line2)}
+.menu .menu-h b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.menu .menu-h span{font-size:11.5px;color:var(--text3)}
+/* The Files screen (plan 0075 D14): actions beside a file when there is
+   room, under its name when narrower, three across on a phone. */
+.files{container:files/inline-size;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:16px;background:var(--panel);overflow:hidden}
+.file-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px 14px;padding:12px 14px}
+.file-row+.file-row{border-top:1px solid var(--line2)}
+.fr-glyph{--t:var(--text3);width:42px;height:42px;flex:none;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--t) 18%,transparent);color:var(--t)}
+.fr-glyph.img{--t:hsl(330,70%,62%)}.fr-glyph.aud{--t:hsl(265,70%,68%)}.fr-glyph.vid{--t:hsl(18,85%,60%)}.fr-glyph.txt{--t:hsl(200,75%,58%)}
+.fr-l{min-width:0;display:flex;flex-direction:column;gap:2px}
+.fr-name{font-weight:580;overflow-wrap:anywhere}
+.fr-l span{color:var(--text3);font-size:12.5px;overflow-wrap:anywhere}
+.fr-acts{display:flex;gap:8px}
+@container files (max-width: 620px){.fr-acts{grid-column:2/-1}}
+@container files (max-width: 420px){
+  .fr-acts{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .fr-acts .btn{height:auto;min-height:54px;flex-direction:column;gap:4px;padding:8px 4px;font-size:12px;white-space:normal;text-align:center}
+}
+.fr-acts .btn.remove{color:var(--danger)}
+.fr-acts .btn.remove:hover:enabled{background:color-mix(in srgb,var(--danger) 12%,var(--raised));border-color:color-mix(in srgb,var(--danger) 45%,transparent)}
+.files-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:26px 16px;text-align:center;color:var(--text3)}
+.files-empty b{color:var(--text2);font-size:14px}
+.files-empty span{font-size:12.5px}
+.files+.group-t{margin-top:22px}
+/* What a confirmation acts on (a file's name). */
+.dialog .dialog-subject{margin:2px 0 10px;padding:9px 12px;border-radius:10px;background:var(--raised2);color:var(--text);font-weight:600;overflow-wrap:anywhere}
+@container app (max-width: 640px){.file-menu{max-width:none}}
 /* No backdrop-filter: tearing down a full-window blur layer repaints the page under it on close. */
 .viewer{--t:var(--accent);position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:rgba(6,8,9,.94);color:#eef2f3;animation:viewerIn .22s ease-out;outline:none}
 /* `tone-*`, never `v-img`: that is the image wrapper, whose zoom-in also hit the whole full-screen viewer (plan 0054). */
@@ -1044,3 +1108,119 @@ body:has(.pop-scrim) .toasts,body:has(.pop-scrim) .receipt{z-index:29}
 @media (hover:hover){.vcard:hover:enabled,.vact:hover:enabled{border-color:var(--accent)}}
 /* Plan 0045: covered while in the background and until the next frame on return. */
 html.qv-cover .qv{visibility:hidden}
+
+/* Plan 0075: in-app capture. The sheet is the app's own camera: dark in
+   both themes (like the viewer), its media nodes mounted for its life and
+   shown by class, so a phase change never rebuilds the viewfinder. */
+.shelf-add{display:flex}
+.shelf-add>.shelf-tile{flex:1}
+.menu .menu-note{display:flex;gap:8px;align-items:flex-start;margin:4px 2px 2px;padding:8px 8px 4px;border-top:1px solid var(--line);color:var(--text3);font-size:12px;line-height:1.45}
+.menu .menu-note .ico{width:13px;height:13px;margin-top:1px;color:var(--accent)}
+.cap-offer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px}
+.cap-offer+.hint{margin-top:8px}
+.cap{position:fixed;inset:0;z-index:61;display:flex;flex-direction:column;background:#07090a;color:#eef2f3;animation:viewerIn .2s ease-out;outline:none;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.cap .btn{background:rgba(255,255,255,.1);border-color:transparent;color:#eef2f3}
+.cap .btn:hover:enabled{background:rgba(255,255,255,.16)}
+.cap .btn.primary{background:#43d4a4;color:#04201a}
+.cap .btn.primary:hover:enabled{background:#2fb98c}
+.cap .btn.danger{background:#ff8371;color:#2a0905}
+.cap-top{display:flex;align-items:center;gap:12px;min-height:60px;padding:10px 16px}
+.cap-x{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.08);color:inherit;display:grid;place-items:center;transition:background .15s}
+.cap-x:hover{background:rgba(255,255,255,.16)}
+.cap-title{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.cap-title b{font-size:15px;font-weight:650;letter-spacing:-.005em}
+.cap-title span{font-size:12.5px;color:rgba(238,242,243,.58);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cap-mem{flex:none;display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:rgba(67,212,164,.12);color:#43d4a4;font-size:12px;font-weight:600;white-space:nowrap}
+.cap-mem .ico{width:13px;height:13px}
+.cap-stage{position:relative;flex:1;min-height:0;width:min(1120px,calc(100% - 32px));margin:0 auto;border-radius:24px;overflow:hidden;background:#000}
+.cap-view,.cap-still{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.cap-view.mirror{transform:scaleX(-1)}
+.cap-still{display:none}
+.cap.k-photo.p-review .cap-still,.cap.k-photo.p-saving .cap-still{display:block;animation:imgIn .22s ease-out}
+.cap.p-review .cap-view,.cap.p-saving .cap-view,.cap.k-audio .cap-view{visibility:hidden}
+.cap-audio{display:none;position:absolute;inset:0;flex-direction:column;align-items:center;justify-content:center;gap:28px;
+  background:radial-gradient(120% 90% at 50% 40%,rgba(136,102,255,.16),transparent 62%)}
+.cap.k-audio .cap-audio{display:flex}
+.cap.k-audio.p-review .cap-audio,.cap.k-audio.p-saving .cap-audio{display:none}
+.cap-levels{width:min(560px,82%);height:132px}
+.cap-mic{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.07);color:rgba(238,242,243,.8);transition:background .2s,color .2s}
+.cap-mic .ico{width:30px;height:30px}
+.cap.p-recording .cap-mic{background:rgba(255,92,92,.16);color:#ff6b6b;animation:capPulse 1.6s ease-in-out infinite}
+.cap-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.cap-flash.on{animation:capFlash .34s ease-out}
+.cap-rec{position:absolute;top:14px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:9px;padding:7px 13px;border-radius:999px;background:rgba(0,0,0,.6);
+  font:650 13px/1 ui-monospace,"JetBrains Mono","DejaVu Sans Mono",monospace;font-variant-numeric:tabular-nums;color:#fff}
+.cap.p-recording .cap-rec{display:flex}
+.cap-rec i{width:9px;height:9px;border-radius:50%;background:#ff5c5c;animation:capBlink 1.2s ease-in-out infinite}
+.cap-rec .cap-size{color:rgba(255,255,255,.6);font-weight:500}
+.cap-rec .cap-size:empty{display:none}
+.cap-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:28px;text-align:center;background:rgba(7,9,10,.86);animation:viewerIn .2s ease-out}
+.cap-msg.quiet{background:transparent}
+.cap-msg p{margin:0;max-width:360px;font-size:14px;line-height:1.55;color:rgba(238,242,243,.86)}
+.cap-spin{width:28px;height:28px;border-radius:50%;border:3px solid rgba(255,255,255,.16);border-top-color:#43d4a4;animation:spin .9s linear infinite}
+.cap-warn{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:rgba(243,196,90,.14);color:#f3c45a}
+.cap-warn .ico{width:24px;height:24px}
+.cap-note{position:absolute;left:14px;right:14px;bottom:14px;display:flex;gap:9px;align-items:flex-start;max-width:520px;margin:0 auto;padding:11px 13px;border-radius:14px;background:rgba(0,0,0,.66);font-size:13px;line-height:1.45;animation:rise .2s ease-out}
+.cap-note .ico{flex:none;margin-top:1px;color:#f3c45a}
+.cap-card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;animation:imgIn .22s ease-out}
+.cap-card b{font:650 30px/1.1 ui-monospace,"JetBrains Mono","DejaVu Sans Mono",monospace;font-variant-numeric:tabular-nums;margin-top:6px}
+.cap-card span{color:rgba(238,242,243,.6);font-size:13.5px}
+.cap-tile{width:88px;height:88px;border-radius:26px;display:grid;place-items:center;color:var(--t);background:color-mix(in srgb,var(--t) 18%,transparent)}
+.cap-tile .ico{width:34px;height:34px}
+.cap-tile.k-video{--t:hsl(18,85%,60%)}.cap-tile.k-audio{--t:hsl(265,70%,68%)}
+/* The review plays the recording with the viewer's player (plan 0075 D12): video over the whole stage, audio as a card. */
+.cap-play{--t:#43d4a4;position:absolute;inset:0;display:flex;align-items:center;justify-content:center;animation:imgIn .22s ease-out}
+.cap-play.v-video .v-player{width:100%;height:100%;max-height:none;border-radius:0;box-shadow:none}
+.cap-meta{position:absolute;top:14px;left:14px;padding:6px 11px;border-radius:999px;background:rgba(0,0,0,.55);color:rgba(255,255,255,.82);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;pointer-events:none;transition:opacity .25s}
+.cap-play .v-player[data-idle]+.cap-meta{opacity:0}
+.cap-listen{--t:hsl(265,70%,68%);padding:16px}
+.cap-listen .v-audio{width:min(440px,100%);gap:14px}
+.cap-listen .cap-tile{width:72px;height:72px;border-radius:22px}
+.cap-facts{display:flex;flex-direction:column;align-items:center;gap:3px}
+.cap-facts b{font:650 26px/1.1 ui-monospace,"JetBrains Mono","DejaVu Sans Mono",monospace;font-variant-numeric:tabular-nums}
+.cap-facts span{color:rgba(238,242,243,.6);font-size:13px}
+.cap-bottom{display:flex;flex-direction:column;align-items:center;gap:16px;padding:16px 16px 22px}
+.cap-modes{display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(255,255,255,.07)}
+.cap-modes button{display:inline-flex;align-items:center;gap:7px;border:0;background:none;color:rgba(238,242,243,.62);font-weight:620;font-size:13px;padding:8px 15px;border-radius:999px;transition:background .15s,color .15s}
+.cap-modes button .ico{width:14px;height:14px}
+.cap-modes button.on{background:rgba(255,255,255,.15);color:#fff}
+.cap-modes button:hover:enabled:not(.on){color:#fff}
+.cap-modes button:disabled{opacity:.35}
+.cap-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;width:min(440px,100%)}
+.cap-row>.cap-flip{justify-self:end}
+.cap-flip{width:50px;height:50px;border-radius:50%;border:0;background:rgba(255,255,255,.1);color:inherit;display:grid;place-items:center;transition:background .15s,transform .3s}
+.cap-flip:hover{background:rgba(255,255,255,.18)}
+.cap-flip:active{transform:rotate(180deg)}
+.cap-flip[hidden]{display:none}
+.cap-shutter{width:78px;height:78px;border-radius:50%;border:4px solid #fff;background:transparent;padding:5px;display:grid;place-items:stretch;transition:transform .12s,opacity .2s}
+.cap-shutter i{display:block;border-radius:50%;background:#fff;transition:border-radius .22s ease,transform .22s ease,background .2s}
+.cap-shutter:active:enabled{transform:scale(.93)}
+.cap-shutter:disabled{opacity:.35}
+.cap.k-video .cap-shutter i,.cap.k-audio .cap-shutter i{background:#ff5c5c}
+.cap.p-recording .cap-shutter i{border-radius:9px;transform:scale(.48)}
+.cap-review{display:flex;flex-direction:column;gap:12px;width:min(520px,100%)}
+.cap-review .field{margin:0}
+.cap-review .field label{color:rgba(238,242,243,.66)}
+.cap-review .field input{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14);color:#eef2f3}
+.cap-review .field input::placeholder{color:rgba(238,242,243,.62)}
+.cap-acts{display:flex;gap:10px;width:100%}
+.cap-acts .btn{flex:1;height:46px;font-size:14.5px;border-radius:12px}
+.cap-msg .cap-acts{width:auto}
+.cap-msg .cap-acts .btn{flex:none;padding:0 18px}
+.cap-confirm{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(4,6,8,.66);animation:viewerIn .16s ease-out}
+.cap-confirm-card{width:min(380px,100%);padding:20px;border-radius:20px;background:#171c1f;border:1px solid rgba(255,255,255,.08);box-shadow:0 24px 70px rgba(0,0,0,.55);animation:pop .16s ease-out}
+.cap-confirm-card b{font-size:16px}
+.cap-confirm-card p{margin:8px 0 16px;color:rgba(238,242,243,.7);font-size:13.5px;line-height:1.5}
+@keyframes capFlash{0%{opacity:.85}100%{opacity:0}}
+@keyframes capBlink{0%,100%{opacity:1}50%{opacity:.25}}
+@keyframes capPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,92,92,.28)}50%{box-shadow:0 0 0 14px rgba(255,92,92,0)}}
+@container app (max-width: 640px){
+  .cap-top{min-height:54px;padding:8px 10px;gap:10px}
+  .cap-mem{padding:5px 9px;font-size:11.5px}
+  .cap-stage{width:calc(100% - 16px);border-radius:20px}
+  .cap-bottom{gap:14px;padding:14px 12px 18px}
+  .cap-modes button{padding:8px 12px}
+  .cap-offer{gap:8px}
+  .cap-offer .shelf-tile{padding:10px}
+}

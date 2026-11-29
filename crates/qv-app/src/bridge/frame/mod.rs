@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Building frames: one function per screen part, making the controller
-//! reads and display decisions, with handles turned into references. (The
-//! Dioxus UI these mirror is `src/ui/` before plan 0071, in git history.)
+//! reads and display decisions, with handles turned into references.
 mod editor;
 mod items;
 mod locked;

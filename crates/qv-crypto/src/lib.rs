@@ -82,6 +82,7 @@ mod primitives;
 mod process;
 mod profile;
 mod rng;
+mod sealed_buffer;
 mod slot;
 mod stored_data;
 mod wordlist;
@@ -107,6 +108,7 @@ pub use profile::{
     StoredDataProfile,
 };
 pub use rng::{RngError, fill_random, random_array};
+pub use sealed_buffer::{SEALED_BLOCK, SealedBuffer};
 pub use slot::PasswordSlot;
 pub use stored_data::{CHUNK_BYTES, Sealed, open, open_chunk, seal, seal_chunk, sealed_len};
 pub use xwing::{

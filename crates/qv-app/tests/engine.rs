@@ -68,7 +68,12 @@ fn run_with_platform(binary: &str, real_linux: bool) {
     let mut harness = Child(
         Command::new(binary)
             .env("DISPLAY", format!(":{}", display.trim()))
-            .env("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
+            // Compositing as in a desktop session: with it off, WebKitGTK can
+            // freeze while recording video, and the app then offers no video
+            // (WEBKIT.md W14).
+            .env("WEBKIT_DISABLE_COMPOSITING_MODE", "0")
+            // WebKit's synthetic camera and microphone (plan 0075).
+            .env("QV_TEST_MOCK_CAPTURE", "1")
             .env(
                 "QV_TEST_REAL_LINUX_PLATFORM",
                 if real_linux { "1" } else { "0" },
@@ -78,7 +83,7 @@ fn run_with_platform(binary: &str, real_linux: bool) {
             .spawn()
             .expect("synthetic engine harness"),
     );
-    let end = Instant::now() + Duration::from_secs(160);
+    let end = Instant::now() + Duration::from_secs(250);
     loop {
         if let Some(status) = harness.0.try_wait().expect("harness wait") {
             assert!(status.success(), "synthetic engine checks failed");

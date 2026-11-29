@@ -177,7 +177,7 @@ impl std::fmt::Debug for Screen {
             Self::HistoryVersion(..) => "HistoryVersion",
             Self::Conflicts => "Conflicts",
             Self::ConflictRecord(_) => "ConflictRecord",
-            Self::Attachments(_) => "Attachments",
+            Self::Attachments(_) => "Files",
             Self::Generator => "Generator",
             Self::Snapshots => "Snapshots",
             Self::Archives => "Archives",
@@ -273,6 +273,8 @@ pub enum WsField {
     LanEndpoint,
     /// A two-factor setup key or `otpauth://` link (protected, plan 0073).
     TotpInput,
+    /// The name an in-app capture is saved under (plan 0075).
+    CaptureName,
 }
 impl WsField {
     fn limit(self, multiline: bool) -> usize {
@@ -524,6 +526,16 @@ pub enum WsAction {
     TotpAdd,
     /// Close the sheet without changing the form.
     TotpClose,
+    /// Open the capture sheet for an item (0009 §1.9, plan 0075).
+    CaptureOpen(EntryHandle, crate::capture::Kind),
+    /// Take another kind, before anything is taken.
+    CaptureMode(crate::capture::Kind),
+    /// Discard the taken photo or recording and go back to the viewfinder.
+    CaptureRetake,
+    /// Save the taken photo or recording as an attachment.
+    CaptureSave,
+    /// Close the sheet, discarding anything unsaved.
+    CaptureClose,
 }
 /// The notice of a change saved without its snapshot (0007 §3.3).
 pub(crate) const SNAPSHOT_SKIPPED: &str = "Saved, but there wasn't enough free space to keep a snapshot of the vault from before this change.";
@@ -729,6 +741,8 @@ pub struct Workspace {
     pub(crate) rating: crate::meter::Rating,
     /// The open two-factor setup sheet (plan 0073).
     pub(crate) totp: Option<TotpSheet>,
+    /// The open capture sheet (plan 0075).
+    pub(crate) capture: Option<crate::capture::Capture>,
     clip: Option<Clip>,
 }
 impl Drop for Workspace {
@@ -849,6 +863,7 @@ impl Workspace {
             fair_warning: false,
             rating: crate::meter::Rating::default(),
             totp: None,
+            capture: None,
             clip: None,
         };
         if recovered_with_phrase {
@@ -869,6 +884,8 @@ impl Workspace {
         if self.preview.take().is_some() {
             crate::preview::close();
         }
+        // An unsaved capture never outlives its screen either (plan 0075).
+        self.capture = None;
         self.inputs.clear();
         self.rating.clear();
         self.totp = None;
@@ -982,6 +999,14 @@ impl Workspace {
     }
     pub(crate) fn pending(&self) -> Option<ConfirmKind> {
         self.pending.as_ref().map(|p| p.kind)
+    }
+    /// The attachment a pending removal names, for its confirmation.
+    #[cfg_attr(not(feature = "ui"), allow(dead_code))] // Read by the UI.
+    pub(crate) fn pending_removal(&self) -> Option<AttachmentHandle> {
+        match self.pending.as_ref().map(|p| &p.action) {
+            Some(WsAction::RemoveAttachment(h)) => Some(*h),
+            _ => None,
+        }
     }
     /// Whether the pending deletion keeps the snapshots holding its data.
     #[cfg_attr(not(feature = "ui"), allow(dead_code))] // Read by the UI.
@@ -1226,7 +1251,11 @@ impl Controller {
                 _ => false,
             },
             Shortcut::Escape => {
-                if self.pending(epoch).is_some() {
+                if self.peek(epoch, |ws| ws.capture.is_some()).unwrap_or(false) {
+                    // The capture sheet answers Escape itself: it stops a
+                    // recording and asks before discarding one (plan 0075).
+                    true
+                } else if self.pending(epoch).is_some() {
                     self.act(epoch, WsAction::Answer(false));
                     true
                 } else if self.selection(epoch).is_some() {

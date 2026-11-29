@@ -156,3 +156,15 @@ test("a player drag cannot click the backdrop, while ordinary and keyboard click
     f.event("pointerdown",control);assert.equal(f.event("click",backdrop,0).stopped,false);
     f.event("pointerdown",control);assert.equal(f.event("click",control).stopped,false);
 });
+test("an in-app recording written by Rust streams from its sample tables (plan 0075)",()=>{
+    const context=vm.createContext({document:{addEventListener(){}},window:{},Element:class{},HTMLMediaElement:class{},HTMLAudioElement:class{},HTMLImageElement:class{},HTMLVideoElement:class{},AbortController,Uint8Array,Blob,matchMedia(){return {matches:false};},URL,setTimeout,clearTimeout});
+    const {planMp4,fragmentMp4}=vm.runInContext(code+"\n({planMp4,fragmentMp4});",context);
+    const bytes=new Uint8Array(fs.readFileSync(path.join(__dirname,"fixtures/capture-remuxed.mp4")));
+    const plan=planMp4(bytes,bytes.byteLength,"video/mp4");
+    assert.equal(plan.type,'video/mp4; codecs="avc1.42d01f,mp4a.40.2"');
+    assert.equal(JSON.stringify(plan.tracks.map(t=>[t.handler,t.samples.count])),JSON.stringify([["vide",19],["soun",56]]));
+    assert.ok(Math.abs(plan.duration-1.30)<0.02);
+    // The fragments carry every sample once.
+    const parts=fragmentMp4(bytes,"video/mp4").parts;
+    assert.equal(parts.length,1+plan.runs.length);
+});

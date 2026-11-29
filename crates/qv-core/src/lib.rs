@@ -178,7 +178,7 @@ pub use qv_crypto::{
     Argon2Params, Capitalization, CharacterSettings, CryptoError, Estimate, Generated,
     GeneratorError, GeneratorSettings, Hardening, MasterPassword, MemoryProtection, OtpAlgorithm,
     OtpCode, PHRASE_WORDS, PassphraseSettings, PinSettings, ProcessHardening, RecordId,
-    RecoveryPhrase, SecretBytes, Strength, WordListId,
+    RecoveryPhrase, SEALED_BLOCK, SealedBuffer, SecretBytes, Strength, WordListId,
 };
 pub use qv_model::{
     Entry, Extensions, Field, FieldId, FieldKind, FieldValue, GeneratorDefaults, Group,

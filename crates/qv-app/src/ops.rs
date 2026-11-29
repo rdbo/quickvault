@@ -429,6 +429,123 @@ pub(crate) fn run(
                 ws.inputs.remove(&WsField::TotpInput);
             })
             .ok_or(AppError::InvalidInput),
+        WsAction::CaptureOpen(entry, kind) => {
+            let here = c
+                .peek(epoch, |ws| {
+                    matches!(ws.screen, Screen::Entry(e) | Screen::Attachments(e) if e == entry)
+                })
+                .unwrap_or(false);
+            if !here {
+                return Err(AppError::InvalidInput);
+            }
+            // Like any attachment: a single-head item (0003 §6.5).
+            let title = c
+                .read(epoch, |s| {
+                    if s.entry_version_count(entry)? > 1 {
+                        return Ok(None);
+                    }
+                    Ok(Some(crate::views::z(s.entry(entry)?.title.expose())))
+                })
+                .ok_or(AppError::InvalidInput)??
+                .ok_or(AppError::Conflict)?;
+            c.with_ws(epoch, |ws, _| -> Result<(), AppError> {
+                if ws.preview.take().is_some() {
+                    crate::preview::close();
+                }
+                ws.inputs.remove(&WsField::CaptureName);
+                ws.capture = Some(crate::capture::Capture::open(kind, entry, title)?);
+                Ok(())
+            })
+            .ok_or(AppError::InvalidInput)?
+        }
+        WsAction::CaptureMode(kind) => c
+            .with_ws(epoch, |ws, _| {
+                ws.capture
+                    .as_mut()
+                    .ok_or(AppError::InvalidInput)?
+                    .set_kind(kind)
+            })
+            .ok_or(AppError::InvalidInput)?,
+        WsAction::CaptureRetake => c
+            .with_ws(epoch, |ws, _| {
+                ws.inputs.remove(&WsField::CaptureName);
+                ws.capture.as_mut().ok_or(AppError::InvalidInput)?.retake()
+            })
+            .ok_or(AppError::InvalidInput)?,
+        WsAction::CaptureClose => c
+            .with_ws(epoch, |ws, _| {
+                ws.capture = None;
+                ws.inputs.remove(&WsField::CaptureName);
+            })
+            .ok_or(AppError::InvalidInput),
+        WsAction::CaptureSave => {
+            let (ready, entry, kind, token, name) = c
+                .with_ws(epoch, |ws, _| -> Result<_, AppError> {
+                    let typed = ws.text(WsField::CaptureName)?.trim().to_owned();
+                    let capture = ws.capture.as_mut().ok_or(AppError::InvalidInput)?;
+                    let name = if typed.is_empty() {
+                        capture.default_name.clone()
+                    } else {
+                        typed
+                    };
+                    let ready = capture.take_ready().ok_or(AppError::InvalidInput)?;
+                    Ok((
+                        ready,
+                        capture.entry,
+                        capture.kind,
+                        capture.token,
+                        zeroize::Zeroizing::new(name),
+                    ))
+                })
+                .ok_or(AppError::InvalidInput)??;
+            // The content goes back to the review if the save fails; a lock
+            // drops it with the operation.
+            let back = std::sync::Arc::new(std::sync::Mutex::new(Some(ready)));
+            let mine = back.clone();
+            let started = c.run_op(epoch, None, move |s, token_c, _| {
+                let ready = mine
+                    .lock()
+                    .ok()
+                    .and_then(|mut r| r.take())
+                    .ok_or(AppError::InvalidInput)?;
+                let mut source = ready.source();
+                let result = if s.entry_version_count(entry)? > 1 {
+                    Err(AppError::Conflict)
+                } else {
+                    s.add_attachment(entry, &name, kind.mime(), &mut source, Some(token_c))
+                        .map(|_| ())
+                        .map_err(AppError::from)
+                };
+                match result {
+                    Ok(()) => Ok(on_ws(move |ws| {
+                        if ws.capture.as_ref().is_some_and(|c| c.is(&token)) {
+                            ws.capture = None;
+                            ws.inputs.remove(&WsField::CaptureName);
+                        }
+                        ws.notice = Some(kind.added());
+                    })),
+                    Err(e) => {
+                        let ready = source.into_ready();
+                        Ok(on_ws(move |ws| {
+                            if let Some(c) = ws.capture.as_mut().filter(|c| c.is(&token)) {
+                                c.restore(ready);
+                            }
+                            ws.error = Some(e);
+                        }))
+                    }
+                }
+            });
+            if started.is_err()
+                && let Some(ready) = back.lock().ok().and_then(|mut r| r.take())
+            {
+                c.with_ws(epoch, |ws, _| {
+                    if let Some(c) = ws.capture.as_mut().filter(|c| c.is(&token)) {
+                        c.restore(ready);
+                    }
+                });
+            }
+            started
+        }
         WsAction::Hide => c
             .with_ws(epoch, |ws, _| Controller::hide(ws))
             .ok_or(AppError::InvalidInput),
@@ -1080,7 +1197,7 @@ pub(crate) fn run(
                     mime.as_str()
                 };
                 s.add_attachment(entry, &name, mime, &mut reader, Some(token))?;
-                Ok(on_ws(|ws| ws.notice = Some("Attachment added.")))
+                Ok(on_ws(|ws| ws.notice = Some("File added.")))
             })
         }
         WsAction::SaveAttachment(handle) => {
@@ -1096,7 +1213,7 @@ pub(crate) fn run(
                     .map_err(AppError::from)
                     .and_then(|()| sink.finish());
                 match result {
-                    Ok(()) => Ok(on_ws(|ws| ws.notice = Some("Attachment saved."))),
+                    Ok(()) => Ok(on_ws(|ws| ws.notice = Some("File saved."))),
                     Err(_) => Ok(on_ws(|ws| {
                         ws.notice = Some(
                             "Saving failed; the chosen destination may contain incomplete plaintext.",
@@ -1110,9 +1227,8 @@ pub(crate) fn run(
             c.run_op(epoch, None, move |s, _, _| {
                 s.remove_attachment(handle, keep)?;
                 Ok(on_ws(|ws| {
-                    ws.notice = Some(
-                        "Attachment removed. Independent copies may remain; no secure erasure.",
-                    )
+                    ws.notice =
+                        Some("File removed. Independent copies may remain; no secure erasure.")
                 }))
             })
         }

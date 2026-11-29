@@ -151,7 +151,10 @@ user-typed master password, using the `zxcvbn` estimate and the labels of
 The estimate's label and bits show next to the new-password field while the
 user types, updated once typing pauses (not on every keystroke); the Fair
 warning is part of that display. The Weak confirmation still runs when the
-user submits (owner report, 2026-11-19, plan 0072).
+user submits (owner report, 2026-11-19, plan 0072). The display keeps its
+place and height while the user types: an empty bar before the first
+rating, then the bar, label, bits and a one-line note updated in place
+(owner report, 2026-11-29, plan 0075).
 
 Weak master passwords are allowed after confirmation, never silently.
 The CLI equivalent is in 0011 §5.4.
@@ -211,6 +214,8 @@ None currently.
 
 ## Changelog
 
+- 2026-11-29: §4.2: the live display keeps its place and height while
+  typing (owner report: it was visually broken, plan 0075).
 - 2026-11-19: §4.2: a live strength display (label and bits) next to the
   new master password, updated after typing pauses; the Weak confirmation is
   unchanged (owner report, plan 0072).

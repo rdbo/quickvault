@@ -628,7 +628,8 @@ fn ConfirmView(s: Memo<Option<S>>) -> impl IntoView {
                 <div class="layer">
                     <button class="scrim" aria-label="Cancel" on:click=act(WsAct::Answer(false))></button>
                     <div class="dialog" role="alertdialog" aria-modal="true" aria-label="Confirmation">
-                        <h3>{if weak { "Weak password" } else { "Are you sure?" }}</h3>
+                        <h3>{if weak { "Weak password".to_owned() } else if c.heading.is_empty() { "Are you sure?".to_owned() } else { c.heading.clone() }}</h3>
+                        {c.subject.as_ref().map(|n| view! { <p class="dialog-subject">{n.to_string()}</p> })}
                         <p>{c.message.clone()}</p>
                         {(c.holding > 0).then(|| view! {
                             <label class="check">
@@ -640,7 +641,7 @@ fn ConfirmView(s: Memo<Option<S>>) -> impl IntoView {
                         <div class="actions">
                             <button class="btn subtle" id="confirm-cancel" autofocus=true on:click=act(WsAct::Answer(false))>{if weak { "Choose a stronger password" } else { "Cancel" }}</button>
                             <button class="btn danger" id="confirm-continue" data-qv-clear="true" disabled={weak && seconds > 0} on:click=act(WsAct::Answer(true))>
-                                {if weak { format!("Use anyway · {seconds}s") } else { "Continue".to_owned() }}
+                                {if weak { format!("Use anyway · {seconds}s") } else if c.yes.is_empty() { "Continue".to_owned() } else { c.yes.clone() }}
                             </button>
                         </div>
                     </div>
@@ -680,6 +681,8 @@ pub(crate) fn Shell() -> impl IntoView {
     }));
     let palette_open = field(s, false, |s| s.palette.is_some());
     let viewer_key = field(s, None, |s| s.viewer.as_ref().map(|v| v.key.clone()));
+    // One sheet per capture: a new token mounts a fresh one (plan 0075).
+    let capture_key = field(s, None, |s| s.capture.as_ref().map(|c| c.token.clone()));
     let anchor = field(s, false, |s| s.anchor_warning);
     let fixture_banner = field(s, false, |s| s.fixture_banner);
     let content_kind = field(s, 0u8, |s| match s.content {
@@ -779,6 +782,7 @@ pub(crate) fn Shell() -> impl IntoView {
         <Show when=move || scanning.get()><ScanPanel totp=scanning_totp/></Show>
         <Show when=move || sheet.get() && !busy.get()><VaultCards s open=sheet/></Show>
         {move || viewer_key.get().map(|_| view! { <items::Viewer s/> })}
+        {move || capture_key.get().map(|_| view! { <crate::capture::CaptureSheet s/> })}
         <Show when=move || !busy.get()><ConfirmView s/></Show>
         <Show when=move || !busy.get()>
             <div class="toasts">

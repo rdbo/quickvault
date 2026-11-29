@@ -5,16 +5,38 @@
 //! no permission, file-chooser or authentication prompts, no web storage,
 //! page cache, hyperlink auditing or developer extras, no element full
 //! screen (WEBKIT.md W6), and a context menu only in editable fields, with
-//! editing actions only.
+//! editing actions only. The one permission granted is the camera and
+//! microphone an open capture sheet has armed (plan 0075).
+use webkit2gtk::glib::prelude::Cast;
 use webkit2gtk::{
     AuthenticationRequestExt, ContextMenuAction, ContextMenuExt, ContextMenuItemExt,
-    FileChooserRequestExt, HitTestResultExt, PermissionRequestExt, SettingsExt, WebViewExt,
+    FileChooserRequestExt, HitTestResultExt, PermissionRequestExt, SettingsExt,
+    UserMediaPermissionRequest, UserMediaPermissionRequestExt, WebViewExt,
 };
+
+/// Whether a user-media request for `wanted` devices may be granted while
+/// `armed` are: something, and nothing beyond them (0008 §4).
+fn media_allowed(wanted: u8, armed: u8) -> bool {
+    wanted != 0 && wanted & !armed == 0
+}
 
 /// Applies the settings and handlers to the app's webview.
 pub(super) fn harden(view: &webkit2gtk::WebView) {
     view.connect_context_menu(|_, menu, _, hit| editing_menu(menu, hit));
     view.connect_permission_request(|_, request| {
+        if let Some(media) = request.downcast_ref::<UserMediaPermissionRequest>() {
+            let mut wanted = 0;
+            if media.is_for_video_device() {
+                wanted |= crate::capture::CAMERA;
+            }
+            if media.is_for_audio_device() {
+                wanted |= crate::capture::MICROPHONE;
+            }
+            if media_allowed(wanted, crate::capture::armed()) {
+                request.allow();
+                return true;
+            }
+        }
         request.deny();
         true
     });
@@ -35,6 +57,20 @@ pub(super) fn harden(view: &webkit2gtk::WebView) {
         // Native video full screen draws black here; the app offers window
         // full screen instead (WEBKIT.md W6).
         settings.set_enable_fullscreen(false);
+        // getUserMedia for in-app capture; each request still needs an armed
+        // capture sheet (above). No WebRTC.
+        settings.set_enable_media_stream(true);
+        settings.set_enable_webrtc(false);
+        // Validation runs use WebKit's synthetic camera and microphone.
+        #[cfg(feature = "fixture")]
+        if std::env::var_os("QV_TEST_MOCK_CAPTURE").is_some() {
+            settings.set_enable_mock_capture_devices(true);
+        }
+        // Validation runs may print the page's console (synthetic data only).
+        #[cfg(feature = "fixture")]
+        if std::env::var_os("QV_TEST_CONSOLE").is_some() {
+            settings.set_enable_write_console_messages_to_stdout(true);
+        }
     }
 }
 
@@ -66,6 +102,26 @@ fn editing_menu(menu: &webkit2gtk::ContextMenu, hit: &webkit2gtk::HitTestResult)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 0012 §1: Webview exposure
+    #[test]
+    fn camera_and_microphone_only_for_the_armed_capture() {
+        use crate::capture::{CAMERA, MICROPHONE};
+        assert!(!media_allowed(CAMERA, 0), "nothing without an open capture");
+        assert!(!media_allowed(MICROPHONE, 0));
+        assert!(
+            !media_allowed(0, CAMERA | MICROPHONE),
+            "no device, no grant"
+        );
+        assert!(media_allowed(CAMERA, CAMERA));
+        assert!(
+            !media_allowed(CAMERA | MICROPHONE, CAMERA),
+            "a photo gets no microphone"
+        );
+        assert!(!media_allowed(CAMERA, MICROPHONE), "audio gets no camera");
+        assert!(media_allowed(CAMERA | MICROPHONE, CAMERA | MICROPHONE));
+        assert!(media_allowed(MICROPHONE, CAMERA | MICROPHONE));
+    }
 
     // 0012 §1: Webview exposure
     #[test]

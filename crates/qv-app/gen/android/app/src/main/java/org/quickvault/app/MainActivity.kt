@@ -50,9 +50,13 @@ class MainActivity : TauriActivity() {
     fun qvQrState(id: Long): Int = qr.state(id)
     fun qvQrFrame(id: Long): ByteArray? = qr.takeFrame(id)
     fun qvQrFinish(id: Long) = qr.finish(id)
+    private val capture by lazy { CapturePermissions(this) }
+    /** The devices an open capture sheet armed (plan 0075); 0 disarms. */
+    fun qvCaptureArm(devices: Int) = capture.arm(devices)
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         if (code == NativeQrCamera.PERMISSION) qr.permission(results.isNotEmpty() && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED)
+        if (code == CapturePermissions.PERMISSION) capture.result(results.isNotEmpty() && results.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED })
     }
     private val quick by lazy { NativeQuickUnlock(this) }
     fun qvQuickAvailable(): Boolean = quick.available()
@@ -165,7 +169,9 @@ class MainActivity : TauriActivity() {
         // copy/cut, and rows use their own hold (app.js).
         view.setDownloadListener { _,_,_,_,_ -> }
         val chrome = object : WebChromeClient() {
-            override fun onPermissionRequest(request: PermissionRequest) { request.deny() }
+            // Only the camera and microphone an open capture sheet armed
+            // (plan 0075); everything else is denied.
+            override fun onPermissionRequest(request: PermissionRequest) { capture.request(request) }
             override fun onCreateWindow(v: WebView, dialog: Boolean, gesture: Boolean, message: android.os.Message): Boolean = false
             override fun onShowFileChooser(v: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 callback.onReceiveValue(null); return true
@@ -276,7 +282,7 @@ class MainActivity : TauriActivity() {
     // Leaving the app also leaves the video's full screen (the lock closes the
     // preview anyway).
     override fun onStop() { fullCallback?.let { it.onCustomViewHidden(); hideFull() }; super.onStop() }
-    // The Rust/Dioxus runtime starts once per process (wry/ndk-context, and
+    // The Rust runtime starts once per process (Tauri/wry, ndk-context and
     // this app's own bridge). After destroy, Rust locks and acknowledges, then
     // the process ends so any later activity starts fresh (plan 0035).
     @Volatile private var runtimeStopped = false
@@ -677,8 +683,7 @@ private class NativeQuickUnlock(private val activity: MainActivity) {
     }catch(_:Exception){false}
 }
 
-// ---- Autofill (plan 0034, 0009 §4.4). Kept in this file because the Dioxus
-// CLI compiles only the configured main-activity source in its own build.
+// ---- Autofill (plan 0034, 0009 §4.4).
 
 /**
  * Autofill is on wherever Android supports it (owner decision 2026-11-07,
@@ -924,6 +929,60 @@ class AutofillAuthActivity : Activity() {
         token = null
         setResult(RESULT_CANCELED)
         finish()
+    }
+}
+
+/**
+ * The webview's camera and microphone for in-app capture (plan 0075, 0008 §4):
+ * granted only for the devices Rust armed for the open capture sheet, and
+ * only after Android's own runtime permission, which is asked then and never
+ * at startup. Every other webview permission request is denied.
+ */
+class CapturePermissions(private val activity: MainActivity) {
+    companion object {
+        const val PERMISSION = 0x5145
+        const val CAMERA = 1
+        const val MICROPHONE = 2
+        private const val OTHER = 0x100
+    }
+    @Volatile private var armed = 0
+    // The webview request waiting for the runtime permission (UI thread).
+    private var pending: PermissionRequest? = null
+    fun arm(devices: Int) {
+        armed = devices
+        if (devices == 0) activity.runOnUiThread { pending?.let { pending = null; attempt { it.deny() } } }
+    }
+    private fun attempt(f: () -> Unit) = try { f() } catch (_: Exception) {}
+    private fun wanted(r: PermissionRequest): Int {
+        var need = 0
+        for (resource in r.resources) need = need or when (resource) {
+            PermissionRequest.RESOURCE_VIDEO_CAPTURE -> CAMERA
+            PermissionRequest.RESOURCE_AUDIO_CAPTURE -> MICROPHONE
+            else -> OTHER
+        }
+        return need
+    }
+    private fun armedFor(need: Int) = need != 0 && (need and armed.inv()) == 0
+    private fun granted(permission: String) =
+        activity.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    fun request(r: PermissionRequest) {
+        val need = wanted(r)
+        if (!armedFor(need) || (activity.qvStatus() and 7) != 7) { attempt { r.deny() }; return }
+        val missing = ArrayList<String>()
+        if ((need and CAMERA) != 0 && !granted(android.Manifest.permission.CAMERA)) missing.add(android.Manifest.permission.CAMERA)
+        if ((need and MICROPHONE) != 0 && !granted(android.Manifest.permission.RECORD_AUDIO)) missing.add(android.Manifest.permission.RECORD_AUDIO)
+        if (missing.isEmpty()) { attempt { r.grant(r.resources) }; return }
+        pending?.let { attempt { it.deny() } }
+        pending = r
+        // The prompt backgrounds the activity; Rust defers only background
+        // expiry while the sheet is new (at most 30 seconds, 0009 §1.9).
+        try { activity.requestPermissions(missing.toTypedArray(), PERMISSION) } catch (_: Exception) { pending = null; attempt { r.deny() } }
+    }
+    fun result(allowed: Boolean) {
+        val r = pending ?: return
+        pending = null
+        // The result arrives before onResume: check what is armed, not focus.
+        if (allowed && armedFor(wanted(r))) attempt { r.grant(r.resources) } else attempt { r.deny() }
     }
 }
 

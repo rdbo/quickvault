@@ -78,23 +78,45 @@ fn paused(act: Act) -> impl Fn() + Copy {
     }
 }
 
-/// The live strength of a new master password: label, bits and a bar; the
-/// Fair warning and the Weak notice belong to it (0010 §4.2, plan 0072).
-pub(crate) fn meter_view(m: Option<StrengthMeter>) -> impl IntoView {
-    m.map(|m| {
-        let note = match m.level {
-            0 => "Weak: you will be asked to confirm it. Longer, less predictable passphrases are much harder to guess.",
-            1 => "Fair. Consider a longer, less predictable passphrase.",
-            _ => "",
-        };
-        view! {
-            <div class=format!("meter m{}", m.level.min(3)) id="password-meter" role="status" aria-live="polite">
-                <div class="meter-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-                <span class="meter-l"><b>{m.label}</b>{format!(" · about {} bits", m.bits)}</span>
-                {(!note.is_empty()).then(|| view! { <span class="meter-note">{note}</span> })}
-            </div>
-        }
-    })
+/// The live strength of a new master password (0010 §4.2, plans 0072 and
+/// 0075). One element for the whole form: the bar, label, bits and note
+/// change in place, so the bar animates and the fields below never move.
+/// Before the first rating the bar is empty. The Weak notice and the Fair
+/// warning belong to it.
+#[component]
+pub(crate) fn Meter(#[prop(into)] meter: Signal<Option<StrengthMeter>>) -> impl IntoView {
+    let level = move || meter.with(|m| m.as_ref().map(|m| m.level.min(3)));
+    let class = move || match level() {
+        Some(l) => format!("pwm m{l}"),
+        None => "pwm".to_owned(),
+    };
+    let label = move || {
+        meter.with(|m| {
+            m.as_ref()
+                .map_or_else(|| "Strength".to_owned(), |m| m.label.clone())
+        })
+    };
+    let bits = move || {
+        meter.with(|m| {
+            m.as_ref()
+                .map(|m| format!("about {} bits", m.bits))
+                .unwrap_or_default()
+        })
+    };
+    let note = move || match level() {
+        None => "Shows as you type.",
+        Some(0) => "Easy to guess. You'll be asked to confirm it.",
+        Some(1) => "Could be guessed. Longer is safer.",
+        Some(2) => "Hard to guess.",
+        Some(_) => "Very hard to guess.",
+    };
+    view! {
+        <div class=class id="password-meter" role="status" aria-live="polite">
+            <div class="pwm-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <div class="pwm-l"><b>{label}</b><span class="pwm-bits">{bits}</span></div>
+            <div class="pwm-note">{note}</div>
+        </div>
+    }
 }
 
 /// Show/Hide for a typed code (0014 §6.4, plan 0072). It flips only the

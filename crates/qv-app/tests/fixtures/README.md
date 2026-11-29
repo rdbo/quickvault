@@ -51,3 +51,24 @@ ffmpeg -f lavfi -i testsrc2=size=128x96:rate=30 \
   -c:v libx264 -threads 1 -g 250 -keyint_min 250 -sc_threshold 0 -bf 3 \
   -pix_fmt yuv420p -c:a aac -af volume=0.01 -map_metadata -1 preview-long-gop.mp4
 ```
+
+## In-app capture (plan 0075)
+
+- `capture-webcodecs.bin`: what WebKitGTK 2.54.2's WebCodecs encoders
+  produced for 1.3 s of its synthetic camera (160×120, drawn through a
+  canvas, H.264 Constrained Baseline) and microphone (AAC-LC, 44.1 kHz,
+  mono), recorded in a test page under Xvfb. No user content. Format:
+  `QVCF`, then records of op (1 track configuration, 2 sample), track (0
+  video, 1 audio), flags (1 key frame), codec (1 H.264, 2 AAC), time in µs
+  (i64), `a`, `b` (u32: width and height, or sample rate and channels), the
+  length (u32) and the bytes, all little-endian. The AAC chunks keep
+  WebKit's wrong timestamps (WEBKIT.md W16), which the writer must ignore.
+  SHA-256: `9a36fcee4b5a59890a49132843d0b28f0fb3ded73be69d88b923e953d2d4c959`.
+- `capture-remuxed.mp4`: the writer's output for it (`mp4.rs`), a golden
+  file that `mp4_tests.rs` compares byte for byte and `player.cjs` plans.
+  FFmpeg reads it as 19 H.264 frames over 1.29 s and 56 AAC frames over
+  1.30 s. After an intended writer change, regenerate it with
+  `QV_CAPTURE_GOLDEN=$PWD/crates/qv-app/tests/fixtures/capture-remuxed.mp4
+  cargo test -p qv-app --lib mp4::tests::regenerate -- --ignored` and
+  check it again with `ffprobe` and `ffmpeg -i … -f null -`.
+  SHA-256: `2f2f5a0d8ebf6f3821fd990d43bece4002fce49339927fb26c8563becf33d2b5`.

@@ -585,6 +585,7 @@ pub(crate) fn start(env: &mut JNIEnv, activity: &JObject) {
             generation = Some(next);
             os.update(observed);
             poll_pick(observed.foreground, &mut seen_pick);
+            poll_capture();
             if !ready && observed.secure_window {
                 #[cfg(not(feature = "fixture"))]
                 let controller = Controller::new(root.clone(), os.clone());
@@ -1045,6 +1046,51 @@ pub(crate) fn sync_theme(theme: crate::prefs::Theme) {
 /// shows "Press back again" and closes on a second Back within 2 seconds.
 pub(crate) fn back_at_root() {
     let _ = call(|env, a| env.call_method(a, "qvBackAtRoot", "()V", &[]).map(|_| ()));
+}
+/// The capture sheet's background deferral and when it was taken. Only the
+/// poller drops it (`poll_capture`): dropping it can run lock callbacks,
+/// and arming runs under the controller's state lock.
+static CAPTURE_DEFERRAL: Mutex<Option<(BackgroundDeferral, std::time::Instant)>> = Mutex::new(None);
+/// The devices the webview may use for the open capture sheet (0008 §4,
+/// plan 0075): the activity grants the webview nothing else. A newly armed
+/// sheet may show Android's permission prompt, which backgrounds the app;
+/// like the QR scan's prompt, it defers only background expiry, for at most
+/// 30 seconds.
+pub(crate) fn capture_arm(devices: u8) {
+    let _ = call(|env, a| {
+        env.call_method(
+            a,
+            "qvCaptureArm",
+            "(I)V",
+            &[JValue::Int(i32::from(devices))],
+        )
+        .map(|_| ())
+    });
+    if devices == 0 {
+        return;
+    }
+    if let Ok(mut held) = CAPTURE_DEFERRAL.lock()
+        && held.is_none()
+        && let Some(deferral) = OS.get().and_then(|os| os.defer_background())
+    {
+        *held = Some((deferral, std::time::Instant::now()));
+    }
+}
+/// Poller only: ends the capture sheet's deferral once the sheet closes or
+/// 30 seconds pass.
+fn poll_capture() {
+    let expired = CAPTURE_DEFERRAL.lock().is_ok_and(|held| {
+        held.as_ref().is_some_and(|(_, since)| {
+            crate::capture::armed() == 0 || since.elapsed() >= std::time::Duration::from_secs(30)
+        })
+    });
+    if expired {
+        let deferral = CAPTURE_DEFERRAL
+            .lock()
+            .ok()
+            .and_then(|mut held| held.take());
+        drop(deferral);
+    }
 }
 /// Native camera capability, including the independent physical-device gate.
 pub(crate) fn qr_available() -> bool {

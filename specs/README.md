@@ -125,6 +125,14 @@ Android evidence, long-press selection and conflict links; 0002 §5.4 lets
 boot-bound quick-unlock state survive app restarts (owner, 2026-11-07, plan
 0045).
 
+0003 §6.5, 0008 §1.2/§4 and 0009 §1.9 add in-app photo, video and audio
+capture kept sealed in memory until saved as an attachment, with camera and
+microphone only for an armed capture sheet (owner request 2026-11-29, design
+delegated, plan 0075), approved for implementation; the specs' statuses are
+unchanged. Follow-ups the same day: a recording plays in the review from
+sealed memory (0003 §6.5, 0008 §4, 0009 §1.9) and each FILES shelf file has
+its own menu (0009 §1.8).
+
 0009 §1.7 specifies the owner-delegated bounded Android LAN QR camera profile
 (2026-11-03, plan 0039), approved for implementation; camera scanning is on
 by default in ordinary packages (owner, 2026-11-07, plan 0043). Its overall

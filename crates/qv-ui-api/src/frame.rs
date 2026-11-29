@@ -5,8 +5,8 @@
 //! too; the page adds only its own local state (open menus, sheets, typed
 //! text).
 use crate::act::{
-    BarPop, CopyKey, EditorPop, FieldKind, GenMode, ItemRef, ItemType, Mode, Pane, QuickPolicy,
-    RevealKey, Screen, WsAct,
+    BarPop, CaptureKind, CopyKey, EditorPop, FieldKind, GenMode, ItemRef, ItemType, Mode, Pane,
+    QuickPolicy, RevealKey, Screen, WsAct,
 };
 use crate::{Ref, Z};
 use serde::{Deserialize, Serialize};
@@ -66,6 +66,12 @@ pub enum Icon {
     Muted,
     Expand,
     Shrink,
+    Camera,
+    Video,
+    Mic,
+    Download,
+    Image,
+    Music,
 }
 
 /// The platform the backend runs on.
@@ -380,6 +386,8 @@ pub struct Shell {
     pub cards: VaultCards,
     /// The open preview.
     pub viewer: Option<Box<Viewer>>,
+    /// The open capture sheet (plan 0075).
+    pub capture: Option<Box<Capture>>,
     /// The pending confirmation.
     pub confirm: Option<Confirm>,
     /// Toasts.
@@ -834,6 +842,10 @@ pub struct EntryScreen {
     pub body: EntryBody,
     /// Files.
     pub files: Vec<FileTile>,
+    /// Files are chosen and saved through the system's file dialog (desktop
+    /// with a portal, Windows); otherwise on the Files screen (a typed path,
+    /// Android's document picker).
+    pub direct_files: bool,
     /// Modified.
     pub modified: String,
     /// Created.
@@ -1142,6 +1154,12 @@ pub struct Attachment {
     pub mime: Z,
     /// Size in bytes.
     pub size: u64,
+    /// Size text ("4.2 MB").
+    pub size_label: String,
+    /// Tone class (the FILES shelf's colors).
+    pub tone: String,
+    /// Icon.
+    pub icon: Icon,
     /// Conflicted.
     pub conflicted: bool,
 }
@@ -1155,6 +1173,61 @@ pub struct AttachmentsScreen {
     pub rows: Vec<Attachment>,
     /// File choice.
     pub picker: Picker,
+}
+
+/// An in-app capture sheet (0003 §6.5, 0009 §1.9; plan 0075).
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct Capture {
+    /// The capture's token (hex) for the capture script's requests.
+    pub token: String,
+    /// What it takes.
+    pub kind: CaptureKind,
+    /// Where it is.
+    pub phase: CapturePhase,
+    /// The item it adds to.
+    pub entry_title: Z,
+    /// What happened, and what to do (a failure, or why recording stopped).
+    pub note: Option<String>,
+    /// The note is a failure: no camera or microphone is live.
+    pub failed: bool,
+    /// A finished capture.
+    pub review: Option<CaptureReview>,
+    /// The attachment's name (the input's value).
+    pub name: Z,
+    /// The size bound, in bytes.
+    pub limit: u64,
+}
+
+/// Where a capture is.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum CapturePhase {
+    /// Asking for the camera or microphone.
+    Starting,
+    /// The viewfinder or the microphone is live.
+    Live,
+    /// Recording, or taking the photo.
+    Recording,
+    /// Done: save or discard.
+    Review,
+    /// Saving into the vault.
+    Saving,
+}
+
+/// A finished capture.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct CaptureReview {
+    /// Its length ("0:42"); empty for a photo.
+    pub length: String,
+    /// Its size ("4.2 MB").
+    pub size: String,
+    /// A recording's playback address on the media scheme (an unguessable
+    /// per-review route, revoked when the review ends); none for a photo.
+    pub src: Option<Z>,
+    /// Its type ("video/mp4", "audio/mp4").
+    pub mime: String,
+    /// Its size in bytes (the player reads it by ranges).
+    pub bytes: u64,
 }
 
 /// The preview viewer.
@@ -1203,8 +1276,14 @@ pub struct Viewer {
 /// A confirmation.
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 pub struct Confirm {
+    /// Its heading; "Are you sure?" when empty.
+    pub heading: String,
+    /// What it acts on, shown above the message (a file's name).
+    pub subject: Option<Z>,
     /// Message.
     pub message: String,
+    /// The confirming button's label; "Continue" when empty.
+    pub yes: String,
     /// The weak-password confirmation.
     pub weak: bool,
     /// Snapshots holding the data.

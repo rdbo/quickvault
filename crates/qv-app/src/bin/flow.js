@@ -92,11 +92,32 @@ try{
  await until(()=>notice().includes("Restored as a new version."));await until(()=>title().startsWith("Synthetic <img"));await unlocked();
  // Attachments through the typed fallback (fixtures never open a desktop dialog).
  stage=62;const root=byId("validation-result").getAttribute("data-fixture-root");
- await tap("entry-menu");await until(()=>!!$("#menu-attachments"));await tap("menu-attachments");await until(()=>title()==="Attachments");
+ await tap("entry-menu");await until(()=>!!$("#menu-attachments"));await tap("menu-attachments");await until(()=>title()==="Files");
  await until(()=>!!$("#ws-path"));input("ws-path",root+"/source.bin");input("ws-attach-name","engine-canary.bin");await tap("add-attachment");
  await until(()=>!!$(".notice")||!!$(".error"));if($(".error"))throw new Error("attachment input refused");
- await until(()=>!!button("Save…"));input("ws-path",root+"/output.bin");await click("Save…");await until(()=>!!$("#confirm-continue"));await tap("confirm-continue");await until(()=>notice().includes("Attachment saved.")||!!$(".error"))
+ await until(()=>!!button("Save a copy…"));input("ws-path",root+"/output.bin");await click("Save a copy…");await until(()=>!!$("#confirm-continue"));await tap("confirm-continue");await until(()=>notice().includes("File saved.")||!!$(".error"))
  await dismissErrors();
+ // In-app capture (plan 0075) with WebKit's synthetic camera and microphone:
+ // a photo, an audio and a video recording become attachments that preview.
+ stage=90;await press(()=>$(".sub-back"),"back");await until(()=>title().startsWith("Synthetic <img")&&!!$("#shelf-add"));
+ const phase=()=>$("#qv-capture")?.getAttribute("data-qv-phase");
+ for(const [kind,done] of [["photo","Photo added."],["audio","Recording added."],["video","Video added."]]){
+  stage=91;await tap("shelf-add");await until(()=>!!$("#add-"+kind));await tap("add-"+kind);
+  stage=92;await until(()=>phase()==="live"&&!byId("capture-shutter").disabled);
+  if(kind!=="photo"){await tap("capture-shutter");await until(()=>phase()==="recording");await pause(1600);}
+  stage=93;await tap("capture-shutter");await until(()=>phase()==="review"&&!!$("#capture-save"));
+  // A recording plays in the review from Rust's sealed memory (plan 0075
+  // D12): the player reads its length through the media route.
+  if(kind!=="photo"){stage=96;await until(()=>{const m=$(".cap-play "+(kind==="video"?"video":"audio")+"[data-qv-src]");return !!m&&Number.isFinite(m.duration)&&m.duration>1&&!!$(".cap-play .v-player[data-qv-ready]");});}
+  stage=94;await tap("capture-save");await until(()=>!$("#qv-capture")&&notice().includes(done));
+ }
+ stage=95;await press(()=>Array.from(document.querySelectorAll(".shelf-tile:not(.add)")).find(t=>/^Video .*\.mp4$/.test(t.querySelector("b")?.textContent||"")),"video tile");
+ await until(()=>!!$(".viewer video[data-qv-src]"));await tap("viewer-close");await until(()=>!$(".viewer"));
+ // Each file has its own menu (plan 0075 D13): removing names the file.
+ const photoFile=()=>Array.from(document.querySelectorAll(".shelf-file")).find(f=>/^Photo .*\.jpg$/.test(f.querySelector(".shelf-tile b")?.textContent||""));
+ stage=97;await press(()=>photoFile()?.querySelector(".st-more"),"file menu");await until(()=>!!$("#file-remove")&&!!$("#file-save")&&!!$("#file-open"));
+ await tap("file-remove");await until(()=>!!$("#confirm-continue")&&/^Photo .*\.jpg$/.test($(".dialog-subject")?.textContent||"")&&byId("confirm-continue").textContent.trim()==="Remove");
+ await tap("confirm-continue");await until(()=>notice().startsWith("File removed.")&&!photoFile());
  stage=63;await tap("nav-settings");await until(()=>!!$("#settings-archives"));await tap("settings-archives");await until(()=>title()==="Archives");
  input("ws-path",root+"/exports");await tap("export-archive");await until(()=>($(".report")?.textContent||"").includes("Archive published:"));
  const archive=$(".report").textContent.match(/Archive published: ([a-f0-9]+)/)?.[1];if(!archive)throw new Error("synthetic archive id");

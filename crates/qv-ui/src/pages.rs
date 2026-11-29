@@ -577,13 +577,23 @@ fn settings_row(
     }
 }
 
-fn guidance(g: qv_ui_api::Guidance) -> impl IntoView {
-    let rated = g.meter.is_some();
+/// The new password's meter and suggestion. The meter stays mounted while
+/// the guidance changes (plan 0075).
+fn guidance(g: Memo<Option<qv_ui_api::Guidance>>) -> impl IntoView {
+    let meter = Memo::new(move |_| g.with(|g| g.as_ref().and_then(|g| g.meter.clone())));
+    let fair =
+        Memo::new(move |_| g.with(|g| g.as_ref().is_some_and(|g| g.fair && g.meter.is_none())));
+    let suggestion = Memo::new(move |_| {
+        g.with(|g| {
+            g.as_ref()
+                .and_then(|g| g.suggestion.as_ref().map(|s| s.to_string()))
+        })
+    });
     view! {
-        {crate::input::meter_view(g.meter)}
-        {(g.fair && !rated).then(|| view! { <div class="banner"><Svg icon=Icon::Warn/><span>"This password is fair. Consider a longer, less predictable passphrase."</span></div> })}
+        <crate::input::Meter meter=meter/>
+        {move || fair.get().then(|| view! { <div class="banner"><Svg icon=Icon::Warn/><span>"This password is fair. Consider a longer, less predictable passphrase."</span></div> })}
         <button class="link" on:click=act(WsAct::SuggestPassword)>"Suggest a six-word passphrase"</button>
-        {g.suggestion.map(|s| view! { <div class="phrase single mono revealed">{s.to_string()}</div><p class="hint">"Visible for 30 seconds."</p> })}
+        {move || suggestion.get().map(|s| view! { <div class="phrase single mono revealed">{s}</div><p class="hint">"Visible for 30 seconds."</p> })}
     }
 }
 
@@ -767,7 +777,7 @@ fn settings(body: Memo<Option<PageBody>>, pane: Pane) -> impl IntoView {
                     <p class="hint">"Older copies of the vault and its password slot still open with the old password. After a suspected compromise, rotate keys instead."</p>
                     <Input field=WsField::NewPassword label="New master password" kind=Kind::Secret rate=true/>
                     <Input field=WsField::Repeat label="Type it again" kind=Kind::Secret/>
-                    {move || g.get().map(guidance)}
+                    {guidance(g)}
                     <div class="actions"><button class="btn primary" id="change-password" data-qv-clear="true" on:click=act(WsAct::ChangePassword)>"Change master password"</button></div>
                 </div>
             }.into_any()
@@ -826,7 +836,7 @@ fn settings(body: Memo<Option<PageBody>>, pane: Pane) -> impl IntoView {
                     <Input field=WsField::Confirmation label="Type rotate to continue" kind=Kind::Line/>
                     <Input field=WsField::NewPassword label="New master password" kind=Kind::Secret rate=true/>
                     <Input field=WsField::Repeat label="Type it again" kind=Kind::Secret/>
-                    {move || g.get().map(guidance)}
+                    {guidance(g)}
                     <div class="actions"><button class="btn danger" data-qv-clear="true" on:click=act(WsAct::BeginRotation)>"Prepare key rotation"</button></div>
                 </div>
             }.into_any()

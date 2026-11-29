@@ -152,8 +152,11 @@ pub(crate) fn file_tone(name: &str, mime: &str) -> &'static str {
 /// A file's icon.
 pub(crate) fn file_icon(name: &str, mime: &str) -> Icon {
     match file_family(name, mime) {
+        Family::Image => Icon::Image,
+        Family::Audio => Icon::Music,
+        Family::Video => Icon::Video,
         Family::Text => Icon::Note,
-        _ => Icon::File,
+        Family::Other => Icon::File,
     }
 }
 
@@ -533,6 +536,49 @@ pub(crate) fn code(c: &crate::views::CodeNow) -> api::Code {
 /// page shows it empty, not masked as if it were hidden.
 pub(crate) fn shown(v: Option<qv_core::SecretBytes>) -> Option<Z> {
     v.map(|v| Z::from(crate::views::z(&String::from_utf8_lossy(v.expose_secret()))))
+}
+
+/// A capture kind (plan 0075).
+pub(super) fn capture_kind(k: crate::capture::Kind) -> api::CaptureKind {
+    use crate::capture::Kind;
+    match k {
+        Kind::Photo => api::CaptureKind::Photo,
+        Kind::Video => api::CaptureKind::Video,
+        Kind::Audio => api::CaptureKind::Audio,
+    }
+}
+
+pub(super) fn capture_kind_back(k: api::CaptureKind) -> crate::capture::Kind {
+    use crate::capture::Kind;
+    match k {
+        api::CaptureKind::Photo => Kind::Photo,
+        api::CaptureKind::Video => Kind::Video,
+        api::CaptureKind::Audio => Kind::Audio,
+    }
+}
+
+/// A capture body's header, as the capture session reads it.
+pub(super) fn capture_body(h: &api::capture::Header) -> crate::capture::Body {
+    use crate::capture::Op;
+    use api::capture::Op as A;
+    crate::capture::Body {
+        seq: h.seq,
+        op: match h.op {
+            A::Live => Op::Live,
+            A::Begin => Op::Begin,
+            A::Track => Op::Track,
+            A::Sample => Op::Sample,
+            A::Bytes => Op::Bytes,
+            A::End => Op::End,
+            A::Fail => Op::Fail,
+        },
+        track: h.track,
+        flags: h.flags,
+        format: h.format,
+        time: h.time,
+        a: h.a,
+        b: h.b,
+    }
 }
 
 #[cfg(test)]

@@ -607,6 +607,7 @@ fn entry_screen(ctx: &mut Ctx<'_>, view: &View, entry: EntryHandle) -> api::Deta
                 size: views::human_size(a.size),
             })
             .collect(),
+        direct_files: direct_files(),
         modified: v.modified.clone(),
         created: v.created.clone(),
     }))
@@ -758,11 +759,72 @@ fn attachments(ctx: &mut Ctx<'_>, entry: EntryHandle) -> api::DetailInner {
                 name: Z::from(a.name.clone()),
                 mime: Z::from(a.mime.clone()),
                 size: a.size,
+                size_label: views::human_size(a.size),
+                tone: convert::file_tone(&a.name, &a.mime).to_owned(),
+                icon: convert::file_icon(&a.name, &a.mime),
                 conflicted: a.conflicted,
             })
             .collect(),
         picker: picker(),
     })
+}
+
+/// The open capture sheet (plan 0075).
+pub(super) fn capture(ctx: &mut Ctx<'_>) -> Option<Box<api::Capture>> {
+    use crate::capture::Phase;
+    ctx.c
+        .peek(ctx.epoch, |ws| {
+            let c = ws.capture.as_ref()?;
+            let token = c
+                .token
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>();
+            let review = matches!(c.phase, Phase::Review | Phase::Saving).then(|| {
+                let seconds = c.length_ms / 1000;
+                api::CaptureReview {
+                    length: if c.kind == crate::capture::Kind::Photo {
+                        String::new()
+                    } else {
+                        format!("{}:{:02}", seconds / 60, seconds % 60)
+                    },
+                    size: views::human_size(c.size),
+                    src: c.review_src.clone().map(Z::from),
+                    mime: c.kind.mime().to_owned(),
+                    bytes: c.size,
+                }
+            });
+            Some(Box::new(api::Capture {
+                token,
+                kind: convert::capture_kind(c.kind),
+                phase: match c.phase {
+                    Phase::Starting => api::CapturePhase::Starting,
+                    Phase::Live => api::CapturePhase::Live,
+                    Phase::Recording => api::CapturePhase::Recording,
+                    Phase::Review => api::CapturePhase::Review,
+                    Phase::Saving => api::CapturePhase::Saving,
+                },
+                entry_title: Z::from(c.title.clone()),
+                note: c.note.map(str::to_owned),
+                failed: c.failed,
+                review,
+                name: Z::from(c.default_name.clone()),
+                limit: c.kind.limit(),
+            }))
+        })
+        .flatten()
+}
+
+/// Whether files are chosen and saved through the system's file dialog.
+fn direct_files() -> bool {
+    #[cfg(any(target_os = "linux", windows))]
+    {
+        !crate::documents::picker_missing()
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        false
+    }
 }
 
 /// The open preview.
@@ -776,10 +838,7 @@ pub(super) fn viewer(ctx: &mut Ctx<'_>) -> Option<Box<api::Viewer>> {
         Kind::Text => ("text", "Text"),
         Kind::Unsupported => ("file", "File"),
     };
-    #[cfg(any(target_os = "linux", windows))]
-    let direct = !crate::documents::picker_missing();
-    #[cfg(not(any(target_os = "linux", windows)))]
-    let direct = false;
+    let direct = direct_files();
     Some(Box::new(api::Viewer {
         key: p.handle.version_hex(),
         id: ctx.refs.issue(Target::Attachment(p.handle)),

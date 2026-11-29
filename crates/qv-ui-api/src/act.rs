@@ -73,6 +73,7 @@ pub enum WsField {
     LanCode,
     LanEndpoint,
     TotpInput,
+    CaptureName,
 }
 
 impl WsField {
@@ -109,6 +110,7 @@ impl WsField {
             Self::LanCode => "ws-lan-code".into(),
             Self::LanEndpoint => "ws-lan-endpoint".into(),
             Self::TotpInput => "ws-totp-input".into(),
+            Self::CaptureName => "ws-capture-name".into(),
         }
     }
 
@@ -396,6 +398,23 @@ pub enum WsAct {
     TotpOptions(TotpOptions),
     TotpAdd,
     TotpClose,
+    CaptureOpen(Ref, CaptureKind),
+    CaptureMode(CaptureKind),
+    CaptureRetake,
+    CaptureSave,
+    CaptureClose,
+}
+
+/// What an in-app capture takes (0009 §1.9, plan 0075).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptureKind {
+    /// A JPEG photo (the camera).
+    Photo,
+    /// An MP4 video (camera and microphone).
+    Video,
+    /// MP4 audio (the microphone).
+    Audio,
 }
 
 /// A two-factor code's hash (`qv_core::OtpAlgorithm`).

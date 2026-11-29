@@ -25,6 +25,6 @@ mkdir -p "$dist/pkg"
 "$wb" --target web --no-typescript --out-dir "$dist/pkg" \
     "$target/wasm32-unknown-unknown/$profile/qv_ui.wasm"
 cp "$here/index.html" "$here/static/boot.js" "$dist/"
-for f in app.css app.js player.js; do
+for f in app.css app.js player.js capture.js capture-worklet.js; do
     cp "$repo/crates/qv-app/assets/$f" "$dist/"
 done

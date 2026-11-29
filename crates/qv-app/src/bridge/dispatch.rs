@@ -73,6 +73,7 @@ fn ws_field(f: api::WsField) -> WsField {
         F::LanCode => WsField::LanCode,
         F::LanEndpoint => WsField::LanEndpoint,
         F::TotpInput => WsField::TotpInput,
+        F::CaptureName => WsField::CaptureName,
     }
 }
 
@@ -181,6 +182,13 @@ fn ws_back(c: &Controller, epoch: FormEpoch, refs: &Refs, a: &api::WsAct) -> Opt
         A::TotpOptions(o) => WsAction::TotpOptions(convert::totp_options_back(*o)),
         A::TotpAdd => WsAction::TotpAdd,
         A::TotpClose => WsAction::TotpClose,
+        A::CaptureOpen(e, k) => {
+            WsAction::CaptureOpen(refs.entry(*e)?, convert::capture_kind_back(*k))
+        }
+        A::CaptureMode(k) => WsAction::CaptureMode(convert::capture_kind_back(*k)),
+        A::CaptureRetake => WsAction::CaptureRetake,
+        A::CaptureSave => WsAction::CaptureSave,
+        A::CaptureClose => WsAction::CaptureClose,
     })
 }
 
@@ -202,7 +210,7 @@ fn attachment_name(c: &Controller, epoch: FormEpoch, h: qv_core::AttachmentHandl
     {
         return p.name.to_string();
     }
-    if let Some(Screen::Attachments(e)) = c.screen(epoch)
+    if let Some(Screen::Attachments(e) | Screen::Entry(e)) = c.screen(epoch)
         && let Some(Ok(rows)) = c.read(epoch, |s| crate::views::attachments(s, e))
         && let Some(a) = rows.iter().find(|a| a.handle == h)
     {

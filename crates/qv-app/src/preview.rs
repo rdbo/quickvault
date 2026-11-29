@@ -119,7 +119,7 @@ pub fn sniff(b: &[u8]) -> (Kind, &'static str) {
 pub(crate) const MEMORY_MEDIA_MAX: u64 = 256 * 1024 * 1024;
 /// Maximum retained plaintext prefix, independent of attachment size.
 const PREFIX_MAX: usize = TEXT_SHOWN + 4;
-const RANGE_MAX: usize = 64 * 1024;
+pub(crate) const RANGE_MAX: usize = 64 * 1024;
 const IMAGE_AUTO_BYTES: u64 = 64 * 1024 * 1024;
 
 /// A bounded prefix plus streaming UTF-8 validity, not a whole-file collector.

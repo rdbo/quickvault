@@ -30,14 +30,14 @@ cryptographic audit or platform validation have been completed here.
 | Offline commitment mismatch | 0005: remote base separate from working state | Verify remote before merging pending local edits |
 | Whole-file rollback | 0004/0005: completeness and external anchors | Delete/replace objects; restore old DB with intact newer anchor; exercise crash recovery |
 | Live SQLite copying | 0004/0005: immutable archives built from verified objects | Concurrent writer during archive creation; incomplete archive, external replacement and crash cases |
-| Swap/hibernation leaks | 0008: OS prerequisites and reduced-protection mode | Target-platform configuration and input-cleanup tests; memory/serialization buffer review |
+| Swap/hibernation leaks | 0008: OS prerequisites and reduced-protection mode | Target-platform configuration and input-cleanup tests; memory/serialization buffer review; capture content sealed in memory (tampered or moved blocks fail, the key dies with the buffer) |
 | Active revoked sessions | 0006: immediate invalidation and commit checks | Revoke with open stream, pending ticket and authorized-but-uncommitted write |
 | Incomplete key transport | 0002/0006: complete signed ephemeral transfer | Cross-implementation vectors, transcript mutations, replay, recipient/account/profile substitution and secret erasure |
 | Unpinned crypto | 0002: exact profiles and X-Wing draft | Upstream known-answer vectors; wrong hybrid half/label/profile must fail |
 | Hostile SQLite/CBOR | 0004: hardening and allocation budgets | Fuzz before/after authentication; malformed schema, lengths, nesting, pages and records |
 | Deleted-entry resurrection | 0005/0007: permanent tombstones | Merge a years-old file; concurrent delete/edit remains an explicit conflict |
 | Hardware assumptions | 0002/0009: backend-specific wrapping | Real-device algorithm/authentication/backup/reboot/lock/expiry tests; no silent fallback |
-| Webview exposure | 0008: webview input cleanup, CSP and the bounded bridge (one Tauri command, frames as replies, in-process media scheme) | Remote navigation/asset rejection, HTML/URL/IPC injection and lock-time races |
+| Webview exposure | 0008: webview input cleanup, CSP and the bounded bridge (one Tauri command, frames as replies, in-process media scheme) | Remote navigation/asset rejection, HTML/URL/IPC injection and lock-time races; camera/microphone refused without an armed capture sheet; malformed, stale or replayed capture bodies refused |
 | Self-referential/incomplete commitments | 0004: separate manifest and exact references | Missing history/chunk, duplicate references, wrong hash/role/configuration |
 | Rotation/purge ambiguity | 0002/0007: resumable generations and suppression | Offline old-generation peer, interrupted rotation, old-history reimport and partial purge acknowledgements |
 | Authentication complexity | 0006: TLS-bound opaque sessions and fixed OPAQUE profile | No token use on another TLS connection, replayed challenge or weak KSF; RFC OPAQUE vectors |
@@ -183,6 +183,7 @@ implementation evidence, not claims that this repository already has them.
 
 ## Changelog
 
+- 2026-11-29: §1 "Swap/hibernation leaks" and "Webview exposure" rows add the in-app capture checks (plan 0075).
 - 2026-11-18: §1 "Mobile deferred" and "Webview exposure" rows name the webview framework generically and the Tauri bridge (plan 0071); requirements unchanged.
 - 2026-11-16: §3 records the 1.0 format freeze (0015, plan 0064) and its host-only benchmark evidence.
 - 2026-11-15: §3: release artifacts carry SHA-256 checksums and are unsigned; the Android APK uses one stable project key kept as a CI secret (owner decision, plan 0056).

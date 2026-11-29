@@ -292,6 +292,35 @@ fn Editor(ed: Memo<Option<qv_ui_api::Editor>>) -> impl IntoView {
             row.with(|r| r.as_ref().and_then(|r| r.check.clone()))
                 .map(|(t, class)| view! { <span class=class>{t}</span> })
         };
+        // What the value is ("Generated", "Saved", a card check). The box
+        // shows it on desktop; on the phone it moves to the label line,
+        // where there is room (plan 0075).
+        let status = Memo::new(move |_| {
+            let m = mode.get();
+            row.with(|r| {
+                let r = r.as_ref()?;
+                match m {
+                    Some(ValueMode::Generated) if r.generated => Some((
+                        "Generated".to_owned(),
+                        "ie-st".to_owned(),
+                        Some(Icon::Generator),
+                    )),
+                    Some(ValueMode::Saved) => {
+                        Some(("Saved".to_owned(), "ie-st".to_owned(), Some(Icon::Lock)))
+                    }
+                    Some(ValueMode::Protected | ValueMode::Plain) => r
+                        .check
+                        .clone()
+                        .map(|(t, class)| (t, class.replace("ie-check", "ie-st"), None)),
+                    _ => None,
+                }
+            })
+        });
+        let status_view = move || {
+            status.get().map(|(text, class, icon)| {
+                view! { <span class=class aria-hidden="true">{icon.map(|i| view! { <Svg icon=i/> })}{text}</span> }
+            })
+        };
         let placeholder = row.with_untracked(|r| {
             r.as_ref()
                 .map(|r| r.placeholder.clone())
@@ -328,7 +357,7 @@ fn Editor(ed: Memo<Option<qv_ui_api::Editor>>) -> impl IntoView {
                 } else {
                     WsField::FieldValue(index)
                 };
-                view! { <label class="ie-label" for=target.dom_id() title=move || name.get()>{move || name.get()}</label> }.into_any()
+                view! { <label class="ie-label" for=target.dom_id() title=move || name.get()><span class="ie-name">{move || name.get()}</span>{status_view}</label> }.into_any()
             }
         };
         let value = move || {
@@ -472,7 +501,7 @@ fn Editor(ed: Memo<Option<qv_ui_api::Editor>>) -> impl IntoView {
         let label = move || {
             if kind == FieldKind::Totp && renaming.get() != Some(index) {
                 // Nothing to focus: the code is set up in its sheet.
-                view! { <span class="ie-label" title=move || name.get()>{move || name.get()}</span> }.into_any()
+                view! { <span class="ie-label" title=move || name.get()><span class="ie-name">{move || name.get()}</span></span> }.into_any()
             } else {
                 label().into_any()
             }

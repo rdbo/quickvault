@@ -83,7 +83,8 @@ the scan with an error.
 
 Request camera permission only after an explicit Scan action, never at startup.
 Use an in-app native preview in the existing activity; the webview's camera
-permission remains denied. Keep camera frames in memory only, with one pending
+permission remains denied for scanning (only an in-app capture sheet arms it,
+§1.9). Keep camera frames in memory only, with one pending
 bounded luminance frame (at most 1024 pixels per axis and 786432 pixels total),
 at most two offered frames per second and a 30-second scan action. No gallery,
 external camera app, captured-image file, cloud/service decoder or background
@@ -173,7 +174,8 @@ release, but no longer gates the feature.
   positions, because the webview bridge forwards only click, input, change,
   key and focus events. A playing audio or video preview also counts as
   activity, reported the same way (owner bug report, 2026-11-15); a paused
-  one does not. The app sees no activity while a system file picker
+  one does not. So does a running in-app recording (§1.9); an idle camera
+  viewfinder does not. The app sees no activity while a system file picker
   is open, so the limit is then at least 5 minutes, and closing the picker
   (choosing or cancelling) counts as activity. Screen lock, sleep and lost
   protection still lock at once (owner bug report, 2026-11-15; plan 0058).
@@ -362,7 +364,14 @@ release, but no longer gates the feature.
   stacked on phones; typing a code stays available as a button (owner,
   plan 0045).
 - **Attachment previews** (owner, 2026-11-07; plan 0044). The item page shows
-  the entry's attachments as a shelf with an add tile. Opening one previews
+  the entry's attachments as a FILES shelf (with their count) and an add
+  tile. Each file has its own menu, from a button always shown on its tile,
+  a right-click or a long press: its name and size, Open, Save a copy and
+  Remove, which asks for confirmation naming the file (plan 0075). Where the
+  system file dialog exists, choosing a file to add and saving a copy open
+  it at once; otherwise (a typed path, Android's document picker) the Files
+  screen takes that choice. The Files screen lists each file with its type
+  and size and labeled Open, Save a copy and Remove actions. Opening one previews
   it in a full-window viewer under 0003 §6.4: images (fit or actual size,
   panning), audio and video (the app's own player: play/pause, seek, time,
   mute and volume; for video a full-screen button: on desktop it makes the
@@ -418,6 +427,48 @@ images that the page assembles from range fetches (0003 §6.4). On Linux,
   hidden (plan 0062). Where nothing is left to go back to, the first
   Back says that another Back closes QuickVault, and only a second Back within
   2 seconds closes it.
+
+1.9. **In-app capture** (owner request, 2026-11-29; design delegated; plan
+0075). An editable item can take a photo or record a video or audio inside
+the app, kept in memory until it is encrypted into the vault (0003 §6.5).
+- **Where.** The item's FILES shelf "Add" tile offers Choose a file, Take a
+  photo, Record a video and Record audio; the Files screen offers the
+  same. Capture needs a saved item with a single head, like any attachment.
+- **The sheet.** One capture sheet on every platform, drawn by the app over
+  the whole window: close, a "Kept in memory" note, the live viewfinder (a
+  front camera mirrored on screen, not in the file), Photo · Video · Audio,
+  the shutter, a camera switch when there is more than one camera, a timer
+  and size while recording, and live levels for audio. A photo shows for
+  review with Retake and Use photo; a recording plays in the review with
+  §1.8's player controls (play/pause, seek, time, mute and volume, no full
+  screen), its size shown, with Record again and Save. It plays from the
+  sealed memory under the preview rules (0003 §6.4, §6.5), keeps playing
+  while it saves, and its route ends with the review. The name is prefilled from the kind and local time
+  ("Photo 2026-11-29 14.05.jpg") and can be changed. Errors name the cause
+  and what to do (no camera or microphone, access denied, in use by another
+  app, not supported by this system's web engine).
+- **Permission.** Camera and microphone are asked for only when a sheet
+  needs them, never at startup, and only for its kind (0008 §4). Android asks
+  its runtime CAMERA or RECORD_AUDIO permission then; like the QR scan's
+  prompt (§1.7), that prompt defers only background expiry, for at most 30
+  seconds. The QR scanner stays native.
+- **Engines.** Recordings are encoded with WebCodecs everywhere; no engine's
+  `MediaRecorder` is used. Chromium engines (Android System WebView, WebView2)
+  read the camera and microphone with `MediaStreamTrackProcessor`; WebKitGTK
+  copies the shown frames through a canvas and takes the sound from an
+  AudioWorklet. The page sends the encoded data to Rust as it is produced and
+  keeps no recording; Rust writes the MP4 when it is saved, timing sound by
+  the codec's frame lengths. A system without H.264 encoding, or without
+  these engine features, says that recording is not supported there; photos
+  need only the camera. With WebKitGTK's compositing turned off
+  (`WEBKIT_DISABLE_COMPOSITING_MODE`), the engine can freeze while recording
+  video, so the sheet offers no video there and says why; photos and audio
+  still work (WEBKIT.md W14).
+- **Lifecycle.** Closing the sheet, navigation, lock, screen lock and sleep
+  end the capture and discard unsaved content. Hiding the window or leaving
+  the app stops the camera and microphone at once; what was recorded waits in
+  the review until the user saves or discards it, or the vault locks. A
+  recording stops at its bound (0003 §6.5) and says so.
 
 ### 2. Platform priority
 
@@ -678,6 +729,15 @@ does not establish input cleanup, keystore enforcement or autofill-origin trust.
 
 ## Changelog
 
+- 2026-11-29: §1.8: each FILES shelf file has its own menu (Open, Save a
+  copy, Remove with a confirmation naming it); the system file dialog opens
+  at once where there is one; the Files screen's labeled actions. §1.9: a
+  recording plays in the review before saving (owner request, design
+  delegated, plan 0075 D12–D14).
+- 2026-11-29: §1.9: in-app photo, video and audio capture (sheet, entry
+  points, permissions, engines, lifecycle); §1.7: only an armed capture sheet
+  gets the webview camera; §1.8 Inactivity: a running recording counts as
+  activity (owner request, design delegated, plan 0075).
 - 2026-11-20: §1.8: quick unlock per vault: each vault's enrollment, offer
   and Settings are its own, replacing the one-enrollment rule of
   2026-11-19; "turned off" moves from the preferences file to the vault
