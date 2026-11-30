@@ -8,5 +8,7 @@
         <provider android:name="org.quickvault.app.VaultImportProvider"
             android:authorities="${applicationId}.vault-import" android:exported="true" />
     </application>
-    <instrumentation android:name="android.test.InstrumentationTestRunner" android:targetPackage="org.quickvault.app" />
+    <!-- No <instrumentation> here: the Android Gradle plugin adds it from
+         testInstrumentationRunner, targeting the tested build's application
+         ID (org.quickvault.app.dev for debug builds, plan 0076). -->
 </manifest>

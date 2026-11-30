@@ -263,7 +263,7 @@ public class PlatformTest extends InstrumentationTestCase {
     }
     public void testSecureWindowKeyboardSettingsLifecycleAndEngineBoundary() throws Exception {
         Instrumentation instrumentation=getInstrumentation();
-        Intent intent=new Intent().setClassName("org.quickvault.app","org.quickvault.app.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent intent=new Intent().setClassName(instrumentation.getTargetContext().getPackageName(),"org.quickvault.app.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         Activity activity=instrumentation.startActivitySync(intent);
         try {
             // Only this test window stays awake; do not change device settings

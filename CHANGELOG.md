@@ -7,6 +7,39 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-11-30: Fixed: Android Back did nothing in the capture sheet once a
+  tapped button had re-rendered (focus fell to the page body, where the
+  Back's Escape reached nothing). An Escape outside the open dialog now
+  goes to that dialog, or to the app with none open, so Back works wherever
+  focus is; in the capture sheet it acts as the close button, asking before
+  a recording or review is discarded (plan 0075 D20; 0009 §1.8).
+- 2026-11-30: Fixed: taking a photo looked like a short video recording (the
+  red timer at 0:00 and a stop-shaped shutter) while it was handed to the
+  app, and the viewfinder kept moving after the tap until the photo was
+  encoded. The frame now holds on screen at once with the flash, and photos
+  show no recording badge (plan 0075 D19; 0009 §1.9).
+- 2026-11-30: Android debug builds are now a separate dev app,
+  `org.quickvault.app.dev` ("QuickVault Dev", an amber DEV band on the
+  icon), installed beside the release app with its own data, keys and
+  autofill registration (plan 0076; 0009 §2). `build-android.sh` checks each
+  build type's package and name, `test-android.sh` targets the dev pair, the
+  instrumentation tests launch the app in their target package, and the
+  isolated packager keeps its own IDs. The build script's permission check
+  now allows the capture sheet's `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS`
+  and requires the microphone to stay optional (plan 0075). Desktop is
+  unchanged.
+- 2026-11-30: The audio review in the capture sheet fills its stage: a
+  large Play button over level bars that follow the sound, the seek row
+  under them, and the length and size in a corner, on a soft panel instead
+  of a small card on the camera's black (plan 0075 D18; 0009 §1.9). Reviews
+  now show the length with the size.
+- 2026-11-30: Fixed: a long, patternless master password never rated above
+  64 bits or reached Very strong, because `zxcvbn` 3.1.1 counted guesses in
+  a saturating 64-bit integer. `zxcvbn` 3.1.2 (with `fancy-regex` 0.20.2 and
+  `itertools` 0.15.0) keeps the real magnitude, so the meter can reach its
+  top; "N+ bits" now marks only a password longer than the 100 characters
+  `zxcvbn` rates (0010 §3.2, §4.2; plan 0075 D17). Spec 0010 OQ1 keeps the
+  question of the estimator library open for the owner.
 - 2026-11-29: Removed the plan 0070 phase A prototype
   (`prototypes/tauri-leptos/`, Tauri 2 + Leptos; git history keeps it),
   its workspace exclusion and navigation entry, and stale comments that

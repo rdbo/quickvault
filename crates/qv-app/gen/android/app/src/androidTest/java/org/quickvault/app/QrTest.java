@@ -171,7 +171,7 @@ public class QrTest extends InstrumentationTestCase {
             stage(ins,"waiting for activity");
             try {
                 ins.getTargetContext().startActivity(new Intent()
-                    .setClassName("org.quickvault.app","org.quickvault.app.MainActivity")
+                    .setClassName(ins.getTargetContext().getPackageName(),"org.quickvault.app.MainActivity")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } catch (Exception ignored) { /* Runner performs the shell launch. */ }
             main=(MainActivity)ins.waitForMonitorWithTimeout(monitor,30000);

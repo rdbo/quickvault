@@ -40,7 +40,7 @@ public final class QuickUnlockUiTest extends PlatformTest {
     }
     private void launch(boolean fresh) throws Exception {
         os=getInstrumentation();
-        activity=(MainActivity)os.startActivitySync(new Intent().setClassName("org.quickvault.app","org.quickvault.app.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        activity=(MainActivity)os.startActivitySync(new Intent().setClassName(os.getTargetContext().getPackageName(),"org.quickvault.app.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         os.runOnMainSync(()->activity.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
         long deadline=android.os.SystemClock.elapsedRealtime()+60000;
         while((activity.qvStatus()&15)!=15 && android.os.SystemClock.elapsedRealtime()<deadline)Thread.sleep(100);

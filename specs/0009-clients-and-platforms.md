@@ -421,9 +421,11 @@ images that the page assembles from range fetches (0003 §6.4). On Linux,
 - **Android shell** (owner, 2026-11-07; plan 0044). The app's content stays
   clear of the status bar, display cutout, navigation bar and keyboard; the
   system bars use the theme's colours. Back does what Escape does (closes a
-  menu or viewer, cancels a running sync code window or closes its receipt,
-  leaves a selection, cancels a form, goes up one screen, leaves
-  create/recover/join). While the on-screen keyboard is open, the tab bar is
+  menu or viewer, closes the capture sheet as its close button does,
+  cancels a running sync code window or closes its receipt, leaves a
+  selection, cancels a form, goes up one screen, leaves
+  create/recover/join), wherever focus happens to be: an Escape outside the
+  open dialog goes to that dialog (owner report, 2026-11-30, plan 0075 D20). While the on-screen keyboard is open, the tab bar is
   hidden (plan 0062). Where nothing is left to go back to, the first
   Back says that another Back closes QuickVault, and only a second Back within
   2 seconds closes it.
@@ -438,10 +440,14 @@ the app, kept in memory until it is encrypted into the vault (0003 §6.5).
   the whole window: close, a "Kept in memory" note, the live viewfinder (a
   front camera mirrored on screen, not in the file), Photo · Video · Audio,
   the shutter, a camera switch when there is more than one camera, a timer
-  and size while recording, and live levels for audio. A photo shows for
-  review with Retake and Use photo; a recording plays in the review with
+  and size while recording (not for a photo), and live levels for audio.
+  A photo holds on screen the moment the shutter is pressed (the frame it
+  is), then shows for review with Retake and Use photo; a recording plays in the review with
   §1.8's player controls (play/pause, seek, time, mute and volume, no full
-  screen), its size shown, with Record again and Save. It plays from the
+  screen), its length and size shown, with Record again and Save. Audio has
+  no picture, so its stage is a soft panel rather than the camera's black,
+  and its review fills it with a large Play button over level bars that
+  follow the sound while it plays (owner report, 2026-11-30). It plays from the
   sealed memory under the preview rules (0003 §6.4, §6.5), keeps playing
   while it saves, and its route ends with the review. The name is prefilled from the kind and local time
   ("Photo 2026-11-29 14.05.jpg") and can be changed. Errors name the cause
@@ -484,6 +490,14 @@ behind the remote service.
 covers ordinary phones from about 2019 on. One such device is the low-end
 target; benchmarks need no named models. Older or smaller devices are not
 supported targets.
+
+**Android dev app** (owner, 2026-11-30; plan 0076). Debug builds install as
+their own app, `org.quickvault.app.dev`, named "QuickVault Dev" with a DEV
+band on its icon, beside the release app `org.quickvault.app`. The two never
+share data, vaults, keystore keys or autofill registration, so dev testing
+on a phone cannot touch its production install. Desktop debug and release
+builds keep one data location: the owner's daily desktop app is the source
+build, and separate dev data would hide its vaults.
 
 ### 3. CLI (v1)
 
@@ -729,6 +743,17 @@ does not establish input cleanup, keystore enforcement or autofill-origin trust.
 
 ## Changelog
 
+- 2026-11-30: §1.8 Android shell: Back reaches the open dialog wherever
+  focus is, so it closes the capture sheet like its close button (owner
+  report, plan 0075 D20).
+- 2026-11-30: §1.9: a photo holds on screen the moment it is taken and
+  shows no recording timer (owner report on the phone, plan 0075 D19).
+- 2026-11-30: §2: Android debug builds are a separate "QuickVault Dev" app
+  (`org.quickvault.app.dev`, DEV icon band); desktop keeps one data
+  location (owner request, desktop delegated, plan 0076).
+- 2026-11-30: §1.9: the audio review fills a soft stage with a large Play
+  button over level bars, not a small card on the camera's black; reviews
+  show the length with the size (owner report, plan 0075 D18).
 - 2026-11-29: §1.8: each FILES shelf file has its own menu (Open, Save a
   copy, Remove with a confirmation naming it); the system file dialog opens
   at once where there is one; the Files screen's labeled actions. §1.9: a

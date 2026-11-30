@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- The dev app's name (plan 0076): debug builds install beside the release app. -->
+<resources>
+    <string name="app_name">"QuickVault Dev"</string>
+    <string name="main_activity_title">"QuickVault Dev"</string>
+</resources>

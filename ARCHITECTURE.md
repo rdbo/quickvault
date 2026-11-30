@@ -762,7 +762,10 @@ platform gates pass; do not weaken unlock policy to complete an app milestone.
 
 Open design decisions recorded for the owner (not yet decided):
 whether per-device signing identities are worth their complexity
-([0006](specs/0006-server-authentication.md) OQ2).
+([0006](specs/0006-server-authentication.md) OQ2); and whether to keep
+`zxcvbn` as the typed-password strength estimator (its 64-bit cap is gone
+from 3.1.2, which QuickVault uses; [0010](specs/0010-password-generator.md)
+OQ1).
 LAN discovery/addressing, enrollment and sessions, peer-state persistence,
 listening lifecycle and peer removal ([0005](specs/0005-synchronization.md)
 OQ3–OQ6, roadmap D10) were delegated by the owner on 2026-10-30 and are

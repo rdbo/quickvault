@@ -16,6 +16,9 @@ pub struct Meter {
     pub strength: Strength,
     /// Whole estimated bits.
     pub bits: u32,
+    /// zxcvbn rated only the first 100 characters, so `bits` is a floor
+    /// (0010 §3.2).
+    pub partial: bool,
 }
 
 /// The rating state of one new-password field.
@@ -57,18 +60,19 @@ pub(crate) fn rate(typed: &[u8], suggestion: Option<&Generated>) -> Option<Meter
         return None;
     }
     let password = MasterPassword::from_utf8(typed).ok()?;
-    let (bits, strength) =
+    let (bits, strength, partial) =
         match suggestion.filter(|g| g.expose_secret().as_bytes().ct_eq(typed).to_bool()) {
-            Some(g) => (g.estimate().bits, g.estimate().strength),
+            Some(g) => (g.estimate().bits, g.estimate().strength, false),
             None => {
                 let check = qv_core::password_strength(&password);
-                (check.bits, check.strength)
+                (check.bits, check.strength, check.partial)
             }
         };
     Some(Meter {
         strength,
         // Finite and non-negative by construction; at most a few hundred.
         bits: bits.clamp(0.0, 4096.0) as u32,
+        partial,
     })
 }
 
@@ -113,6 +117,12 @@ mod tests {
         let m = rate(&typed, Some(&g)).unwrap();
         assert_eq!(m.strength, g.estimate().strength);
         assert_eq!(m.bits, g.estimate().bits as u32);
+        assert!(!m.partial);
+        // A long typed one zxcvbn finds no structure in rates past 64 bits
+        // (zxcvbn 3.1.2; owner report, 2026-11-30).
+        let m = rate(b"v7#Qm!2pZr9&Lw4tX0^sK8@e+Jd5%Hn3", None).unwrap();
+        assert!(m.strength == Strength::VeryStrong && m.bits >= 90, "{m:?}");
+        assert!(!m.partial && !rate(b"password", None).unwrap().partial);
         assert!(rate(b"", Some(&g)).is_none());
     }
 }

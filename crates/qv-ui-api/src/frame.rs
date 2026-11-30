@@ -1667,6 +1667,9 @@ pub struct StrengthMeter {
     pub label: String,
     /// Whole estimated bits.
     pub bits: u32,
+    /// The estimator rated only the first 100 characters, so `bits` is a
+    /// floor, shown as "N+ bits" (0010 §3.2, §4.2).
+    pub partial: bool,
     /// 0 (weak) to 3 (very strong).
     pub level: u8,
 }

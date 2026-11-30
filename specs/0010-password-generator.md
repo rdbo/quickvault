@@ -113,11 +113,14 @@ generator settings, not an estimate:
 - PIN: `length × log2(10)`.
 
 3.2. **User-typed passwords** (master password, manual entries) are
-estimated with `zxcvbn`, because their entropy cannot be computed. The Rust
-`zxcvbn` counts guesses in a saturating 64-bit integer, so its estimate
-never exceeds 64 bits. An estimate at that ceiling (no structure found that
-brings the guesses below 2^64) counts as **Strong**. Generated values always
-use their exact entropy (3.1) and are never passed to `zxcvbn`.
+estimated with `zxcvbn`, because their entropy cannot be computed. The
+estimate is taken from `zxcvbn`'s base-10 magnitude, which from version
+3.1.2 follows the estimate past 2^64 guesses where its integer count
+saturates, so a typed password can rate above 64 bits and reach Very strong
+(owner report, 2026-11-30; 3.1.1 capped every estimate at 64 bits).
+`zxcvbn` rates only the first 100 characters: for a longer password the real
+figure is higher, so a display shows the bits as "N+ bits". Generated values
+always use their exact entropy (3.1) and are never passed to `zxcvbn`.
 
 3.3. Labels shown to the user:
 
@@ -154,7 +157,8 @@ warning is part of that display. The Weak confirmation still runs when the
 user submits (owner report, 2026-11-19, plan 0072). The display keeps its
 place and height while the user types: an empty bar before the first
 rating, then the bar, label, bits and a one-line note updated in place
-(owner report, 2026-11-29, plan 0075).
+(owner report, 2026-11-29, plan 0075). For a password longer than the 100
+characters `zxcvbn` rates, the bits read "N+ bits" (§3.2).
 
 Weak master passwords are allowed after confirmation, never silently.
 The CLI equivalent is in 0011 §5.4.
@@ -210,10 +214,33 @@ may never have been used.
 
 ## Open Questions
 
-None currently.
+**OQ1 — The typed-password estimator (owner, 2026-11-29; open, the owner
+will look further).** The Rust `zxcvbn` crate 3.1.1 (`src/scoring.rs`)
+multiplied guess counts in saturating `u64` and took the bits from that
+capped count, so a typed password never rated above 64 bits and never
+reached Very strong. The original JavaScript zxcvbn, its maintained
+successor zxcvbn-ts and zxcvbn-c (used by KeePassXC) compute in floating
+point and have no such cap; the owner considered the Rust port's cap a sign
+of a weak library. **Update 2026-11-30:** `zxcvbn` 3.1.2 (released
+2026-11-29) tracks the estimate's base-10 magnitude alongside the saturating
+count and compares saturated candidates by it, so the cap is gone; QuickVault
+uses 3.1.2 (§3.2; owner report that the meter never reached its top, plan
+0075 D17). Whether to keep `zxcvbn` at all stays the owner's question. Other
+options considered on 2026-11-29: another Rust estimator (none with
+zxcvbn's pattern matching was known); a JavaScript or C implementation,
+which conflicts with rating in Rust's protected memory (0008 §1), the
+`unsafe` ban and dependency minimization (0012 §3).
 
 ## Changelog
 
+- 2026-11-30: §3.2, §4.2: estimates come from `zxcvbn` 3.1.2's uncapped
+  magnitude, so typed passwords can rate above 64 bits and reach Very
+  strong; "N+ bits" now marks only a password longer than the 100
+  characters `zxcvbn` rates; OQ1 updated (owner report: the meter never
+  reached its top, plan 0075 D17).
+- 2026-11-29: §3.2, §4.2: an estimate at `zxcvbn`'s ceiling shows as
+  "64+ bits"; OQ1 records the estimator library question (owner report,
+  plan 0075 D16).
 - 2026-11-29: §4.2: the live display keeps its place and height while
   typing (owner report: it was visually broken, plan 0075).
 - 2026-11-19: §4.2: a live strength display (label and bits) next to the

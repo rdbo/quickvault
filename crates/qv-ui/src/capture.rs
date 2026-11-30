@@ -53,13 +53,15 @@ pub(crate) fn tone(k: CaptureKind) -> &'static str {
 }
 
 /// The review player's controls: the viewer's (`player.js` wires them), with
-/// no full screen.
-fn controls() -> impl IntoView {
+/// no full screen. An audio review has its own large Play button instead.
+fn controls(play: bool) -> impl IntoView {
     view! {
         <div class="v-ctl">
-            <button class="v-cb v-play" id="capture-play" type="button" aria-label="Play" title="Play (Space)">
-                <span class="i-play"><Svg icon=Icon::Play/></span><span class="i-pause"><Svg icon=Icon::Pause/></span>
-            </button>
+            {play.then(|| view! {
+                <button class="v-cb v-play" id="capture-play" type="button" aria-label="Play" title="Play (Space)">
+                    <span class="i-play"><Svg icon=Icon::Play/></span><span class="i-pause"><Svg icon=Icon::Pause/></span>
+                </button>
+            })}
             <input class="v-seek" type="range" min="0" max="1" step="any" value="0" aria-label="Seek"/>
             <span class="v-time"></span>
             <button class="v-cb v-mute" type="button" aria-label="Mute" title="Mute (M)">
@@ -70,9 +72,15 @@ fn controls() -> impl IntoView {
     }
 }
 
+/// The audio review's bars; `app.css` gives each its resting height (the
+/// page's CSP has no inline styles).
+const BARS: usize = 36;
+
 /// The recording under review, played as the viewer plays a saved file
 /// (0003 §6.4): on Linux from renderer memory through `player.js`
-/// (`data-qv-src`), elsewhere straight from the media scheme.
+/// (`data-qv-src`), elsewhere straight from the media scheme. An audio
+/// review fills the stage itself, with a large Play button over the bars
+/// (owner report, 2026-11-30: a small card in a black box).
 fn playback(
     kind: CaptureKind,
     src: String,
@@ -81,6 +89,7 @@ fn playback(
 ) -> impl IntoView {
     let (length, size, bytes) = facts;
     let bytes = bytes.to_string();
+    let meta = format!("{length} · {size}");
     let linux = ui().platform() == qv_ui_api::Platform::Linux;
     let android = crate::android();
     if kind == CaptureKind::Video {
@@ -91,8 +100,8 @@ fn playback(
         };
         view! {
             <div class="cap-play v-video">
-                <div class="v-player">{media}{controls()}</div>
-                <span class="cap-meta">{size}</span>
+                <div class="v-player">{media}{controls(true)}</div>
+                <span class="cap-meta">{meta}</span>
             </div>
         }
         .into_any()
@@ -105,21 +114,27 @@ fn playback(
         } else {
             view! { <audio src=src preload="metadata"></audio> }.into_any()
         };
+        let bars = (0..BARS).map(|_| view! { <i></i> }).collect_view();
         view! {
             <div class="cap-play cap-listen">
                 <div class="v-audio">
-                    <span class="cap-tile k-audio"><Svg icon=Icon::Mic large=true/></span>
-                    <div class="v-eq" aria-hidden="true">{(0..24).map(|_| view! { <i></i> }).collect_view()}</div>
-                    <div class="cap-facts"><b>{length}</b><span>{size}</span></div>
-                    <div class="v-player">{media}{controls()}</div>
+                    <div class="v-player">
+                        {media}
+                        <button class="cap-big v-play" id="capture-play" type="button" aria-label="Play" title="Play (Space)">
+                            <span class="i-play"><Svg icon=Icon::Play large=true/></span><span class="i-pause"><Svg icon=Icon::Pause large=true/></span>
+                        </button>
+                        <div class="v-eq cap-eq" aria-hidden="true">{bars}</div>
+                        {controls(false)}
+                    </div>
                 </div>
+                <span class="cap-meta">{meta}</span>
             </div>
         }
         .into_any()
     }
 }
 
-/// Clicks a button `capture.js` owns (Escape stops a recording like Stop).
+/// Clicks a button `capture.js` owns (Space plays a reviewed recording).
 fn press(selector: &str) {
     if let Some(button) = document()
         .query_selector(selector)
@@ -209,10 +224,10 @@ pub(crate) fn CaptureSheet(s: Memo<Option<S>>) -> impl IntoView {
         }
         e.stop_propagation();
         e.prevent_default();
+        // Escape and Android Back act as the close button: a recording or a
+        // review asks before it is discarded (owner report, 2026-11-30).
         if confirming.get_untracked() {
             confirming.set(false);
-        } else if phase.get_untracked() == CapturePhase::Recording {
-            press("#qv-capture [data-qv-cap=stop]");
         } else if kept() {
             confirming.set(true);
         } else {

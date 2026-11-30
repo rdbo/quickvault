@@ -99,7 +99,14 @@ pub(crate) fn Meter(#[prop(into)] meter: Signal<Option<StrengthMeter>>) -> impl 
     let bits = move || {
         meter.with(|m| {
             m.as_ref()
-                .map(|m| format!("about {} bits", m.bits))
+                // Past zxcvbn's 100 characters the bits are a floor (0010 §4.2).
+                .map(|m| {
+                    if m.partial {
+                        format!("{}+ bits", m.bits)
+                    } else {
+                        format!("about {} bits", m.bits)
+                    }
+                })
                 .unwrap_or_default()
         })
     };

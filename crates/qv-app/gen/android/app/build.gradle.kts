@@ -38,6 +38,12 @@ android {
     }
     buildTypes {
         getByName("debug") {
+            applicationIdSuffix = ".dev"
+            // The dev app (plan 0076): its own install beside the release
+            // app, with its own data, keys and autofill registration;
+            // src/debug/res names it "QuickVault Dev" with a DEV icon.
+            // tauri-cli writes the ID suffix above from tauri.conf.json
+            // (bundle.android.debugApplicationIdSuffix) on every build.
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false

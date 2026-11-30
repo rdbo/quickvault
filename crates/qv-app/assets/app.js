@@ -204,6 +204,19 @@ document.addEventListener("click",event=>{
 document.addEventListener("contextmenu",event=>{
     if(heldAt||hold){event.preventDefault();event.stopImmediatePropagation();}
 },true);
+// Escape (and Android Back, a synthetic Escape) goes to the focused element.
+// A control that re-renders under the finger leaves focus on the body, where
+// it reached nothing: a capture sheet ignored Back (owner report,
+// 2026-11-30). Wherever focus is outside the open dialog, the key goes to
+// the topmost one, as if it had focus; with none open, to the app.
+document.addEventListener("keydown",event=>{
+    if(event.key!=="Escape"||!(event.target instanceof Node))return;
+    const modal=[...document.querySelectorAll("[aria-modal=true]")].pop();
+    const to=modal??(document.querySelector(".qv")?.contains(event.target)?null:document.querySelector(".qv"));
+    if(!to||to.contains(event.target))return;
+    event.stopImmediatePropagation();event.preventDefault();
+    to.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",code:"Escape",bubbles:true,cancelable:true}));
+},true);
 // Android Back is a synthetic Escape, which turns on keyboard focus rings:
 // on a touch screen, drop the focus it leaves on a button (plan 0045).
 const coarse=window.matchMedia("(pointer: coarse)");

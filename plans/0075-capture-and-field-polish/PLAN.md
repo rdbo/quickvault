@@ -2,7 +2,7 @@
 
 | Status | Created | Approved | Specs |
 |--------|---------|----------|-------|
-| Implemented (with the 2026-11-29 follow-ups) — gates pass; phone (APK), real webcam/microphone, Windows and fresh-context review pending | 2026-11-29 | 2026-11-29 (owner notes: "I want you to do these things"; design delegated, standing 2026-11-02) | 0003 §6.5 (new), 0008 §4, 0009 §1.7, §1.8, §1.9 (new), 0010 §4.2, 0012 §1 |
+| Implemented (with the 2026-11-29 and 2026-11-30 follow-ups) — gates pass; phone (APK), real webcam/microphone, Windows and fresh-context review pending | 2026-11-29 | 2026-11-29 (owner notes: "I want you to do these things"; design delegated, standing 2026-11-02) | 0003 §6.5 (new), 0008 §4, 0009 §1.7, §1.8, §1.9 (new), 0010 §3.2, §4.2, OQ1, 0012 §1 |
 
 ## Intent
 
@@ -309,6 +309,61 @@ versions. Design delegated (standing 2026-11-02).
   the 1.0.0 Alpine package and old validation runs under `crates/qv-app/dist/`
   are deleted.
 
+- **D16 Strength at the estimator's ceiling** (owner report, 2026-11-29:
+  "I typed like the hugest longest thing … and it says 64 bits"). The Rust
+  `zxcvbn` saturates at 2^64 guesses, so "about 64 bits" was a ceiling
+  shown as a measurement. `PasswordCheck::at_ceiling` (bits pinned to
+  64.0), carried through the meter and frame; the page shows "64+ bits".
+  The owner accepted this display fix and asked for the library concern to
+  be tracked: spec 0010 OQ1, left open for the owner. Superseded by D17.
+- **D17 zxcvbn 3.1.2** (owner report, 2026-11-30: "it still doesn't reach
+  the max bar"). Upstream released 3.1.2 on 2026-11-29: `guesses_log10`
+  follows the estimate past `u64` saturation and saturated candidates are
+  compared by it; arithmetic that could overflow (and panic in debug
+  builds) now saturates; chrono is dropped. This is the "upstream fix, then
+  an upgrade" path recorded in OQ1, so the cap goes away without choosing
+  another library (that question stays the owner's). Dependency change:
+  `zxcvbn` =3.1.1 → =3.1.2, which selects `fancy-regex` 0.18.0 → 0.20.2 and
+  adds `itertools` 0.15.0 (0.14.0 stays for other crates). Justification:
+  same crate and maintainer, a patch release fixing exactly this defect;
+  no new crates beyond newer versions of two existing ones. The zxcvbn
+  source diff was read (arithmetic only, no new `unsafe`, I/O or build
+  script); cargo-vet exemptions are replaced for the new versions, and the
+  chrono advisory ignore in `deny.toml` is reworded (nothing enables chrono
+  now). `PasswordCheck` takes its bits from `guesses_log10` with no ceiling
+  branch; `at_ceiling` becomes `partial` (zxcvbn reads 100 characters; past
+  them the page shows "N+ bits"). Labels and verdicts are unchanged: a
+  typed password reaches Very strong at 90 bits.
+- **D18 Audio review layout** (owner report, 2026-11-30, dump2: "this black
+  area around the audio when playing it doesn't look fully right"). Audio
+  has no picture, so its stage drops the camera's black for a soft panel
+  with the recorder's glow (recording and review). The review has no inner
+  card: a large round Play/Pause (`.cap-big.v-play`, the player's only play
+  button, Space still presses it), 36 bars resting in an arch (CSS
+  `nth-child` heights: the page's CSP has no inline styles) that follow the
+  sound while playing (`player.js`, unchanged), then the seek row; the
+  length and size in the corner pill, as on the video review.
+- **D19 Photo feedback** (owner report on the phone, 2026-11-30: a photo
+  "shows as if i'm recording a video for a short time. And ends in 0:00",
+  and the camera "keeps moving even though I already pressed the button").
+  A photo's bytes pass through `Phase::Recording`; the CSS showed the
+  recording badge (timer at 0:00) and the stop-shaped shutter for every
+  kind. And the frame taken at the tap stayed hidden until the review while
+  `toDataURL` encoded the full-size JPEG on the page thread, so even the
+  flash waited and the live view kept moving. Now the drawn frame holds
+  over the viewfinder at once (`data-qv-shot` on the still, mirrored like
+  the live view), the page paints it and the flash before encoding, and
+  the badge and stop shape exclude photos. No Rust or protocol change.
+- **D20 Back closes the sheet** (owner, 2026-11-30: "the "go back" button
+  should attempt to close the "taking a photo" or whatever other thing, as
+  if i clickd the X button"). Android Back is a synthetic Escape sent to
+  the focused element; once a tapped control re-rendered, focus sat on the
+  body and the sheet's handler never saw it. `app.js` now hands an Escape
+  that lands outside the open `aria-modal` dialog to that dialog (or, with
+  none, to the app root), for every dialog. The sheet's Escape now does what
+  its close button does: a recording or review asks before discarding
+  (Escape used to stop a recording instead).
+
 Steps:
 
 12. [x] D11 placement in `app.js` + CSS (also right-edge alignment); the
@@ -323,6 +378,13 @@ Steps:
 15. [x] D15 cleanup and references.
 16. [x] Specs (0003 §6.5, 0008 §4, 0009 §1.8/§1.9), CHANGELOG, gates,
     phone-width and desktop tours.
+17. [x] D17: zxcvbn 3.1.2, uncapped bits, `partial`; 0010 §3.2/§4.2/OQ1,
+    supply-chain records, CHANGELOG.
+18. [x] D18: audio review markup and CSS; 0009 §1.9; CHANGELOG.
+19. [x] D19: `capture.js` holds the photo and yields before encoding; CSS
+    for the held still and the photo's recording phase; 0009 §1.9.
+20. [x] D20: Escape forwarding in `app.js`; the sheet's Escape matches its
+    close button; 0009 §1.8 Android shell.
 
 ## Test plan
 
@@ -450,3 +512,34 @@ desktop webcam/microphone check.
   `capture.js` pauses a reviewed recording when the window hides (a
   syntax-checked one-line change); its engine rerun was stopped at the
   owner's request ("the github will run these tests"), so CI covers it.
+- 2026-11-29 (D16): `at_ceiling` in `qv_core::PasswordCheck`, `meter::Meter`
+  and `StrengthMeter`; the meter reads "64+ bits" at the ceiling; 0010
+  §3.2/§4.2 and OQ1; CHANGELOG. Light checks only (owner: CI runs the
+  suites): fmt, SPDX, filtered `strength` and `meter::` tests, Clippy for
+  `qv-core`/`qv-cli`, `qv-app` (desktop) and `qv-ui` (wasm32).
+- 2026-11-30 (D17, D18): zxcvbn 3.1.2 (Cargo.toml pin, Cargo.lock,
+  `supply-chain/config.toml`, `deny.toml` reason); `qv_core::password_strength`
+  uses the uncapped magnitude, `partial` replaces `at_ceiling` through the
+  meter, frame and page; tests: the 24-character string rates Strong above
+  70 bits, the 32-character one Very strong, 101 characters are partial.
+  Audio review redesigned (`capture.rs` `playback`, `app.css`); checked as a
+  static mock in headless Chromium at 1184×977 and 390 px (paused and
+  playing). Light checks only (owner: CI runs the suites and deny/vet):
+  see the handoff for the exact list.
+- 2026-11-30 (APK): `build-android.sh` refused the first APK with the
+  capture permissions ("Unexpected requested permission"): steps 1–16 added
+  `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS` to the manifest but not to the
+  script's allow-list. Both are now allowed (capture sheet only), and the
+  microphone joins the camera features that must stay optional. Debug APK
+  and instrumentation APK built (`dist/quickvault-debug.apk`); not installed
+  and not run on the phone.
+- 2026-11-30 (D19): `capture.js` (`capShoot`, `capUnshoot`, `capSync`,
+  teardown) and `app.css`; `node --check` on `capture.js`. Not run: the
+  engine flow (CI runs it) and a phone check before the owner's.
+- 2026-11-30 (D19): dev APK rebuilt with the fix and installed on the
+  owner's phone as `org.quickvault.app.dev` (data kept); the owner's check
+  is pending.
+- 2026-11-30 (D20): `app.js` keydown forwarder, `capture.rs` Escape branch;
+  `node --check`, wasm Clippy for `qv-ui`, `build.sh`.
+- 2026-11-30 (D20): dev APK rebuilt and installed on the owner's phone
+  (data kept); the owner's check is pending.

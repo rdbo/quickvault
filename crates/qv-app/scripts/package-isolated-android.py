@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Repackage a built APK under a disposable application ID; never install it.
 
-The ordinary `org.quickvault.app` on a test phone may hold real data, so full
-instrumentation runs use a separate UID with fresh app state (plans 0048-0050).
+The ordinary `org.quickvault.app` on a test phone may hold real data, and the
+dev app (`org.quickvault.app.dev`, plan 0076) keeps the owner's dev testing
+state, so full instrumentation runs use a separate UID with fresh app state
+(plans 0048-0050).
 Build the selected baseline first with `build-android.sh`:
 
   ordinary    QV_APP_DEVICE_VALIDATION=0 QV_APP_MEDIA_VALIDATION=0 (default)
@@ -54,7 +56,11 @@ text = build.read_text()
 old = 'applicationId = "org.quickvault.app"'
 if text.count(old) != 1:
     raise SystemExit("Unexpected application ID template; review it before packaging")
-build.write_text(text.replace(old, f'applicationId = "{uid}"'))
+# The isolated ID replaces the dev app's suffixed one (plan 0076) whole.
+suffix = '            applicationIdSuffix = ".dev"\n'
+if text.count(suffix) != 1:
+    raise SystemExit("Unexpected dev application ID suffix; review it before packaging")
+build.write_text(text.replace(old, f'applicationId = "{uid}"').replace(suffix, ""))
 # Keep the namespace, resources, JNI class names and compiled native library;
 # only the instrumentation target package differs. Test classes that pin a
 # historical disposable ID (validation49 import, validation50 media) follow it.

@@ -49,7 +49,7 @@ unicode-normalization = { version = "=0.1.26", default-features = false }
 x11rb = { version = "=0.13.2", default-features = false }
 x11rb-protocol = { version = "=0.13.2", default-features = false, features = ["std"] }
 zeroize = { version = "=1.9.1", default-features = false, features = ["alloc"] }
-zxcvbn = { version = "=3.1.1", default-features = false }
+zxcvbn = { version = "=3.1.2", default-features = false }
 
 # Argon2 at the full password-kdf/1 profile (256 MiB, t=3) takes minutes
 # unoptimized; optimize it (and its BLAKE2b) in dev/test builds only.

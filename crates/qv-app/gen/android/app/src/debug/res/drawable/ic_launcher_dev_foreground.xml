@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- The dev icon's foreground (plan 0076): the release vault door scaled 0.8
+     and raised, over the DEV band. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/ic_launcher_foreground"
+        android:left="10.8dp" android:right="10.8dp"
+        android:top="2.8dp" android:bottom="18.8dp" />
+    <item android:drawable="@drawable/ic_launcher_dev_band" />
+</layer-list>

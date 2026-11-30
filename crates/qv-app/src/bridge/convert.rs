@@ -43,6 +43,7 @@ pub(crate) fn meter(m: crate::meter::Meter) -> api::StrengthMeter {
     api::StrengthMeter {
         label: label.to_owned(),
         bits: m.bits,
+        partial: m.partial,
         level,
     }
 }

@@ -12,8 +12,13 @@ with fresh local device state. Wrong passwords can retry the same staged file;
 an existing destination is never overwritten. Linux continues opening selected
 vault files in place.
 
-Full Android instrumentation runs use a disposable application ID, never the
-ordinary `org.quickvault.app`: build the APK with the usual Android
+Debug APKs are the dev app (plan 0076): `org.quickvault.app.dev`, "QuickVault
+Dev" with a DEV band on the icon, installed beside a release
+`org.quickvault.app` with separate data; `build-android.sh` holds debug and
+release packages to their own identity, and `test-android.sh` installs and
+instruments the dev pair. Full Android instrumentation runs use a disposable
+application ID, never the ordinary `org.quickvault.app` or the dev app's
+testing state: build the APK with the usual Android
 environment, then run `python3 crates/qv-app/scripts/package-isolated-android.py`
 (`--baseline validation` for a validation build, `--uid` to pick the ID;
 default `org.quickvault.isolated`). The script only builds and checks native

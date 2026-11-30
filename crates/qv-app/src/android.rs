@@ -927,13 +927,14 @@ fn poll_autofill() {
 }
 /// Browser trust is the compiled allowlist. Only the marked validation build
 /// additionally trusts its own instrumentation package, signed by this app's
-/// own key, so device tests can exercise the exact-origin path.
+/// own key, so device tests can exercise the exact-origin path. Validation
+/// packages are debug builds, installed as the dev app (plan 0076).
 fn requester(
     request: &qv_core::platform::autofill::FillRequest,
 ) -> qv_core::platform::autofill::Requester {
     #[cfg(feature = "fixture")]
     if let Some(origin) = &request.web
-        && request.app.package.as_str() == "org.quickvault.app.test"
+        && request.app.package.as_str() == "org.quickvault.app.dev.test"
         && call(|env, a| {
             let array: jni::objects::JByteArray =
                 env.call_method(a, "qvOwnSigners", "()[B", &[])?.l()?.into();

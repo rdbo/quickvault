@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Install the built debug packages without clearing data, then test fresh
-# synthetic vaults. Use the host's working ADB server; never replace it here.
+# Install the built debug packages (the dev app, plan 0076) without clearing
+# data, then test fresh synthetic vaults. Use the host's working ADB server;
+# never replace it here.
 set -eu
 app_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 export QV_ANDROID_APP_DIR="$app_dir"
@@ -24,8 +25,10 @@ rows = [row.split() for row in devices.splitlines()[1:] if row.strip()]
 if len(rows) != 1 or rows[0][1] != 'device':
     sys.exit('Exactly one authorized test device is required.')
 variant = 'quickvault-validation' if os.environ.get('QV_APP_DEVICE_VALIDATION') == '1' else 'quickvault'
-for name, package in [(variant + '-debug.apk', 'org.quickvault.app'),
-                      (variant + '-tests.apk', 'org.quickvault.app.test')]:
+# Debug packages install as the dev app, beside the release app (plan 0076).
+app_id = 'org.quickvault.app.dev'
+for name, package in [(variant + '-debug.apk', app_id),
+                      (variant + '-tests.apk', app_id + '.test')]:
     apk = app / 'dist' / name
     if not apk.is_file():
         sys.exit('Build the app and instrumentation APKs first.')
@@ -58,7 +61,7 @@ with log.open('w') as output:
     runner = subprocess.Popen([
         adb, 'shell', 'am', 'instrument', '-w', '-e', 'class',
         test_class, *test_args,
-        'org.quickvault.app.test/android.test.InstrumentationTestRunner',
+        app_id + '.test/android.test.InstrumentationTestRunner',
     ], stdout=output, stderr=subprocess.STDOUT)
     try:
         # Select the exact test class to avoid slow whole-package discovery.
@@ -72,7 +75,7 @@ with log.open('w') as output:
             with (logs / 'launch.log').open('w') as launch:
                 subprocess.run([
                     adb, 'shell', 'am', 'start', '-W', '-n',
-                    'org.quickvault.app/.MainActivity',
+                    app_id + '/org.quickvault.app.MainActivity',
                 ], stdout=launch, stderr=subprocess.STDOUT, timeout=15, check=True)
         runner.wait(timeout=210)
     except BaseException:

@@ -34,7 +34,7 @@ public final class AutofillTest extends PlatformTest {
         // top, so the runner starts QuickVault from adb shell (VALIDATION.md).
         Instrumentation.ActivityMonitor monitor=os.addMonitor(MainActivity.class.getName(),null,false);
         try {
-            try { os.getTargetContext().startActivity(new Intent().setClassName("org.quickvault.app","org.quickvault.app.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) {}
+            try { os.getTargetContext().startActivity(new Intent().setClassName(os.getTargetContext().getPackageName(),"org.quickvault.app.MainActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) {}
             activity=(MainActivity)os.waitForMonitorWithTimeout(monitor,120000);
         } finally { os.removeMonitor(monitor); }
         assertNotNull("QuickVault started (runner must start it on the vendor ROM)",activity);

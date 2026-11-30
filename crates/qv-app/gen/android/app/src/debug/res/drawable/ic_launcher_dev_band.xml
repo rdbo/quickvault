@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- An amber band over the icon's foot with "DEV" cut out of it (even-odd
+     fill, so the letters show the background and the band also serves as
+     the monochrome layer). The launcher's mask shape clips the band; the
+     letters stay inside the 66dp safe circle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#F3C45A"
+        android:fillType="evenOdd"
+        android:pathData="M0 70H108V108H0Z M43.9 76H46.9A3.5 3.5 0 0 1 46.9 83H43.9Z M45.7 77.8H46.9A1.7 1.7 0 0 1 46.9 81.2H45.7Z M52 76H56.5V77.7H53.8V78.7H56.1V80.3H53.8V81.3H56.5V83H52Z M58.1 76H60L61.1 80.1L62.2 76H64.1L62.1 83H60.1Z" />
+</vector>

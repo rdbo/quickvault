@@ -346,8 +346,15 @@ async function capShoot(c){
     const w=c.view.videoWidth,h=c.view.videoHeight;
     c.still.width=w;c.still.height=h;
     c.still.getContext("2d").drawImage(c.view,0,0,w,h);
+    // The photo is this frame: it holds over the viewfinder at once, and the
+    // page paints it and the flash before the JPEG encoding below blocks
+    // the thread (owner report 2026-11-30: the view kept moving after the
+    // tap). A hidden page paints nothing, so the wait is bounded.
+    c.still.setAttribute("data-qv-shot","");
     const flash=document.getElementById("qv-cap-flash");
     if(flash){flash.classList.remove("on");void flash.offsetWidth;flash.classList.add("on");}
+    await new Promise(resolve=>{requestAnimationFrame(()=>setTimeout(resolve,0));setTimeout(resolve,100);});
+    if(c.dead||c.rec!==r){if(c.rec===r)c.rec=null;capUnshoot(c);return;}
     const url=c.still.toDataURL("image/jpeg",0.92);
     const text=atob(url.slice(url.indexOf(",")+1));
     const bytes=new Uint8Array(text.length);
@@ -358,6 +365,14 @@ async function capShoot(c){
     bytes.fill(0);
     if(ok)await capSend(c,CAP_OP.end);
     if(c.rec===r)c.rec=null;
+    // Not kept (a refused piece): back to the live view.
+    if(!ok)capUnshoot(c);
+}
+// The held photo leaves the viewfinder (retake, a dropped photo, closing).
+function capUnshoot(c){
+    if(!c.still)return;
+    c.still.removeAttribute("data-qv-shot");
+    c.still.width=0;c.still.height=0;
 }
 async function capRecord(c){
     if(c.rec||c.phase!=="live"||!c.stream)return;
@@ -583,7 +598,7 @@ function capTeardown(c){
     if(c.rec)capAbandon(c.rec);
     capStopStream(c);
     clearInterval(c.timer);
-    if(c.still){c.still.width=0;c.still.height=0;}
+    capUnshoot(c);
     c.token.fill(0);
 }
 // Follows the sheet Rust draws: a new sheet, its kind and its phase.
@@ -601,9 +616,10 @@ function capSync(){
     const previous=c.phase;
     c.phase=phase;
     if(kind!==c.kind){c.kind=kind;c.deviceId="";capStopStream(c);}
-    // Back to the viewfinder (retake, or a dropped recording): no old still.
+    // Back to the viewfinder (retake, or a dropped recording): no old still,
+    // unless a photo is being taken right now.
     if(phase==="starting"||phase==="live"){
-        if(previous==="review"&&c.still){c.still.width=0;c.still.height=0;}
+        if(previous==="review"||(!c.rec&&c.still?.hasAttribute("data-qv-shot")))capUnshoot(c);
         if(phase==="starting"&&previous!=="starting")c.announced=false;
         if(!document.hidden&&!failed){
             if(!c.stream&&!c.opening)capStart(c);

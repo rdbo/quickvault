@@ -1137,10 +1137,14 @@ html.qv-cover .qv{visibility:hidden}
 .cap-view,.cap-still{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
 .cap-view.mirror{transform:scaleX(-1)}
 .cap-still{display:none}
-.cap.k-photo.p-review .cap-still,.cap.k-photo.p-saving .cap-still{display:block;animation:imgIn .22s ease-out}
+/* A taken photo holds over the viewfinder at once (capture.js), mirrored like the live view; the review shows it as saved, so a mirrored one turns with a short fade (owner report, 2026-11-30). */
+.cap-still[data-qv-shot],.cap.k-photo.p-review .cap-still,.cap.k-photo.p-saving .cap-still{display:block}
+.cap:is(.p-live,.p-recording) .cap-view.mirror+.cap-still[data-qv-shot]{transform:scaleX(-1)}
+.cap.k-photo:is(.p-review,.p-saving) .cap-view.mirror+.cap-still{animation:imgIn .22s ease-out}
 .cap.p-review .cap-view,.cap.p-saving .cap-view,.cap.k-audio .cap-view{visibility:hidden}
-.cap-audio{display:none;position:absolute;inset:0;flex-direction:column;align-items:center;justify-content:center;gap:28px;
-  background:radial-gradient(120% 90% at 50% 40%,rgba(136,102,255,.16),transparent 62%)}
+.cap-audio{display:none;position:absolute;inset:0;flex-direction:column;align-items:center;justify-content:center;gap:28px}
+/* Audio has no picture: its stage is a soft panel with the recorder's glow, from recording through review, never the camera's black (owner report, 2026-11-30). */
+.cap.k-audio .cap-stage{background:radial-gradient(110% 85% at 50% 42%,rgba(136,102,255,.15),transparent 64%),#0e1114;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
 .cap.k-audio .cap-audio{display:flex}
 .cap.k-audio.p-review .cap-audio,.cap.k-audio.p-saving .cap-audio{display:none}
 .cap-levels{width:min(560px,82%);height:132px}
@@ -1151,7 +1155,8 @@ html.qv-cover .qv{visibility:hidden}
 .cap-flash.on{animation:capFlash .34s ease-out}
 .cap-rec{position:absolute;top:14px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:9px;padding:7px 13px;border-radius:999px;background:rgba(0,0,0,.6);
   font:650 13px/1 ui-monospace,"JetBrains Mono","DejaVu Sans Mono",monospace;font-variant-numeric:tabular-nums;color:#fff}
-.cap.p-recording .cap-rec{display:flex}
+/* A photo passes through the recording phase while its bytes reach Rust: no timer or stop button for it. */
+.cap.p-recording:not(.k-photo) .cap-rec{display:flex}
 .cap-rec i{width:9px;height:9px;border-radius:50%;background:#ff5c5c;animation:capBlink 1.2s ease-in-out infinite}
 .cap-rec .cap-size{color:rgba(255,255,255,.6);font-weight:500}
 .cap-rec .cap-size:empty{display:none}
@@ -1174,12 +1179,25 @@ html.qv-cover .qv{visibility:hidden}
 .cap-play.v-video .v-player{width:100%;height:100%;max-height:none;border-radius:0;box-shadow:none}
 .cap-meta{position:absolute;top:14px;left:14px;padding:6px 11px;border-radius:999px;background:rgba(0,0,0,.55);color:rgba(255,255,255,.82);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;pointer-events:none;transition:opacity .25s}
 .cap-play .v-player[data-idle]+.cap-meta{opacity:0}
-.cap-listen{--t:hsl(265,70%,68%);padding:16px}
-.cap-listen .v-audio{width:min(440px,100%);gap:14px}
-.cap-listen .cap-tile{width:72px;height:72px;border-radius:22px}
-.cap-facts{display:flex;flex-direction:column;align-items:center;gap:3px}
-.cap-facts b{font:650 26px/1.1 ui-monospace,"JetBrains Mono","DejaVu Sans Mono",monospace;font-variant-numeric:tabular-nums}
-.cap-facts span{color:rgba(238,242,243,.6);font-size:13px}
+/* The audio review fills the stage: a large Play button over bars that rest in an arch and follow the sound while it plays, then the seek row. */
+.cap-listen{--t:hsl(265,70%,68%);padding:24px}
+.cap-listen .v-audio{width:min(520px,100%);padding:0;border:0;border-radius:0;background:none}
+.cap-listen .v-player{display:flex;flex-direction:column;align-items:center;gap:24px;width:100%}
+.cap-listen .v-ctl{width:100%}
+.qv .cap-big{width:76px;height:76px;flex:none;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:hsl(265,58%,58%);color:#fff;box-shadow:0 12px 32px rgba(136,102,255,.32);transition:transform .15s,opacity .2s}
+.cap-big>span{display:grid}
+.cap-big .ico{width:30px;height:30px;stroke-width:2.2}
+.cap-big .i-play path{fill:currentColor}
+.cap-big .i-play .ico{margin-left:4px}
+.cap-big:hover{transform:scale(1.05)}
+.cap-big:active{transform:scale(.95)}
+.cap-big:focus-visible{outline:3px solid rgba(255,255,255,.75);outline-offset:4px}
+.v-player:not([data-qv-ready]) .cap-big{opacity:.45;pointer-events:none}
+.cap-eq{width:100%;height:72px;align-items:center;justify-content:center;gap:5px}
+.cap-eq i{flex:1;max-width:8px;height:var(--h,30%);border-radius:3px;opacity:.95;transition:height .08s linear,opacity .3s}
+.cap-eq[data-settling] i{transition:height .45s cubic-bezier(.2,.7,.3,1),opacity .3s}
+.v-player:not([data-state=playing]) .cap-eq i{opacity:.5}
+.cap-eq i:nth-child(1){--h:26%}.cap-eq i:nth-child(2){--h:38%}.cap-eq i:nth-child(3){--h:31%}.cap-eq i:nth-child(4){--h:36%}.cap-eq i:nth-child(5){--h:50%}.cap-eq i:nth-child(6){--h:46%}.cap-eq i:nth-child(7){--h:44%}.cap-eq i:nth-child(8){--h:58%}.cap-eq i:nth-child(9){--h:59%}.cap-eq i:nth-child(10){--h:51%}.cap-eq i:nth-child(11){--h:61%}.cap-eq i:nth-child(12){--h:68%}.cap-eq i:nth-child(13){--h:59%}.cap-eq i:nth-child(14){--h:62%}.cap-eq i:nth-child(15){--h:73%}.cap-eq i:nth-child(16){--h:66%}.cap-eq i:nth-child(17){--h:62%}.cap-eq i:nth-child(18){--h:73%}.cap-eq i:nth-child(19){--h:70%}.cap-eq i:nth-child(20){--h:61%}.cap-eq i:nth-child(21){--h:69%}.cap-eq i:nth-child(22){--h:72%}.cap-eq i:nth-child(23){--h:60%}.cap-eq i:nth-child(24){--h:62%}.cap-eq i:nth-child(25){--h:69%}.cap-eq i:nth-child(26){--h:58%}.cap-eq i:nth-child(27){--h:53%}.cap-eq i:nth-child(28){--h:62%}.cap-eq i:nth-child(29){--h:54%}.cap-eq i:nth-child(30){--h:43%}.cap-eq i:nth-child(31){--h:50%}.cap-eq i:nth-child(32){--h:48%}.cap-eq i:nth-child(33){--h:33%}.cap-eq i:nth-child(34){--h:34%}.cap-eq i:nth-child(35){--h:38%}.cap-eq i:nth-child(36){--h:23%}
 .cap-bottom{display:flex;flex-direction:column;align-items:center;gap:16px;padding:16px 16px 22px}
 .cap-modes{display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(255,255,255,.07)}
 .cap-modes button{display:inline-flex;align-items:center;gap:7px;border:0;background:none;color:rgba(238,242,243,.62);font-weight:620;font-size:13px;padding:8px 15px;border-radius:999px;transition:background .15s,color .15s}
@@ -1198,7 +1216,7 @@ html.qv-cover .qv{visibility:hidden}
 .cap-shutter:active:enabled{transform:scale(.93)}
 .cap-shutter:disabled{opacity:.35}
 .cap.k-video .cap-shutter i,.cap.k-audio .cap-shutter i{background:#ff5c5c}
-.cap.p-recording .cap-shutter i{border-radius:9px;transform:scale(.48)}
+.cap.p-recording:not(.k-photo) .cap-shutter i{border-radius:9px;transform:scale(.48)}
 .cap-review{display:flex;flex-direction:column;gap:12px;width:min(520px,100%)}
 .cap-review .field{margin:0}
 .cap-review .field label{color:rgba(238,242,243,.66)}
@@ -1219,6 +1237,10 @@ html.qv-cover .qv{visibility:hidden}
   .cap-top{min-height:54px;padding:8px 10px;gap:10px}
   .cap-mem{padding:5px 9px;font-size:11.5px}
   .cap-stage{width:calc(100% - 16px);border-radius:20px}
+  .cap-listen{padding:18px 16px}
+  .cap-listen .v-player{gap:20px}
+  .qv .cap-big{width:68px;height:68px}
+  .cap-eq{height:60px;gap:3px}
   .cap-bottom{gap:14px;padding:14px 12px 18px}
   .cap-modes button{padding:8px 12px}
   .cap-offer{gap:8px}

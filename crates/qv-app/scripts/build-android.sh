@@ -39,6 +39,14 @@ fi
 # `file:/path` or `env:VAR`). Published APKs use the one stable project key
 # kept in the CI secrets (docs/RELEASE.md); never a key in the repository.
 qv_release=${QV_APP_RELEASE:-0}
+# Debug packages are the dev app (plan 0076): their own install, name and
+# icon beside the release app. The checks below hold each to its identity.
+qv_app_id=org.quickvault.app.dev
+qv_app_label='QuickVault Dev'
+if [ "$qv_release" = 1 ]; then
+    qv_app_id=org.quickvault.app
+    qv_app_label=QuickVault
+fi
 if [ "$qv_release" = 1 ]; then
     if [ "${QV_APP_DEVICE_VALIDATION:-0}" = 1 ] || [ "${QV_APP_MEDIA_VALIDATION:-0}" = 1 ]; then
         echo 'A release APK never includes validation features.' >&2
@@ -108,32 +116,37 @@ else
 fi
 "$qv_tools/aapt" dump badging "$QV_APP_BUILT_APK" > dist/apk-badging.txt
 "$qv_tools/aapt" dump permissions "$QV_APP_BUILT_APK" > dist/apk-permissions.txt
-QV_CODE=$qv_code QV_NAME=$qv_name QV_QR=$qv_qr python3 - <<'PY'
+QV_CODE=$qv_code QV_NAME=$qv_name QV_QR=$qv_qr QV_APP_ID=$qv_app_id QV_APP_LABEL="$qv_app_label" python3 - <<'PY'
 from pathlib import Path
 import xml.etree.ElementTree as ET
 import hashlib,os
 badging=Path('dist/apk-badging.txt').read_text()
 permissions=Path('dist/apk-permissions.txt').read_text()
-if "package: name='org.quickvault.app'" not in badging or "sdkVersion:'29'" not in badging:
+app_id=os.environ['QV_APP_ID']
+if f"package: name='{app_id}'" not in badging or "sdkVersion:'29'" not in badging:
     raise SystemExit('Unexpected package or minimum SDK')
+if f"application-label:'{os.environ['QV_APP_LABEL']}'\n" not in badging:
+    raise SystemExit('Unexpected app name for this build type')
 if f"versionCode='{os.environ['QV_CODE']}' versionName='{os.environ['QV_NAME']}'" not in badging:
     raise SystemExit('The APK does not carry the workspace version code')
 for line in permissions.splitlines():
     if line.startswith('uses-permission:') and not any(allowed in line for allowed in (
-        "name='org.quickvault.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'",
+        f"name='{app_id}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'",
         "name='android.permission.USE_BIOMETRIC'",
-        "name='android.permission.CAMERA'",  # explicit QR scan action only
+        "name='android.permission.CAMERA'",  # explicit QR scan and capture sheet only
+        "name='android.permission.RECORD_AUDIO'",  # explicit capture sheet only (plan 0075)
+        "name='android.permission.MODIFY_AUDIO_SETTINGS'",  # webview audio capture (plan 0075)
         "name='android.permission.INTERNET'",  # explicit LAN sync actions only
     )):
         raise SystemExit('Unexpected requested permission; inspect before installing')
 manifest=ET.parse('gen/android/app/src/main/AndroidManifest.xml')
 ns='{http://schemas.android.com/apk/res/android}'
-for feature in ('android.hardware.camera.any','android.hardware.camera','android.hardware.camera.autofocus'):
+for feature in ('android.hardware.camera.any','android.hardware.camera','android.hardware.camera.autofocus','android.hardware.microphone'):
     declared=[f for f in manifest.findall('uses-feature') if f.get(ns+'name')==feature]
     if len(declared)!=1 or declared[0].get(ns+'required')!='false':
-        raise SystemExit('Camera and autofocus must remain optional')
+        raise SystemExit('Camera, autofocus and microphone must remain optional')
     if "uses-feature: name='"+feature+"'" in badging:
-        raise SystemExit('Final package unexpectedly requires camera hardware')
+        raise SystemExit('Final package unexpectedly requires camera or microphone hardware')
 app=manifest.find('application')
 if app is None or app.get(ns+'allowBackup')!='false':
     raise SystemExit('Backup policy is not disabled')
