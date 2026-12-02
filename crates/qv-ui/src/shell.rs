@@ -168,6 +168,7 @@ pub(crate) fn LanPanel(source: LanSource) -> impl IntoView {
 
 #[component]
 fn LanDialog(lan: Memo<Option<Lan>>) -> impl IntoView {
+    let u = ui();
     let get = move || lan.get();
     let question = Memo::new(move |_| lan.with(|l| l.as_ref().and_then(|l| l.question.clone())));
     let qid = Memo::new(move |_| lan.with(|l| l.as_ref().map_or(0, |l| l.question_id)));
@@ -207,7 +208,8 @@ fn LanDialog(lan: Memo<Option<Lan>>) -> impl IntoView {
                         })}
                         {v.code.clone().map(|c| view! {
                             <p class="center hint">"The code works once. Show it only to the device you want to sync with."</p>
-                            <div class="phrase single mono center" id="lan-code">{c.to_string()}</div>
+                            // Drawn only while the window is visible (plan 0077).
+                            {move || u.visible().then(|| view! { <div class="phrase single mono center" id="lan-code">{c.to_string()}</div> })}
                         })}
                         {(!v.endpoints.is_empty()).then(|| view! {
                             <p class="center hint">"This device's address:"</p>
@@ -221,7 +223,7 @@ fn LanDialog(lan: Memo<Option<Lan>>) -> impl IntoView {
                         {v.sas.clone().filter(|_| v.question.is_none()).map(|sas| view! {
                             <div role="status" aria-label="Comparison code">
                                 <p class="center">"Check that the other device shows this code:"</p>
-                                <div class="code-big mono phrase single" id="lan-sas-wait">{sas}</div>
+                                {move || u.visible().then(|| view! { <div class="code-big mono phrase single" id="lan-sas-wait">{sas.clone()}</div> })}
                                 <p class="center hint">"If the codes differ, cancel. The vault is only joined after you confirm it."</p>
                             </div>
                         })}
@@ -232,7 +234,7 @@ fn LanDialog(lan: Memo<Option<Lan>>) -> impl IntoView {
                     Some(Question::Approve { sas, vault }) => view! {
                         <div role="alertdialog" aria-label="Compare codes">
                             <p class="center">{format!("A new device asks to join “{vault}”. It will receive this vault.")}</p>
-                            <div class="code-big mono phrase single" id="lan-sas">{sas}</div>
+                            {move || u.visible().then(|| view! { <div class="code-big mono phrase single" id="lan-sas">{sas.clone()}</div> })}
                             <p class="center hint">"Confirm only if the other device shows exactly this code."</p>
                             <div class="actions">
                                 <button class="btn subtle" on:click=answer(false)>"They differ"</button>
@@ -243,7 +245,7 @@ fn LanDialog(lan: Memo<Option<Lan>>) -> impl IntoView {
                     Some(Question::JoinVault { vault, sas }) => view! {
                         <div role="alertdialog" aria-label="Join vault">
                             <p class="center">{format!("Join the vault “{vault}”?")}</p>
-                            <div class="code-big mono phrase single">{sas}</div>
+                            {move || u.visible().then(|| view! { <div class="code-big mono phrase single">{sas.clone()}</div> })}
                             <p class="center hint">"Join only a vault you expect, from a device showing this comparison code."</p>
                             <div class="actions">
                                 <button class="btn subtle" on:click=answer(false)>"Cancel"</button>

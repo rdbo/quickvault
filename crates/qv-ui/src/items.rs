@@ -575,15 +575,18 @@ fn back_bar(close: bool) -> impl IntoView {
     }
 }
 
-/// A two-factor code with a ring for its own period (plan 0073). The text
-/// is rebuilt every tick, so a code blanked while the window was hidden
-/// (`app.js`) comes back within a second.
+/// A two-factor code with a ring for its own period (plan 0073). The code
+/// is drawn only while the window is visible, and drawn again on return
+/// (0008 §4.3, plan 0077).
 pub(crate) fn code_view(c: Signal<Option<qv_ui_api::Code>>) -> impl IntoView {
+    let u = ui();
     let left = move || c.with(|c| c.as_ref().map_or(0, |c| c.left));
     let period = move || c.with(|c| c.as_ref().map_or(30, |c| c.period.max(1)));
     view! {
         <span class="totp" aria-live="off">
-            <span class="code revealed">{move || c.with(|c| c.as_ref().map(|c| c.code.to_string()).unwrap_or_default())}</span>
+            {move || u.visible().then(|| view! {
+                <span class="code revealed">{move || c.with(|c| c.as_ref().map(|c| c.code.to_string()).unwrap_or_default())}</span>
+            })}
             <span class=move || if left() <= 5 { "totp-left soon" } else { "totp-left" } title=move || format!("New code in {} s", left())>
                 <svg class="revealring" viewBox="0 0 22 22" aria-hidden="true">
                     <circle class="track" cx="11" cy="11" r="10"></circle>
@@ -624,8 +627,14 @@ fn field_line(
         }
     } else if let Some(v) = &f.value {
         view! { <pre class="v field-value">{v.to_string()}</pre> }.into_any()
-    } else if let Some(s) = &f.shown {
-        view! { <pre class="v field-value revealed">{s.to_string()}</pre> }.into_any()
+    } else if let Some(s) = f.shown.clone() {
+        // Rust ends the reveal when the window hides (plan 0077); until its
+        // frame arrives the value is simply not drawn.
+        let u = ui();
+        view! {
+            {move || u.visible().then(|| view! { <pre class="v field-value revealed">{s.to_string()}</pre> })}
+        }
+        .into_any()
     } else {
         view! { <span class="v masked field-value">{MASK}</span> }.into_any()
     };
@@ -673,12 +682,16 @@ pub(crate) fn card_face(c: &qv_ui_api::CardFace, hue: &str) -> impl IntoView + u
 }
 
 fn qr_svg(q: &qv_ui_api::Qr) -> impl IntoView + use<> {
-    view! {
-        <svg class="ie-qrcode revealed" xmlns="http://www.w3.org/2000/svg" viewBox=format!("0 0 {0} {0}", q.side)
-            width="168" height="168" shape-rendering="crispEdges" role="img" aria-label="Wi‑Fi join QR code">
-            <rect width="100%" height="100%" fill="white"></rect>
-            <path d=q.path.to_string() fill="black"></path>
-        </svg>
+    let u = ui();
+    let (side, path) = (q.side, q.path.clone());
+    move || {
+        u.visible().then(|| view! {
+            <svg class="ie-qrcode revealed" xmlns="http://www.w3.org/2000/svg" viewBox=format!("0 0 {0} {0}", side)
+                width="168" height="168" shape-rendering="crispEdges" role="img" aria-label="Wi‑Fi join QR code">
+                <rect width="100%" height="100%" fill="white"></rect>
+                <path d=path.to_string() fill="black"></path>
+            </svg>
+        })
     }
 }
 

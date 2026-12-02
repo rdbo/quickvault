@@ -311,7 +311,7 @@ input::-webkit-caps-lock-indicator{display:none;content:none}
 .fld .v{font-size:14.5px;overflow-wrap:anywhere;white-space:pre-wrap;margin:0;font-family:inherit}
 .fld .v.masked{letter-spacing:.18em}
 /* A revealed empty value keeps its line, so the row does not shrink. */
-.fld .v.revealed:empty::before,.ie-saved .revealed:empty::before{content:"\200b"}
+.fld .v.revealed:empty::before{content:"\200b"}
 .fld .acts{display:flex;gap:2px}
 .revealed{font-family:ui-monospace,"JetBrains Mono","DejaVu Sans Mono",monospace;user-select:none;-webkit-user-select:none}
 .revealring{width:22px;height:22px;transform:rotate(-90deg)}
@@ -721,7 +721,6 @@ body:has(.pop-scrim) .toasts,body:has(.pop-scrim) .receipt{z-index:29}
 .ie-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* The value's status in the label line: phone only (plan 0075). */
 .ie-st{display:none;flex:none;align-items:center;gap:3px;max-width:60%;padding:1px 7px;border-radius:999px;background:var(--raised);color:var(--text3);font-size:11px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ie-st .ico{width:11px;height:11px;flex:none}
 .ie-st.ok{background:var(--soft);color:var(--accent)}.ie-st.bad{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}
 .ie-label.renaming input{width:100%;border:0;border-bottom:1.5px solid var(--accent);background:none;text-align:right;padding:2px 0}
 .ie-box{display:flex;align-items:center;gap:4px;min-height:42px;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:0 6px 0 12px;transition:border-color .15s,box-shadow .15s}
@@ -737,12 +736,6 @@ body:has(.pop-scrim) .toasts,body:has(.pop-scrim) .receipt{z-index:29}
 .ie-ib:disabled{opacity:.4}
 .ie-more{opacity:0;transition:opacity .12s}
 .ie-row:hover .ie-more,.ie-row:focus-within .ie-more,.ie-row.open .ie-more{opacity:1}
-.ie-saved{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:40px;color:var(--text2)}
-.ie-saved .dots{flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;font:16px ui-monospace,monospace;letter-spacing:.1em;color:var(--text3)}
-/* A revealed value wraps and the box grows; nothing spills over the next row. */
-.ie-saved .mono{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;padding:9px 0;font-size:13.5px;line-height:1.45}
-.ie-saved .tag{display:inline-flex;flex:none;align-items:center;gap:4px;font-size:11px;color:var(--text3);white-space:nowrap}
-.ie-saved .tag .ico{width:12px;height:12px}
 .ie-change{flex:none;margin-left:auto;border:0;background:var(--raised);border-radius:8px;padding:4px 11px;font-size:12.5px;color:var(--text);white-space:nowrap}
 .ie-change:hover{background:var(--raised2)}
 .ie-check{font-size:11.5px;color:var(--text3);white-space:nowrap;padding-right:4px}
@@ -786,8 +779,7 @@ body:has(.pop-scrim) .toasts,body:has(.pop-scrim) .receipt{z-index:29}
   .ie-label{grid-column:1/-1;justify-content:flex-start;text-align:left;font-size:12px;padding-left:4px}
   /* The box keeps the value and its buttons; the status sits in the label line. */
   .ie-st{display:inline-flex}
-  .ie-saved .tag,.ie-box>.ie-check{display:none}
-  .ie-saved{gap:6px}
+  .ie-box>.ie-check{display:none}
   .ie-label.renaming input{text-align:left}
   .ie-more{opacity:1}
   .ie-addrow{grid-template-columns:minmax(0,1fr)}

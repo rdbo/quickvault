@@ -139,7 +139,7 @@ fn generator(body: Memo<Option<PageBody>>) -> impl IntoView {
     view! {
         {head("Generator".into(), "Strong passwords and passphrases, made on this device.".into(), false)}
         {move || g.get().map(|g| {
-            let value = g.value.as_ref().map(|v| v.to_string()).unwrap_or_default();
+            let value = zeroize::Zeroizing::new(g.value.as_ref().map(|v| v.to_string()).unwrap_or_default());
             let bits = g.bits.unwrap_or(0.0);
             let pct = (bits / 1.28).clamp(0.0, 100.0);
             let meter = if bits < 50.0 { "meter weak" } else if bits < 64.0 { "meter fair" } else { "meter" };
@@ -149,13 +149,16 @@ fn generator(body: Memo<Option<PageBody>>) -> impl IntoView {
                     {if empty {
                         view! { <div class="gen-pw empty-gen">"Choose your settings, then generate."</div> }.into_any()
                     } else {
+                        let u = ui();
                         view! {
-                            <div class="gen-pw mono revealed" id="generated">
-                                {value.chars().map(|ch| {
-                                    let class = if ch.is_ascii_digit() { "d" } else if ch.is_alphabetic() || ch == ' ' { "" } else { "s" };
-                                    view! { <span class=class>{ch.to_string()}</span> }
-                                }).collect_view()}
-                            </div>
+                            {move || u.visible().then(|| view! {
+                                <div class="gen-pw mono revealed" id="generated">
+                                    {value.chars().map(|ch| {
+                                        let class = if ch.is_ascii_digit() { "d" } else if ch.is_alphabetic() || ch == ' ' { "" } else { "s" };
+                                        view! { <span class=class>{ch.to_string()}</span> }
+                                    }).collect_view()}
+                                </div>
+                            })}
                         }.into_any()
                     }}
                     <div class=meter><b class=format!("w{}", (pct / 10.0).round() as u32)></b></div>
@@ -383,8 +386,11 @@ fn cell(c: Cell) -> impl IntoView {
         Cell::SameProtected => view! { <div class="cmp-cell" role="cell"><span class="muted">"Same protected value"</span></div> }.into_any(),
         Cell::Masked(key, shown) => view! {
             <div class="cmp-cell masked" role="cell">
-                {match &shown {
-                    Some(s) => view! { <pre class="field-value revealed">{s.to_string()}</pre> }.into_any(),
+                {match shown.clone() {
+                    Some(s) => {
+                        let u = ui();
+                        view! { {move || u.visible().then(|| view! { <pre class="field-value revealed">{s.to_string()}</pre> })} }.into_any()
+                    }
                     None => view! { <span class="masked field-value">"••••••••"</span> }.into_any(),
                 }}
                 {if shown.is_some() {
@@ -580,6 +586,7 @@ fn settings_row(
 /// The new password's meter and suggestion. The meter stays mounted while
 /// the guidance changes (plan 0075).
 fn guidance(g: Memo<Option<qv_ui_api::Guidance>>) -> impl IntoView {
+    let u = ui();
     let meter = Memo::new(move |_| g.with(|g| g.as_ref().and_then(|g| g.meter.clone())));
     let fair =
         Memo::new(move |_| g.with(|g| g.as_ref().is_some_and(|g| g.fair && g.meter.is_none())));
@@ -593,7 +600,7 @@ fn guidance(g: Memo<Option<qv_ui_api::Guidance>>) -> impl IntoView {
         <crate::input::Meter meter=meter/>
         {move || fair.get().then(|| view! { <div class="banner"><Svg icon=Icon::Warn/><span>"This password is fair. Consider a longer, less predictable passphrase."</span></div> })}
         <button class="link" on:click=act(WsAct::SuggestPassword)>"Suggest a six-word passphrase"</button>
-        {move || suggestion.get().map(|s| view! { <div class="phrase single mono revealed">{s}</div><p class="hint">"Visible for 30 seconds."</p> })}
+        {move || suggestion.get().filter(|_| u.visible()).map(|s| view! { <div class="phrase single mono revealed">{s}</div><p class="hint">"Visible for 30 seconds."</p> })}
     }
 }
 
@@ -642,6 +649,7 @@ fn quick_card(policy: Option<QuickPolicy>) -> impl IntoView {
 }
 
 fn settings(body: Memo<Option<PageBody>>, pane: Pane) -> impl IntoView {
+    let u = ui();
     let s = Memo::new(move |_| {
         body.with(|b| match b {
             Some(PageBody::Settings(s)) => Some(s.body.clone()),
@@ -802,11 +810,13 @@ fn settings(body: Memo<Option<PageBody>>, pane: Pane) -> impl IntoView {
                     let confirmed = Memo::new(move |_| shown.with(|s| s.as_ref().is_some_and(|s| s.1)));
                     let positions = shown.with_untracked(|s| s.as_ref().map(|s| s.2)).unwrap_or([0; 3]);
                     view! {
-                        <div class="phrase mono">
-                            {move || shown.get().map(|(words, ..)| words.into_iter().enumerate().map(|(i, w)| view! {
-                                <span><small>{(i + 1).to_string()}</small><b class="w">{w.to_string()}</b></span>
-                            }).collect_view())}
-                        </div>
+                        {move || u.visible().then(|| view! {
+                            <div class="phrase mono">
+                                {move || shown.get().map(|(words, ..)| words.into_iter().enumerate().map(|(i, w)| view! {
+                                    <span><small>{(i + 1).to_string()}</small><b class="w">{w.to_string()}</b></span>
+                                }).collect_view())}
+                            </div>
+                        })}
                         {move || if confirmed.get() {
                             view! { <div class="banner ok"><Svg icon=Icon::Check/><span>"The recovery words are confirmed."</span></div> }.into_any()
                         } else {

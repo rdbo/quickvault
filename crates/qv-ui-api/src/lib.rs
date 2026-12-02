@@ -337,6 +337,9 @@ pub enum Request {
     },
     /// The user did something (at most twice a second).
     Activity,
+    /// The window was hidden: a timed reveal ends (0008 §4.3). Not
+    /// activity.
+    Hidden,
     /// Turn a page of a paged list.
     PageTurn {
         /// The page's slot, from its [`PageNav`].
@@ -419,6 +422,8 @@ mod tests {
         assert!(matches!(e.request, Request::Frame { after: 7 }));
         let e = decode(br#"{"generation":1,"request":{"act":{"act":"lock"}}}"#).unwrap();
         assert!(matches!(e.request, Request::Act { act: Act::Lock }));
+        let e = decode(br#"{"generation":3,"request":"hidden"}"#).unwrap();
+        assert!(matches!(e.request, Request::Hidden));
     }
 
     #[test]
@@ -434,6 +439,7 @@ mod tests {
     fn refuses_unknown_fields_ops_duplicates_and_shapes() {
         for bad in [
             r#"{"generation":0,"request":"activity","x":1}"#,
+            r#"{"generation":0,"request":{"hidden":{}}}"#,
             r#"{"generation":0,"generation":1,"request":"activity"}"#,
             r#"{"generation":0,"request":"format_disk"}"#,
             r#"{"generation":0,"request":{"act":{"act":"lock","x":1}}}"#,

@@ -344,6 +344,33 @@ fn workspace_late_worker_result_after_lock_is_dropped() {
 }
 
 #[test]
+fn hiding_the_window_ends_a_reveal_without_activity_or_waiting() {
+    let _k = KDF.lock().unwrap_or_else(|p| p.into_inner());
+    let env = Env::unlocked();
+    let e = env.add_entry("Mail", SECRET);
+    let pw = field(&env.read(|s| views::entry(s, e)), "password");
+    let key = RevealKey::Field(pw.handle);
+    env.act(WsAction::Reveal(key.clone()));
+    assert!(env.c.revealed(env.epoch(), &key).is_some());
+    // Hidden during a running operation, long after the last activity: the
+    // reveal still ends, and the inactivity clock is not reset (plan 0077).
+    let idle = Instant::now() - Duration::from_secs(40);
+    env.c.state().active = idle;
+    env.c.0.working.store(true, Ordering::SeqCst);
+    let before = env.c.state().revision;
+    env.c.window_hidden();
+    env.c.0.working.store(false, Ordering::SeqCst);
+    assert!(env.c.revealed(env.epoch(), &key).is_none());
+    assert!(!env.c.snapshot().live.reveal);
+    assert_eq!(env.c.state().active, idle);
+    let after = env.c.state().revision;
+    assert_ne!(after, before, "the masked field is drawn");
+    // Nothing shown: nothing to redraw.
+    env.c.window_hidden();
+    assert_eq!(env.c.state().revision, after);
+}
+
+#[test]
 fn releasing_the_worker_advances_the_revision_so_refused_reads_rerender() {
     let _k = KDF.lock().unwrap_or_else(|p| p.into_inner());
     let env = Env::unlocked();
@@ -439,7 +466,11 @@ fn edit_bounds_blank_replacement_protection_fields_and_groups() {
     assert!(pin.protected);
     let pin = pin.index;
     env.act(WsAction::GenerateInto(pin));
-    assert!(env.c.entry_form(env.epoch()).unwrap().rows[usize::from(pin)].generated);
+    assert!(
+        env.c.entry_form(env.epoch()).unwrap().rows[usize::from(pin)]
+            .fill
+            .is_some()
+    );
     let note2 = form.rows.iter().find(|r| *r.name == "note2").unwrap().index;
     env.act(WsAction::RemoveField(note2));
     let url = form

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Bounded inputs. Every keystroke moves the whole value to protected Rust
-//! storage; secrets are never prefilled. A controlled input shows Rust's
-//! value and replaces what is in the control only when that value is not
-//! what the user typed, so typing never races.
+//! storage. A controlled input shows Rust's value and replaces what is in
+//! the control only when that value is not what the user typed, so typing
+//! never races. A secret is never part of a frame's controlled values: Rust
+//! puts one into an input only as a one-time fill (plan 0078).
 use crate::icons::{Icon, Svg};
 use crate::ui;
 use leptos::html;
@@ -126,6 +127,33 @@ pub(crate) fn Meter(#[prop(into)] meter: Signal<Option<StrengthMeter>>) -> impl 
     }
 }
 
+/// A card number grouped as app.js groups it while typing (4-4-4-4, Amex
+/// 4-6-5), for a filled card number.
+fn group_card(value: &str) -> String {
+    let digits: zeroize::Zeroizing<Vec<char>> = zeroize::Zeroizing::new(
+        value
+            .chars()
+            .filter(char::is_ascii_digit)
+            .take(19)
+            .collect(),
+    );
+    let amex = matches!(digits.get(..2), Some(['3', '4' | '7']));
+    let sizes: &[usize] = if amex { &[4, 6, 5] } else { &[4, 4, 4, 4, 3] };
+    let mut out = String::with_capacity(digits.len() + sizes.len());
+    let mut at = 0;
+    for n in sizes {
+        if at >= digits.len() {
+            break;
+        }
+        if at > 0 {
+            out.push(' ');
+        }
+        out.extend(&digits[at..(at + n).min(digits.len())]);
+        at += n;
+    }
+    out
+}
+
 /// Show/Hide for a typed code (0014 §6.4, plan 0072). It flips only the
 /// input's type; the value stays where the user typed it. The code is
 /// masked again when the page is hidden or the form turns busy (submit);
@@ -175,7 +203,7 @@ pub(crate) fn WordInput(
 pub(crate) enum Kind {
     /// Single-line text.
     Line,
-    /// Masked secret, never prefilled.
+    /// Masked secret; Rust sets it only by a fill.
     Secret,
     /// Multi-line text.
     Multi,
@@ -204,10 +232,18 @@ pub(crate) fn Input(
     /// Show/Hide for a secret line (typed codes only, plan 0072).
     #[prop(optional)]
     reveal: bool,
+    /// Rust's timed Show of a secret line (the item editor, plan 0077):
+    /// while true the input shows as text. Only its type changes, so the
+    /// typed value stays.
+    #[prop(optional, into)]
+    show: Signal<bool>,
     /// Ask Rust once typing pauses: a new master password is rated (plan
     /// 0072), a two-factor setup input checked (plan 0073).
     #[prop(optional)]
     rate: bool,
+    /// Rust's fill for a protected editor input: (serial, value), plan 0078.
+    #[prop(optional, into)]
+    fill: Option<Signal<Option<(u32, String)>>>,
 ) -> impl IntoView {
     let shown = RwSignal::new(false);
     // What a pause asks Rust: a two-factor setup input is checked, a new
@@ -224,6 +260,49 @@ pub(crate) fn Input(
     let initial = value.map(|v| v.get_untracked()).unwrap_or_default();
     let line = NodeRef::<html::Input>::new();
     let area = NodeRef::<html::Textarea>::new();
+    // Typed into since the input last gained or lost focus. A fill is
+    // drawn only if not: the load runs on focus and every other fill
+    // follows a click elsewhere, so a fill older than what is typed is
+    // skipped, and Rust drops it when that typing arrives (plan 0078).
+    let typed = StoredValue::new(false);
+    if let (Some(fill), WsField::Replacement(index)) = (fill, field) {
+        let applied = StoredValue::new(None::<u32>);
+        Effect::new(move |_| {
+            let Some((serial, v)) = fill.get() else {
+                return;
+            };
+            // Tracked, so a fill that comes with the row waits for its input.
+            let (input, textarea) = (line.get(), area.get());
+            if applied.get_value() == Some(serial) || (input.is_none() && textarea.is_none()) {
+                return;
+            }
+            applied.set_value(Some(serial));
+            if typed.get_value() {
+                return;
+            }
+            let v = zeroize::Zeroizing::new(v);
+            let v = if format == "card" {
+                zeroize::Zeroizing::new(group_card(&v))
+            } else {
+                v
+            };
+            if let Some(el) = input
+                && el.value() != *v
+            {
+                el.set_value(&v);
+                // The card preview follows the input (app.js).
+                if let Ok(e) = web_sys::Event::new("qv-fill") {
+                    let _ = el.dispatch_event(&e);
+                }
+            }
+            if let Some(el) = textarea
+                && el.value() != *v
+            {
+                el.set_value(&v);
+            }
+            ui().act(Act::Ws(WsAct::Filled(index, serial)));
+        });
+    }
     if let Some(value) = value {
         let echo = echo.clone();
         Effect::new(move |_| {
@@ -248,6 +327,7 @@ pub(crate) fn Input(
     let on_input = {
         let echo = echo.clone();
         move |e: web_sys::Event| {
+            typed.set_value(true);
             let v = event_target_value(&e);
             if controlled {
                 *echo.0.borrow_mut() = Some(v.clone());
@@ -264,16 +344,18 @@ pub(crate) fn Input(
             <textarea node_ref=area id=id.clone() class=class maxlength=limit disabled=move || disabled.get()
                 autofocus=autofocus placeholder=placeholder spellcheck="false" autocomplete="off"
                 aria-label=aria data-qv-controlled=if controlled { "true" } else { "false" }
+                on:focus=move |_| typed.set_value(false) on:blur=move |_| typed.set_value(false)
                 prop:value=initial on:input=on_input></textarea>
         }
         .into_any()
     } else {
         view! {
-            <input node_ref=line id=id.clone() class=class type=move || if kind == Kind::Secret && !shown.get() { "password" } else { "text" }
+            <input node_ref=line id=id.clone() class=class type=move || if kind == Kind::Secret && !shown.get() && !show.get() { "password" } else { "text" }
                 maxlength=limit disabled=move || disabled.get() autofocus=autofocus
                 data-qv-format=format inputmode=if format.is_empty() { "text" } else { "numeric" }
                 placeholder=placeholder autocomplete="off" spellcheck="false" autocapitalize="off"
                 aria-label=aria data-qv-controlled=if controlled { "true" } else { "false" }
+                on:focus=move |_| typed.set_value(false) on:blur=move |_| typed.set_value(false)
                 prop:value=initial on:input=on_input/>
         }
         .into_any()

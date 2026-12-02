@@ -1154,20 +1154,23 @@ pub fn about(core: &qv_core::Core, path: &std::path::Path) -> Result<AboutView, 
 pub struct FormRow {
     /// Index in the draft.
     pub index: u16,
+    /// The draft field's ID: it follows the field when fields are added,
+    /// removed or moved, so the page keeps that row (and what is typed in
+    /// it) instead of rebuilding it empty (plan 0077).
+    pub field_id: FieldId,
     /// Field name.
     pub name: Z,
     /// Kind.
     pub kind: FieldKind,
-    /// Protected (value replaced, never prefilled).
+    /// Protected (its value reaches the page only as a fill).
     pub protected: bool,
     /// Non-protected current value.
     pub value: Option<Z>,
     /// A protected replacement is set.
     pub replaced: bool,
-    /// The replacement was generated.
-    pub generated: bool,
-    /// The replacement was filled from the start box.
-    pub filled: bool,
+    /// A pending fill: the input is to show this protected value, under this
+    /// serial (plan 0078).
+    pub fill: Option<(u32, Z)>,
     /// Too large to edit in the app.
     pub too_large: bool,
     /// A protected value is saved (one bit; never the value).
@@ -1474,6 +1477,7 @@ pub(crate) fn entry_form(f: &crate::workspace::EntryForm) -> EntryFormView {
                 let too_large = f.too_large.contains(&index);
                 Some(FormRow {
                     index,
+                    field_id: x.id,
                     name: raw(x.name.expose()),
                     kind: x.kind,
                     protected: x.protected,
@@ -1483,8 +1487,19 @@ pub(crate) fn entry_form(f: &crate::workspace::EntryForm) -> EntryFormView {
                         )
                     }),
                     replaced: f.replacements.contains_key(&index),
-                    generated: f.generated.contains(&index),
-                    filled: f.filled.contains(&index),
+                    // Only for a field drawn as an input: never a two-factor
+                    // setup or a value too large to edit (plan 0078).
+                    fill: f
+                        .fills
+                        .get(&index)
+                        .filter(|_| x.protected && x.kind != FieldKind::Totp && !too_large)
+                        .map(|serial| {
+                            let value = f
+                                .replacements
+                                .get(&index)
+                                .map_or(&[][..], qv_core::SecretBytes::expose_secret);
+                            (*serial, raw(std::str::from_utf8(value).unwrap_or_default()))
+                        }),
                     too_large,
                     stored: x.protected && !x.value.expose_secret().is_empty(),
                     role: Role::Plain,

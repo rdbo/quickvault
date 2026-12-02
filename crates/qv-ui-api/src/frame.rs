@@ -883,7 +883,7 @@ pub enum Editor {
 }
 
 /// How the editor shows a field.
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[serde(rename_all = "snake_case")]
 #[allow(missing_docs)]
 pub enum Role {
@@ -900,6 +900,9 @@ pub enum Role {
 pub struct FormRow {
     /// Index in the draft.
     pub index: u16,
+    /// The field's reference: the same while the field stays in the form,
+    /// wherever it moves, so the page keeps its row (plan 0077).
+    pub key: Ref,
     /// Name.
     pub name: Z,
     /// Kind.
@@ -910,19 +913,17 @@ pub struct FormRow {
     pub value: Option<Z>,
     /// A replacement is set.
     pub replaced: bool,
-    /// It was generated.
-    pub generated: bool,
-    /// It was filled from the start box.
-    pub filled: bool,
+    /// A protected value for the row's input, sent once: (serial, value).
+    /// The page applies each serial once and confirms it with
+    /// `WsAct::Filled`, which drops it from later frames (plan 0078).
+    pub fill: Option<(u32, Z)>,
     /// Too large to edit here.
     pub too_large: bool,
     /// A protected value is saved.
     pub stored: bool,
     /// Role.
     pub role: Role,
-    /// The revealed replacement.
-    pub shown: Option<Z>,
-    /// The masked text.
+    /// The masked text, shown until a saved value is loaded.
     pub masked: String,
     /// A check: text and classes.
     pub check: Option<(String, String)>,

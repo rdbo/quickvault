@@ -251,8 +251,10 @@ release, but no longer gates the feature.
     For a card, only its brand, last four digits and checksum validity are
     shown, and the number moves into the protected card-number field.
   - The card-number input shows what the user types, grouped like the card,
-    so it can be checked. The value is still stored protected, and a saved
-    or start-box number shows only its last four digits.
+    so it can be checked. The value is still stored protected. A saved
+    number shows only its last four digits until the user focuses the input
+    to edit it; a start-box number goes into the input like a typed one
+    (plan 0078).
   - Values derived from protected fields are limited to:
     - a card number's brand, last four digits and validity;
     - whether a protected field has a saved value.
@@ -262,9 +264,22 @@ release, but no longer gates the feature.
     The copy is wiped when focus leaves, on lock and when the window is
     hidden; the preview then shows only the last four digits again (owner,
     2026-11-07).
+  - Every protected field is one input, edited in place: masked for
+    one-line values (the card number shows its digits), with Show and, for
+    a password, the generator beside it on the right. A saved value shows
+    as dots until the user focuses the field or presses Show, which puts it
+    into the input (0008 §4.4); a generated or start-box value is in the
+    input like a typed one. There is no separate "Saved" or "Generated"
+    display and no "Change" button; an emptied input keeps the saved value
+    (owner feedback, 2026-12-01; plan 0078).
+  - "Show for 30 seconds" on a protected value (a password, a card's
+    security code or PIN, a protected custom field) unmasks the same input:
+    the value stays through Show, Hide and the expiry. Hiding the
+    window masks it again and keeps it (owner report, 2026-12-01; plan
+    0077).
   - Typed passwords get no strength meter in the item editor. Generated ones
-    show the generator's exact entropy, and "Use it" moves the value into
-    the field in Rust.
+    show the generator's exact entropy, and "Use it" puts the value into
+    the field's input.
   - A Wi‑Fi item's page can show a `WIFI:` join QR code. It contains the
     password, so it is an explicit 30-second reveal under 0008 §4.
   - **Two-factor codes** (owner, 2026-11-20; plan 0073). A login's editor
@@ -743,6 +758,12 @@ does not establish input cleanup, keystore enforcement or autofill-origin trust.
 
 ## Changelog
 
+- 2026-12-01: §1.8 item editor: every protected field is one input edited
+  in place; a saved value loads on focus or Show; no "Saved"/"Generated"
+  displays or "Change" (owner feedback, plan 0078).
+- 2026-12-01: §1.8 item editor: Show on a typed protected value unmasks the
+  same input, so the value stays; hiding the window masks it and keeps it
+  (owner report, plan 0077).
 - 2026-11-30: §1.8 Android shell: Back reaches the open dialog wherever
   focus is, so it closes the capture sheet like its close button (owner
   report, plan 0075 D20).

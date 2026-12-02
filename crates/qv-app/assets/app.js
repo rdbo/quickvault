@@ -93,9 +93,13 @@ function uncover(){
         autoPrompt();
     }));
 }
+// Hidden, typed inputs keep their value: Rust keeps the same one, and an
+// emptied input would hide what Save or Unlock uses (plan 0077). Secret
+// text is emptied at once; the page also stops drawing it until the window
+// returns, and Rust ends a timed reveal.
 document.addEventListener("visibilitychange",()=>{
     if(document.hidden){
-        clearControls();clearRevealed();stopMedia(document);
+        clearCardMirror();clearRevealed();stopMedia(document);
         revokeHiddenPreview();
         document.documentElement.classList.add("qv-cover");
     }
@@ -147,6 +151,8 @@ function isCardInput(el){
     return el instanceof HTMLInputElement&&el.getAttribute("data-qv-format")==="card";
 }
 document.addEventListener("focusin",event=>{if(isCardInput(event.target))showCardMirror(event.target);});
+// A saved or start-box number filled in by Rust (plan 0078) shows too.
+document.addEventListener("qv-fill",event=>{if(isCardInput(event.target)&&document.activeElement===event.target)showCardMirror(event.target);},true);
 document.addEventListener("focusout",event=>{if(isCardInput(event.target))clearCardMirror();});
 document.addEventListener("input",event=>{
     const el=event.target;

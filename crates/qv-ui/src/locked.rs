@@ -51,13 +51,18 @@ fn PhraseGrid(
     #[prop(into)] words: Signal<Vec<Z>>,
     #[prop(into)] hidden: Signal<bool>,
 ) -> impl IntoView {
-    view! {
-        <div class=move || if hidden.get() { "phrase mono blurred" } else { "phrase mono" }
-            aria-hidden=move || if hidden.get() { "true" } else { "false" }>
-            {move || words.get().into_iter().enumerate().map(|(i, w)| view! {
-                <span><small>{(i + 1).to_string()}</small><b class="w">{w.to_string()}</b></span>
-            }).collect_view()}
-        </div>
+    // Drawn only while the window is visible, and drawn again on return
+    // (plan 0077).
+    let u = ui();
+    move || {
+        u.visible().then(|| view! {
+            <div class=move || if hidden.get() { "phrase mono blurred" } else { "phrase mono" }
+                aria-hidden=move || if hidden.get() { "true" } else { "false" }>
+                {move || words.get().into_iter().enumerate().map(|(i, w)| view! {
+                    <span><small>{(i + 1).to_string()}</small><b class="w">{w.to_string()}</b></span>
+                }).collect_view()}
+            </div>
+        })
     }
 }
 
@@ -501,6 +506,7 @@ fn create(
     let weak = field(l, false, |l| l.phase == Phase::WeakPassword);
     let weak_seconds = field(l, 0, |l| l.weak_seconds);
     let suggestion = field(l, None, |l| l.suggestion.as_ref().map(|s| s.to_string()));
+    let u = ui();
     let picked = field(l, None, |l| l.picked.as_ref().map(|p| p.to_string()));
     let folder = field(l, String::new(), |l| l.folder_place.to_string());
     let fallback = field(l, false, |l| l.fallback);
@@ -554,7 +560,7 @@ fn create(
                     <div class="sp">
                         "Want one that is easy to remember? "
                         <button class="link" disabled=move || busy.get() || weak.get() || preview.get() on:click=move |_| perform(Action::SuggestPassword, Consent::Given(true))>"Suggest a six-word passphrase"</button>
-                        {move || suggestion.get().map(|s| view! {
+                        {move || suggestion.get().filter(|_| u.visible()).map(|s| view! {
                             <div class="phrase single mono">{s}</div>
                             <span class="hint">"Visible for 30 seconds. Type it into both fields above."</span>
                         })}

@@ -116,6 +116,8 @@ fn ws_back(c: &Controller, epoch: FormEpoch, refs: &Refs, a: &api::WsAct) -> Opt
         A::MoveField(i, up) => WsAction::MoveField(*i, *up),
         A::UndoRemoveField => WsAction::UndoRemoveField,
         A::UseGenerated(i) => WsAction::UseGenerated(*i),
+        A::LoadSaved(i) => WsAction::LoadSaved(*i),
+        A::Filled(i, serial) => WsAction::Filled(*i, *serial),
         A::RemoveField(i) => WsAction::RemoveField(*i),
         A::ToggleProtect(i) => WsAction::ToggleProtect(*i),
         A::GenerateInto(i) => WsAction::GenerateInto(*i),
@@ -375,6 +377,10 @@ pub(crate) fn handle(
         Request::Frame { .. } | Request::Window { .. } => Ok(()),
         Request::Activity => {
             c.activity(epoch);
+            Ok(())
+        }
+        Request::Hidden => {
+            c.window_hidden();
             Ok(())
         }
         Request::Input { field, value } => match field {

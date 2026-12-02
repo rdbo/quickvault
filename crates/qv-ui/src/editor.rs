@@ -4,8 +4,9 @@
 //! that recognises what is being saved, a form shaped by the item's type,
 //! field tools behind ⋯, one "Add a field" that infers the kind, card and
 //! Wi‑Fi previews, the generator popover and the tile's colour picker.
-//! Protected values are never prefilled: a saved one shows "Saved · Change",
-//! and a generated one moves into its field in Rust.
+//! A protected field is one input edited in place: Rust fills a saved value
+//! into it when the user focuses the field or presses Show, and a generated
+//! or start-box value when it is used (0008 §4.4, plan 0078).
 use crate::icons::{Icon, Svg};
 use crate::input::{Input, Kind};
 use crate::shell::{PageNavBar, act};
@@ -15,9 +16,7 @@ use qv_ui_api::{
     Act, DetailInner, EditorPop as Pop, FieldKind, Form, FormRow, GroupChoices, Role, UiOp, WsAct,
     WsField,
 };
-use std::collections::BTreeSet;
-
-const MASK: &str = "••••••••";
+use wasm_bindgen::JsCast;
 
 pub(crate) fn hue_class(n: u8) -> &'static str {
     const HUES: [&str; 12] = [
@@ -172,8 +171,6 @@ fn StartStep(ed: Memo<Option<qv_ui_api::Editor>>) -> impl IntoView {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ValueMode {
     TooLarge,
-    Generated,
-    Saved,
     Protected,
     Multi,
     Security,
@@ -182,16 +179,12 @@ enum ValueMode {
     Totp,
 }
 
-fn value_mode(row: &FormRow, changing: bool) -> ValueMode {
+fn value_mode(row: &FormRow) -> ValueMode {
     let protected_role = matches!(row.role, Role::Password | Role::Hidden | Role::CardNumber);
     if row.too_large {
         ValueMode::TooLarge
     } else if row.kind == FieldKind::Totp {
         ValueMode::Totp
-    } else if protected_role && (row.generated || row.filled) && row.replaced {
-        ValueMode::Generated
-    } else if protected_role && row.stored && !row.replaced && !changing {
-        ValueMode::Saved
     } else if protected_role || (row.protected && row.kind != FieldKind::Multiline) {
         ValueMode::Protected
     } else if row.protected {
@@ -219,7 +212,6 @@ fn Editor(ed: Memo<Option<qv_ui_api::Editor>>) -> impl IntoView {
     let adding = RwSignal::new(false);
     let add_kind = RwSignal::new(None::<FieldKind>);
     let renaming = RwSignal::new(None::<u16>);
-    let changing = RwSignal::new(BTreeSet::<u16>::new());
     let notes_open =
         RwSignal::new(form.with_untracked(|f| f.as_ref().is_some_and(|f| f.notes_open)));
     let is_note = fb(|f| f.is_note);
@@ -248,20 +240,24 @@ fn Editor(ed: Memo<Option<qv_ui_api::Editor>>) -> impl IntoView {
             "Edit".to_owned()
         }
     };
-    // The rows' structure; values update in place.
+    // The rows' structure; values update in place. A row is keyed by its
+    // field, place and shape (everything it reads once when built), so a
+    // field that keeps them keeps its row, and what is typed in it, when
+    // others are added, removed or moved (plan 0077).
     let structure = Memo::new(move |_| {
         form.with(|f| {
             f.as_ref()
                 .map(|f| {
                     f.rows
                         .iter()
-                        .map(|r| (r.index, r.role, r.kind, r.protected))
+                        .map(|r| (r.key, r.index, r.role, r.kind, r.protected))
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default()
         })
     });
-    let row_view = move |index: u16, first: bool, last: bool| {
+    let has_rows = Memo::new(move |_| structure.with(|r| !r.is_empty()));
+    let row_view = move |index: u16| {
         let row = Memo::new(move |_| {
             form.with(|f| {
                 f.as_ref()
@@ -272,12 +268,7 @@ fn Editor(ed: Memo<Option<qv_ui_api::Editor>>) -> impl IntoView {
             row.with(|r| r.as_ref().map(|r| r.name.to_string()).unwrap_or_default())
         });
         let open = Memo::new(move |_| popped.get() == Some(Pop::Field(index)));
-        let mode = Memo::new(move |_| {
-            row.with(|r| {
-                r.as_ref()
-                    .map(|r| value_mode(r, changing.get().contains(&index)))
-            })
-        });
+        let mode = Memo::new(move |_| row.with(|r| r.as_ref().map(value_mode)));
         let role = row
             .with_untracked(|r| r.as_ref().map(|r| r.role))
             .unwrap_or(Role::Plain);
@@ -292,35 +283,47 @@ fn Editor(ed: Memo<Option<qv_ui_api::Editor>>) -> impl IntoView {
             row.with(|r| r.as_ref().and_then(|r| r.check.clone()))
                 .map(|(t, class)| view! { <span class=class>{t}</span> })
         };
-        // What the value is ("Generated", "Saved", a card check). The box
-        // shows it on desktop; on the phone it moves to the label line,
-        // where there is room (plan 0075).
+        // A card check. The box shows it on desktop; on the phone it moves
+        // to the label line, where there is room (plan 0075).
         let status = Memo::new(move |_| {
             let m = mode.get();
             row.with(|r| {
                 let r = r.as_ref()?;
                 match m {
-                    Some(ValueMode::Generated) if r.generated => Some((
-                        "Generated".to_owned(),
-                        "ie-st".to_owned(),
-                        Some(Icon::Generator),
-                    )),
-                    Some(ValueMode::Saved) => {
-                        Some(("Saved".to_owned(), "ie-st".to_owned(), Some(Icon::Lock)))
-                    }
                     Some(ValueMode::Protected | ValueMode::Plain) => r
                         .check
                         .clone()
-                        .map(|(t, class)| (t, class.replace("ie-check", "ie-st"), None)),
+                        .map(|(t, class)| (t, class.replace("ie-check", "ie-st"))),
                     _ => None,
                 }
             })
         });
         let status_view = move || {
-            status.get().map(|(text, class, icon)| {
-                view! { <span class=class aria-hidden="true">{icon.map(|i| view! { <Svg icon=i/> })}{text}</span> }
-            })
+            status
+                .get()
+                .map(|(text, class)| view! { <span class=class aria-hidden="true">{text}</span> })
         };
+        // A protected value: Rust's fill for the input, and the saved value
+        // loaded once the user starts editing the field (plan 0078).
+        let fill = Signal::derive(move || {
+            row.with(|r| {
+                r.as_ref()
+                    .and_then(|r| r.fill.as_ref().map(|(n, v)| (*n, v.to_string())))
+            })
+        });
+        let stored = row.with_untracked(|r| r.as_ref().is_some_and(|r| r.stored));
+        let replaced = Memo::new(move |_| row.with(|r| r.as_ref().is_some_and(|r| r.replaced)));
+        let load = move |e: web_sys::FocusEvent| {
+            let on_input = e
+                .target()
+                .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                .is_some_and(|el| matches!(el.tag_name().as_str(), "INPUT" | "TEXTAREA"));
+            if on_input && stored && !replaced.get_untracked() {
+                ui().act(Act::Ws(WsAct::LoadSaved(index)));
+            }
+        };
+        let masked =
+            row.with_untracked(|r| r.as_ref().map(|r| r.masked.clone()).unwrap_or_default());
         let placeholder = row.with_untracked(|r| {
             r.as_ref()
                 .map(|r| r.placeholder.clone())
@@ -366,78 +369,37 @@ fn Editor(ed: Memo<Option<qv_ui_api::Editor>>) -> impl IntoView {
             };
             match m {
                 ValueMode::TooLarge => view! { <p class="hint">"This value is larger than the app can edit. View or copy it here, and edit it with the CLI."</p> }.into_any(),
-                ValueMode::Generated => {
-                    let shown = Memo::new(move |_| row.with(|r| r.as_ref().and_then(|r| r.shown.as_ref().map(|s| s.to_string()))));
-                    let masked = row.with_untracked(|r| r.as_ref().map(|r| r.masked.clone()).unwrap_or_default());
-                    let generated = row.with_untracked(|r| r.as_ref().is_some_and(|r| r.generated));
-                    view! {
-                        <div class="ie-box">
-                            <div class="ie-saved generated">
-                                {move || match shown.get() {
-                                    None => view! { <span class="dots">{masked.clone()}</span> }.into_any(),
-                                    Some(s) => view! { <span class="mono revealed">{s}</span> }.into_any(),
-                                }}
-                                {generated.then(|| view! { <span class="tag"><Svg icon=Icon::Generator/>"Generated"</span> })}
-                                {move || if shown.get().is_none() {
-                                    view! { <button class="ie-ib" aria-label="Show for 30 seconds" on:click=act(WsAct::Reveal(qv_ui_api::RevealKey::Replacement(index)))><Svg icon=Icon::Eye/></button> }.into_any()
-                                } else {
-                                    view! { <button class="ie-ib" aria-label="Hide" on:click=act(WsAct::Hide)><Svg icon=Icon::EyeOff/></button> }.into_any()
-                                }}
-                                <button class="ie-change" on:click=move |_| { set(WsField::Replacement(index), String::new()); changing.update(|c| { c.insert(index); }); }>"Change"</button>
-                            </div>
-                            {gen_button}
-                        </div>
-                    }.into_any()
-                }
-                ValueMode::Saved => view! {
-                    <div class="ie-box">
-                        <div class="ie-saved">
-                            <span class="dots">{MASK}</span>
-                            <span class="tag"><Svg icon=Icon::Lock/>"Saved"</span>
-                            <button class="ie-change" id=format!("change-{index}") on:click=move |_| changing.update(|c| { c.insert(index); })>"Change"</button>
-                        </div>
-                    </div>
-                }.into_any(),
                 ValueMode::Protected => {
-                    let stored = row.with_untracked(|r| r.as_ref().is_some_and(|r| r.stored));
-                    let replaced = Memo::new(move |_| row.with(|r| r.as_ref().is_some_and(|r| r.replaced)));
-                    let autofocus = changing.get_untracked().contains(&index);
-                    let placeholder = placeholder.clone();
+                    // A saved value shows as dots until it is loaded.
+                    let placeholder = if stored { masked.clone() } else { placeholder.clone() };
                     view! {
-                        <div class="ie-box">
-                            // A card number shows what is typed (grouped in fours),
+                        <div class="ie-box" on:focusin=load>
+                            // A card number shows its digits (grouped in fours),
                             // so the user can check it; it is still stored protected.
-                            {move || {
-                                let secret = !(showing.get() || card_number);
-                                view! {
-                                    <Input field=WsField::Replacement(index) label=name.get_untracked()
-                                        kind=if secret { Kind::Secret } else { Kind::Line } bare=true class="mono"
-                                        placeholder=placeholder.clone() autofocus=autofocus format=if card_number { "card" } else { "" }/>
-                                }
-                            }}
+                            // Show only flips the input's type: the input is never
+                            // rebuilt, since a new one would be empty (plan 0077).
+                            <Input field=WsField::Replacement(index) label=name.get_untracked()
+                                kind=if card_number { Kind::Line } else { Kind::Secret } show=showing fill=fill bare=true class="mono"
+                                placeholder=placeholder autofocus=focus format=if card_number { "card" } else { "" }/>
                             {check}
                             {move || if card_number {
                                 ().into_any()
                             } else if showing.get() {
                                 view! { <button class="ie-ib" aria-label="Hide" title="Hide" on:click=act(WsAct::Hide)><Svg icon=Icon::EyeOff/></button> }.into_any()
                             } else {
-                                view! { <button class="ie-ib" aria-label="Show for 30 seconds" title="Show for 30 s" disabled=move || !replaced.get()
+                                view! { <button class="ie-ib" aria-label="Show for 30 seconds" title="Show for 30 s" disabled=move || !stored && !replaced.get()
                                     on:click=act(WsAct::Reveal(qv_ui_api::RevealKey::Replacement(index)))><Svg icon=Icon::Eye/></button> }.into_any()
                             }}
                             {gen_button}
-                            {move || (stored && changing.get().contains(&index)).then(|| view! {
-                                <button class="ie-ib" aria-label="Keep the saved value" title="Keep the saved value"
-                                    on:click=move |_| { set(WsField::Replacement(index), String::new()); changing.update(|c| { c.remove(&index); }); }><Svg icon=Icon::Close/></button>
-                            })}
                         </div>
                     }.into_any()
                 }
                 ValueMode::Multi => {
-                    let stored = row.with_untracked(|r| r.as_ref().is_some_and(|r| r.stored));
+                    let placeholder = if stored { masked.clone() } else { String::new() };
                     view! {
-                        <div class="ie-box">
-                            <Input field=WsField::Replacement(index) label=name.get_untracked() kind=Kind::Multi bare=true
-                                placeholder=if stored { "Saved. Type to replace it" } else { "" }/>
+                        <div class="ie-box" on:focusin=load>
+                            <Input field=WsField::Replacement(index) label=name.get_untracked() kind=Kind::Multi fill=fill bare=true
+                                placeholder=placeholder/>
                         </div>
                     }.into_any()
                 }
@@ -522,7 +484,11 @@ fn Editor(ed: Memo<Option<qv_ui_api::Editor>>) -> impl IntoView {
                         on:click=move |_| pop(if open.get_untracked() { None } else { Some(Pop::Field(index)) })>
                         <Svg icon=Icon::More/>
                     </button>
-                    {move || open.get().then(|| view! {
+                    {move || open.get().then(|| {
+                        let (first, last) = structure.with(|r| {
+                            (r.first().map(|r| r.1) == Some(index), r.last().map(|r| r.1) == Some(index))
+                        });
+                        view! {
                         {scrim()}
                         <div class="menu pop end" role="menu">
                             <button class="mi" role="menuitem" on:click=move |_| { pop(None); renaming.set(Some(index)); }><Svg icon=Icon::Edit/>"Rename"</button>
@@ -536,6 +502,7 @@ fn Editor(ed: Memo<Option<qv_ui_api::Editor>>) -> impl IntoView {
                             <hr/>
                             <button class="mi danger" role="menuitem" id=format!("field-remove-{index}") on:click=menu_item(WsAct::RemoveField(index))><Svg icon=Icon::Trash/>"Remove field"</button>
                         </div>
+                        }
                     })}
                 </div>
             </div>
@@ -543,15 +510,11 @@ fn Editor(ed: Memo<Option<qv_ui_api::Editor>>) -> impl IntoView {
     };
     let fields = move || {
         view! {
-            {move || {
-                let rows = structure.get();
-                let n = rows.len();
-                (!rows.is_empty()).then(|| view! {
-                    <div class="ie-fields">
-                        {rows.into_iter().enumerate().map(|(i, (index, ..))| row_view(index, i == 0, i + 1 == n)).collect_view()}
-                    </div>
-                })
-            }}
+            {move || has_rows.get().then(|| view! {
+                <div class="ie-fields">
+                    <For each=move || structure.get() key=|r| *r children=move |r| row_view(r.1)/>
+                </div>
+            })}
             {move || totp_slot.get().then(|| view! {
                 <div class="ie-fields ie-slot">
                     <div class="ie-row">
@@ -801,6 +764,7 @@ fn totp_sheet(form: Memo<Option<Form>>) -> impl IntoView {
 /// The generator popover. "Use it" moves the value into the field in Rust;
 /// it never passes through the page.
 fn generator(form: Memo<Option<Form>>, index: u16) -> impl IntoView {
+    let u = ui();
     let g = Memo::new(move |_| form.with(|f| f.as_ref().and_then(|f| f.generator.clone())));
     let regen = move |a: WsAct| {
         move |_| {
@@ -814,7 +778,12 @@ fn generator(form: Memo<Option<Form>>, index: u16) -> impl IntoView {
             let has_value = g.value.is_some();
             view! {
                 <div class="menu pop end ie-gen" role="dialog" aria-label="Generate a password">
-                    <div class="out mono revealed" id="gen-value">{g.value.as_ref().map_or_else(|| "…".to_owned(), |v| v.to_string())}</div>
+                    {
+                        let value = g.value.clone();
+                        move || u.visible().then(|| view! {
+                            <div class="out mono revealed" id="gen-value">{value.as_ref().map_or_else(|| "…".to_owned(), |v| v.to_string())}</div>
+                        })
+                    }
                     <label><span>{if words { "Words" } else { "Length" }}</span><b>{g.n.to_string()}</b></label>
                     <input type="range" id="gen-range" min=g.min.to_string() max=g.max.to_string() prop:value=g.n.to_string()
                         aria-label=if words { "Words" } else { "Length" }

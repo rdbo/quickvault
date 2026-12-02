@@ -564,16 +564,29 @@ fn filled(form: &EntryForm, i: usize, f: &Field) -> bool {
         || u16::try_from(i).is_ok_and(|i| form.replacements.contains_key(&i))
 }
 /// Rebuild the form's index-keyed state after the fields were reordered:
-/// `map[old] = Some(new)`, or `None` if the field is gone.
+/// `map[old] = Some(new)`, or `None` if the field is gone. The page draws a
+/// row whose index changed again, with an empty input, so a value that
+/// moved is filled into it again (plan 0078).
 fn remap(form: &mut EntryForm, map: &[Option<u16>]) {
     let at = |k: u16| map.get(usize::from(k)).copied().flatten();
+    let moved: Vec<u16> = form
+        .replacements
+        .keys()
+        .filter_map(|k| at(*k).filter(|n| n != k))
+        .collect();
     form.replacements = std::mem::take(&mut form.replacements)
         .into_iter()
         .filter_map(|(k, v)| at(k).map(|n| (n, v)))
         .collect();
-    form.generated = form.generated.iter().filter_map(|k| at(*k)).collect();
-    form.filled = form.filled.iter().filter_map(|k| at(*k)).collect();
+    form.loaded = form.loaded.iter().filter_map(|k| at(*k)).collect();
+    form.fills = std::mem::take(&mut form.fills)
+        .into_iter()
+        .filter_map(|(k, v)| at(k).map(|n| (n, v)))
+        .collect();
     form.too_large = form.too_large.iter().filter_map(|k| at(*k)).collect();
+    for n in moved {
+        form.fill(n);
+    }
 }
 /// Change the item's type (E2): template fields reuse filled fields of the
 /// same name, other filled fields are kept after them, and empty fields the
@@ -655,8 +668,7 @@ pub(crate) struct Removed {
     pub(crate) index: u16,
     pub(crate) field: Field,
     pub(crate) replacement: Option<SecretBytes>,
-    pub(crate) generated: bool,
-    pub(crate) filled: bool,
+    pub(crate) loaded: bool,
     pub(crate) too_large: bool,
 }
 /// Remove a field, keeping it for Undo.
@@ -672,8 +684,7 @@ pub(crate) fn remove_field(form: &mut EntryForm, i: u16) -> Result<(), AppError>
         index: i,
         field,
         replacement,
-        generated: form.generated.contains(&i),
-        filled: form.filled.contains(&i),
+        loaded: form.loaded.contains(&i),
         too_large: form.too_large.contains(&i),
     };
     let map: Vec<Option<u16>> = (0..len)
@@ -700,12 +711,10 @@ pub(crate) fn undo_remove(form: &mut EntryForm) -> Result<(), AppError> {
     form.draft.entry_mut().fields.insert(index, r.field);
     if let Some(v) = r.replacement {
         form.replacements.insert(at, v);
+        form.fill(at);
     }
-    if r.generated {
-        form.generated.push(at);
-    }
-    if r.filled {
-        form.filled.push(at);
+    if r.loaded {
+        form.loaded.push(at);
     }
     if r.too_large {
         form.too_large.push(at);

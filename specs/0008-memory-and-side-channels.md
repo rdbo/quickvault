@@ -186,11 +186,16 @@ unregistered custom schemes. External pages never receive the privileged bridge.
 4.3. Bridge methods are allowlisted, typed, bounded and checked in Rust for
 current session, vault, field and operation. Never expose arbitrary filesystem,
 shell, SQL, network or crypto functions. Protected reveal requires an explicit
-UI action, expires after 30 seconds and is cleared on lock. A two-factor code
+UI action, expires after 30 seconds and is cleared on lock and when the
+window is hidden: the page reports the hide to Rust, which drops the value
+(not counted as activity), so the field shows masked on return. A two-factor code
 is not a reveal of its protected field: while an entry is open its current
 code reaches the page once per period, and it is dropped when the entry
 closes, on lock and when the window is hidden. The stored URI and setup key
-still need a reveal (0003 §5.4; plan 0073). Copy/autofill goes
+still need a reveal (0003 §5.4; plan 0073). The page draws revealed values,
+codes, recovery phrases, suggestions and generated passwords only while the
+window is visible, and draws them again from Rust's current state when it
+returns (plan 0077). Copy/autofill goes
 Rust directly to the OS. A compromised authorized webview remains a compromise
 of the trusted client; do not advertise handles as an XSS defense.
 
@@ -200,7 +205,16 @@ input/event bridge into Rust. Apply §1.1's input bounds, prompt conversion,
 no-log/no-persistence rules and best-effort cleanup. Do not retain protected
 values in long-lived frontend state or send keys to the renderer. Mask secret
 input, use password/no-learning hints where available, clear inputs on
-submit/cancel/lock and discard late events/results from an old session. The
+submit/cancel/lock and discard late events/results from an old session.
+Hiding the window does not clear typed inputs, since Rust keeps the same
+value and the page would no longer show what Save or Unlock uses; a shown
+input is masked again (plan 0077). The item editor edits a saved protected
+value in place: Rust puts it into that field's masked input only when the
+user focuses the field or presses Show on it, never for the other fields
+of the form; a generated or start-box value goes into its input when it is
+used. Rust sends such a value once and drops it from later frames when the
+page confirms it; the input then holds it like typed input, under the same
+clearing rules (plan 0078). The
 CLI continues to use non-echoing OS TTY input.
 
 The UI framework (Tauri, Leptos) and the web engine are part of the trusted client, not a secret-isolation
@@ -260,6 +274,14 @@ out of scope. Remotely supplied parser/rendering inputs remain in scope.
 
 ## Changelog
 
+- 2026-12-01: §4.4: the item editor puts a saved protected value into its
+  masked input when the user focuses that field or presses Show, and a
+  generated or start-box value when it is used, once per value (owner
+  feedback, plan 0078).
+- 2026-12-01: §4.3: a protected reveal also ends when the window is hidden
+  (Rust drops it, so it returns masked, not blank); the page draws secret
+  text only while visible and redraws it on return. §4.4: hiding the window
+  no longer clears typed inputs (owner report, plan 0077).
 - 2026-11-29: §4: a recording under review plays back through the media
   scheme like a preview (owner request, plan 0075 D12).
 - 2026-11-29: §1.2: plaintext too large to lock is kept sealed in memory

@@ -7,6 +7,51 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+## 1.3.0 — 2026-12-01
+
+- 2026-12-01: Changed (owner feedback, plan 0078): protected values are
+  edited in place. Every protected field in the item editor is one input
+  (masked, except a card number), with Show and the generator together on
+  the right; the "Saved" and "Generated" displays, "Change" and "keep the
+  saved value" are gone. A saved value shows as dots until the user focuses
+  the field or presses Show, which puts it into the input; editing other
+  fields loads nothing. "Use it" and a start-box card number put the value
+  into the input too. Rust sends such a value once (a fill, confirmed by
+  the page and then dropped from later frames; typing wins over a fill not
+  yet drawn), and Save leaves a loaded value nobody typed into as it was.
+  A protected value the editor cannot hold (over 8 KiB, not text) shows as
+  too large, like plain ones. The same fill redraws a row whose position
+  changed, which fixes the open case of plan 0077 (a removal, move or type
+  change no longer shows a kept value as empty). The frame no longer sends
+  a revealed replacement (`FormRow.shown`). Specs 0008 §4.4 and 0009 §1.8;
+  the engine flow edits a saved card's security code in place.
+- 2026-12-01: Version 1.3.0 (release notes: `docs/release-notes/1.3.0.md`):
+  in-app photo, video and audio capture, file menus, the Android dev app
+  and the fixes below since 1.2.1. Android version code 10300. The fuzz
+  lockfile now follows the workspace's `zxcvbn` 3.1.2 pin.
+- 2026-12-01: Fixed (owner report, plan 0077): in the item editor, showing
+  a typed protected value (a card's security code, a typed password, a
+  PIN, any protected field) emptied the field, and so did Hide and the
+  30-second expiry, while the typed value was still what Save stored. Show
+  now only unmasks the same input. Adding a field no longer empties what is
+  typed in the other rows either: rows are keyed by their field (a frame
+  reference, not the field ID). Rows whose position changes (after a
+  removal, a move or a type change) were still drawn again empty while the
+  app kept their value; plan 0078 fixes that.
+- 2026-12-01: Fixed (owner report, plan 0077): a revealed field went blank
+  after the window was hidden and shown again. A timed reveal now ends
+  when the window hides: the page reports the hide to Rust (a new `hidden`
+  bridge request, not counted as activity, accepted during an operation),
+  so the field comes back masked with its Show button. The same blanking
+  hit the recovery phrase, passphrase suggestions, the generator's output,
+  LAN codes and two-factor codes; the page now draws such text only while
+  the window is visible and draws it again on return. Typed inputs keep
+  their value when the window hides (Rust kept it anyway, so an emptied
+  field still saved or unlocked with the old value); a shown input is
+  masked. Specs 0008 §4.3–§4.4 and 0009 §1.8. The engine flow now covers
+  both reports (a simulated window hide), and its `openItem` helper waits
+  for the new form epoch before clicking a row, since Rust drops a click
+  from the epoch the navigation replaced.
 - 2026-11-30: Fixed: Android Back did nothing in the capture sheet once a
   tapped button had re-rendered (focus fell to the page body, where the
   Back's Escape reached nothing). An Escape outside the open dialog now

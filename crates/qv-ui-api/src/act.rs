@@ -266,7 +266,7 @@ pub enum ItemType {
 }
 
 /// Field kinds (`qv_core::FieldKind`).
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[serde(rename_all = "snake_case")]
 #[allow(missing_docs)]
 pub enum FieldKind {
@@ -336,6 +336,9 @@ pub enum WsAct {
     MoveField(u16, bool),
     UndoRemoveField,
     UseGenerated(u16),
+    LoadSaved(u16),
+    /// Row index and the fill's serial.
+    Filled(u16, u32),
     RemoveField(u16),
     ToggleProtect(u16),
     GenerateInto(u16),

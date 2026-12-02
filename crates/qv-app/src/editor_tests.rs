@@ -140,7 +140,12 @@ fn a_pasted_card_number_becomes_a_protected_field_and_never_a_shown_value() {
         ["Name on card", "Card number", "Expires", "Security code"]
     );
     let number = &f.rows[usize::from(row(&f, "Card number"))];
-    assert!(number.protected && number.replaced && number.filled && number.value.is_none());
+    assert!(number.protected && number.replaced && number.value.is_none());
+    // The number goes into its input as a fill, like a typed one (plan 0078).
+    assert_eq!(
+        number.fill.as_ref().map(|(_, v)| v.as_str()),
+        Some("4242424242424242")
+    );
     assert_eq!(number.role, Role::CardNumber);
     assert_eq!(f.rows[usize::from(row(&f, "Expires"))].role, Role::Expiry);
     let card = f.card.clone().unwrap();
@@ -309,6 +314,13 @@ fn moving_removing_and_undo_keep_replacements_on_their_fields() {
     let f = form(&env);
     assert_eq!(names(&f), ["Password", "Username", "Website"]);
     assert!(f.rows[0].replaced && !f.rows[1].replaced);
+    // Its row is drawn again at its new place, so the value is filled into
+    // the new input (plan 0078); a row without a value gets nothing.
+    assert_eq!(
+        f.rows[0].fill.as_ref().map(|(_, v)| v.as_str()),
+        Some("moved-secret")
+    );
+    assert!(f.rows[1].fill.is_none());
     env.act(WsAction::MoveField(0, true));
     assert_eq!(env.error(), Some(AppError::InvalidInput));
     env.act(WsAction::MoveField(2, false));
@@ -322,10 +334,112 @@ fn moving_removing_and_undo_keep_replacements_on_their_fields() {
     let f = form(&env);
     assert_eq!(names(&f), ["Password", "Username", "Website"]);
     assert!(f.rows[0].replaced && f.removed.is_none());
+    assert!(f.rows[0].fill.is_some());
     env.act(WsAction::UndoRemoveField);
     assert_eq!(env.error(), Some(AppError::InvalidInput));
     let e = saved(&env);
     assert_eq!(reveal(&env, e, "Password"), b"moved-secret");
+}
+
+#[test]
+fn a_saved_protected_value_is_edited_in_place_once_its_field_is_touched() {
+    let _k = lock();
+    let env = Env::unlocked();
+    start(&env, "Bank");
+    env.act(WsAction::StartAs(Some(ItemType::Login)));
+    let pw = row(&form(&env), "Password");
+    env.put(WsField::Replacement(pw), "kept-secret");
+    let e = saved(&env);
+    env.act(WsAction::EditEntry(e));
+    let f = form(&env);
+    // Opening the editor sends nothing protected.
+    assert!(f.rows.iter().all(|r| r.fill.is_none()));
+    let r = &f.rows[usize::from(pw)];
+    assert!(r.stored && !r.replaced && r.value.is_none());
+    // Focusing the field loads the value into its input, once.
+    env.act(WsAction::LoadSaved(pw));
+    assert_eq!(env.error(), None);
+    let (serial, value) = form(&env).rows[usize::from(pw)].fill.clone().unwrap();
+    assert_eq!(value.as_str(), "kept-secret");
+    env.act(WsAction::LoadSaved(pw));
+    let fill = |env: &Env| form(env).rows[usize::from(pw)].fill.as_ref().map(|f| f.0);
+    assert_eq!(fill(&env), Some(serial));
+    // Only the page's confirmation of that fill drops it.
+    env.act(WsAction::Filled(pw, serial.wrapping_add(1)));
+    assert_eq!(fill(&env), Some(serial));
+    env.act(WsAction::Filled(pw, serial));
+    assert_eq!(fill(&env), None);
+    assert!(form(&env).rows[usize::from(pw)].replaced);
+    // Saved untouched, the value is the saved one.
+    let e = saved(&env);
+    assert_eq!(reveal(&env, e, "Password"), b"kept-secret");
+    // Edited in place; typing drops a fill the page has not drawn.
+    env.act(WsAction::EditEntry(e));
+    env.act(WsAction::LoadSaved(pw));
+    env.put(WsField::Replacement(pw), "kept-secret-2");
+    assert_eq!(fill(&env), None);
+    let e = saved(&env);
+    assert_eq!(reveal(&env, e, "Password"), b"kept-secret-2");
+    // Show on a saved value loads it and shows it.
+    env.act(WsAction::EditEntry(e));
+    env.act(WsAction::Reveal(RevealKey::Replacement(pw)));
+    assert_eq!(env.error(), None);
+    let f = form(&env);
+    assert_eq!(f.showing, Some(pw));
+    assert_eq!(
+        f.rows[usize::from(pw)]
+            .fill
+            .as_ref()
+            .map(|(_, v)| v.as_str()),
+        Some("kept-secret-2")
+    );
+    // Emptied, the input keeps the saved value (blank means unchanged).
+    env.put(WsField::Replacement(pw), "");
+    let e = saved(&env);
+    assert_eq!(reveal(&env, e, "Password"), b"kept-secret-2");
+    // Never for a field that is not protected.
+    env.act(WsAction::EditEntry(e));
+    env.act(WsAction::LoadSaved(row(&form(&env), "Username")));
+    assert_eq!(env.error(), Some(AppError::InvalidInput));
+}
+
+#[test]
+fn a_protected_value_the_editor_cannot_hold_is_not_loaded() {
+    let _k = lock();
+    let env = Env::unlocked();
+    let entry = env.read(|s| {
+        let mut draft = s.new_entry(s.root()?, "login", "Keys")?;
+        draft.add_field(
+            "Binary",
+            FieldKind::Secret,
+            qv_core::FieldValue::bytes(&[0xff, 0xfe, 0x00]).unwrap(),
+        )?;
+        draft.add_field(
+            "Long",
+            FieldKind::Multiline,
+            qv_core::FieldValue::text(&"k".repeat(crate::workspace::MULTI_MAX + 1)).unwrap(),
+        )?;
+        for f in &mut draft.entry_mut().fields {
+            f.protected = true;
+        }
+        s.save_entry(draft)
+    });
+    env.act(WsAction::EditEntry(entry));
+    let f = form(&env);
+    for name in ["Binary", "Long"] {
+        let i = row(&f, name);
+        assert!(f.rows[usize::from(i)].too_large, "{name}");
+        env.act(WsAction::LoadSaved(i));
+        assert_eq!(env.error(), Some(AppError::InvalidInput));
+        env.act(WsAction::Dismiss);
+        env.put(WsField::Replacement(i), "short");
+        assert_eq!(env.error(), Some(AppError::TooLargeForApp));
+        env.act(WsAction::Dismiss);
+        assert!(form(&env).rows[usize::from(i)].fill.is_none());
+    }
+    // Saved as they were.
+    let e = saved(&env);
+    assert_eq!(reveal(&env, e, "Binary"), [0xff, 0xfe, 0x00]);
 }
 
 #[test]
@@ -360,7 +474,7 @@ fn added_fields_take_the_kind_their_name_suggests() {
 }
 
 #[test]
-fn a_generated_value_moves_into_the_field_without_reaching_the_form() {
+fn a_generated_value_moves_into_the_field_and_its_input() {
     let _k = lock();
     let env = Env::unlocked();
     start(&env, "Forum");
@@ -384,7 +498,12 @@ fn a_generated_value_moves_into_the_field_without_reaching_the_form() {
     assert!(env.c.generated(env.epoch()).is_none());
     let f = form(&env);
     let r = &f.rows[usize::from(pw)];
-    assert!(r.generated && r.replaced && r.value.is_none());
+    assert!(r.replaced && r.value.is_none());
+    // Only as the input's fill, never as text (plan 0078).
+    assert_eq!(
+        r.fill.as_ref().map(|(_, v)| v.as_bytes()),
+        Some(shown.as_slice())
+    );
     let rendered = rendered(&f);
     assert!(!rendered.contains(std::str::from_utf8(&shown).unwrap()));
     // The 30 s reveal shows it on request; typing keeps a reveal current.
@@ -719,7 +838,8 @@ fn a_pasted_two_factor_link_starts_a_login_with_its_code() {
     assert!(!f.totp_slot);
     let i = row(&f, "Two-factor code");
     let r = f.rows.iter().find(|r| r.index == i).unwrap();
-    assert!(r.filled && r.code.is_some());
+    // A two-factor setup never reaches the page, not even as a fill.
+    assert!(r.replaced && r.fill.is_none() && r.code.is_some());
     assert!(!rendered(&f).contains("GEZD"));
     let e = saved(&env);
     assert_eq!(reveal(&env, e, "Two-factor code"), link.as_bytes());

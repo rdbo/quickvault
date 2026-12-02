@@ -2,10 +2,11 @@
 
 //! The item editor. Protected values are never
 //! prefilled; a revealed replacement shows only during its 30 s reveal.
+use super::super::refs::Target;
 use super::{Ctx, convert, items};
 use crate::editor::{ADD_KINDS, ItemType, SECURITY_CHOICES, kind_label};
 use crate::views::{EntryFormView, FormRow, Role, SheetState};
-use crate::workspace::{GenMode, RevealKey};
+use crate::workspace::GenMode;
 use qv_core::FieldKind;
 use qv_ui_api as api;
 use qv_ui_api::{EditorPop, Z};
@@ -121,12 +122,11 @@ fn form_view(ctx: &mut Ctx<'_>, form: &EntryFormView, types: Vec<api::TypeChoice
         })
         .flatten();
     let card = form.card.as_ref().map(items::card_face);
+    let refs = &mut *ctx.refs;
     let rows = form
         .rows
         .iter()
         .map(|row| {
-            let reveal_key = RevealKey::Replacement(row.index);
-            let shown = convert::shown(c.revealed(epoch, &reveal_key));
             let masked = match (
                 row.role,
                 form.card.as_ref().and_then(|c| c.info.last4.as_ref()),
@@ -153,17 +153,19 @@ fn form_view(ctx: &mut Ctx<'_>, form: &EntryFormView, types: Vec<api::TypeChoice
             };
             api::FormRow {
                 index: row.index,
+                key: refs.issue(Target::FieldId(row.field_id)),
                 name: Z::from(row.name.clone()),
                 kind: convert::field_kind(row.kind),
                 protected: row.protected,
                 value: row.value.clone().map(Z::from),
                 replaced: row.replaced,
-                generated: row.generated,
-                filled: row.filled,
+                fill: row
+                    .fill
+                    .as_ref()
+                    .map(|(serial, v)| (*serial, Z::from(v.clone()))),
                 too_large: row.too_large,
                 stored: row.stored,
                 role: role(row.role),
-                shown,
                 masked,
                 check,
                 placeholder: placeholder(row).to_owned(),

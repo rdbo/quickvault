@@ -23,6 +23,8 @@ use wasm_bindgen::prelude::*;
 #[derive(Clone, Copy)]
 pub(crate) struct Ui {
     frame: RwSignal<Option<Frame>>,
+    /// The window is hidden (`visibilitychange`, plan 0077).
+    hidden: RwSignal<bool>,
 }
 
 impl Ui {
@@ -47,6 +49,15 @@ impl Ui {
     /// User activity.
     pub(crate) fn activity(self) {
         bridge::enqueue(self.epoch(), Request::Activity);
+    }
+    /// Whether the window is visible (tracked). Secret text (the elements
+    /// of class `revealed` or `phrase`) is built inside a closure that reads
+    /// this, so it is removed while the window is hidden and built again
+    /// from the current frame on return. `app.js` empties those elements on
+    /// hide, which removes the text nodes Leptos would refill in place, so
+    /// the element itself must be rebuilt (0008 §4.3, plan 0077).
+    pub(crate) fn visible(self) -> bool {
+        !self.hidden.get()
     }
     /// Turns a paged list.
     pub(crate) fn page_turn(self, nav: &PageNav, forward: bool) {
@@ -332,6 +343,18 @@ fn Root() -> impl IntoView {
         _ => Default::default(),
     });
     let fixture = u.sel(None, |f| f.fixture.clone());
+    // The window's visibility: hidden, secret text is not drawn and Rust
+    // drops a timed reveal, so a field comes back masked, not blank (plan
+    // 0077). The handle is taken here: the listener runs outside any
+    // reactive owner.
+    let visibility = window_event_listener_untyped("visibilitychange", move |_| {
+        let hidden = document().hidden();
+        u.hidden.set(hidden);
+        if hidden {
+            bridge::enqueue(u.epoch(), Request::Hidden);
+        }
+    });
+    on_cleanup(move || visibility.remove());
     view! {
         <div class="qv" data-mode=move || mode.get() data-qv-epoch=move || epoch.get().to_string() tabindex="-1"
             on:keydown=keys on:click={ let seen = seen.clone(); move |_| seen() }>
@@ -367,7 +390,8 @@ fn Root() -> impl IntoView {
 #[wasm_bindgen(start)]
 pub fn start() {
     let frame = RwSignal::new(None::<Frame>);
-    let u = Ui { frame };
+    let hidden = RwSignal::new(document().hidden());
+    let u = Ui { frame, hidden };
     bridge::poll(move |f| frame.set(Some(f)));
     leptos::mount::mount_to_body(move || {
         provide_context(u);

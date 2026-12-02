@@ -399,6 +399,11 @@ pub enum WsAction {
     UndoRemoveField,
     /// Move the generator's displayed value into a protected replacement.
     UseGenerated(u16),
+    /// Put a field's saved protected value into its input for editing
+    /// (plan 0078).
+    LoadSaved(u16),
+    /// The page drew a field's fill (its serial).
+    Filled(u16, u32),
     /// Remove a form field.
     RemoveField(u16),
     /// Toggle a form field's protection.
@@ -585,20 +590,34 @@ struct Pending {
     keep: bool,
 }
 /// The entry form wraps an owned core draft; protected values stay in it or
-/// in protected replacements and are never prefilled into inputs.
+/// in protected replacements. One reaches the page only as a fill: a saved
+/// value when the user starts editing that field, a generated or start-box
+/// value when it is used (0008 §4.4, plan 0078).
 pub(crate) struct EntryForm {
     pub(crate) draft: EntryDraft,
     pub(crate) new: bool,
     pub(crate) replacements: BTreeMap<u16, SecretBytes>,
-    pub(crate) generated: Vec<u16>,
-    /// Replacements filled in Rust from the start box (never typed here).
-    pub(crate) filled: Vec<u16>,
+    /// Replacements that are still the saved value, loaded for editing and
+    /// not typed into since: Save leaves those fields as they are.
+    pub(crate) loaded: Vec<u16>,
+    /// Pending fills: the row's input is to show its replacement (empty if
+    /// none), under this serial, until the page confirms it (plan 0078).
+    pub(crate) fills: BTreeMap<u16, u32>,
+    pub(crate) fill_serial: u32,
     pub(crate) too_large: Vec<u16>,
     pub(crate) notes_too_large: bool,
     /// The "What are you saving?" step of a new item.
     pub(crate) start: bool,
     /// The last removed field, for Undo.
     pub(crate) removed: Option<crate::editor::Removed>,
+}
+impl EntryForm {
+    /// Ask the page to put row `i`'s replacement into its input. The view
+    /// sends it only for a field drawn as an input (plan 0078).
+    pub(crate) fn fill(&mut self, i: u16) {
+        self.fill_serial = self.fill_serial.wrapping_add(1);
+        self.fills.insert(i, self.fill_serial);
+    }
 }
 /// The two-factor setup sheet (0009 §1.8, plan 0073). The typed input is
 /// `inputs[WsField::TotpInput]`; this holds what Rust made of it.
@@ -1111,6 +1130,20 @@ impl Controller {
         let mut s = self.state();
         if s.epoch == epoch.0 {
             s.active = Instant::now();
+        }
+    }
+    /// The window was hidden: a timed reveal ends, so the field shows
+    /// masked on return (0008 §4.3, plan 0077). Ending a reveal is never
+    /// wrong, so no epoch is needed; it is not activity, and it does not
+    /// wait for a running operation.
+    pub fn window_hidden(&self) {
+        let mut s = self.state();
+        let ended = s
+            .workspace
+            .as_mut()
+            .is_some_and(|ws| ws.reveal.take().is_some());
+        if ended {
+            s.revision = s.revision.wrapping_add(1);
         }
     }
     /// Read the workspace without changing the revision.
@@ -1780,8 +1813,12 @@ fn apply_input(ws: &mut Workspace, field: WsField, value: &str) -> Result<(), Ap
             if usize::from(i) >= form.draft.entry().fields.len() {
                 return Err(AppError::InvalidInput);
             }
-            form.generated.retain(|g| *g != i);
-            form.filled.retain(|g| *g != i);
+            if form.too_large.contains(&i) {
+                return Err(AppError::TooLargeForApp);
+            }
+            // Typing wins over a fill the page has not drawn yet (plan 0078).
+            form.loaded.retain(|g| *g != i);
+            form.fills.remove(&i);
             let replacement = (!value.is_empty())
                 .then(|| protect(value.as_bytes()))
                 .transpose()?;

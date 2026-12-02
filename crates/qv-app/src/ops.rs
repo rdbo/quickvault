@@ -138,13 +138,49 @@ fn editable(kind: FieldKind, value: &[u8]) -> bool {
     };
     value.len() <= limit
 }
+/// Whether the editor can put a saved protected value into its input: text
+/// within the replacement bound (plan 0078 D4).
+fn loadable(value: &[u8]) -> bool {
+    value.len() <= MULTI_MAX && std::str::from_utf8(value).is_ok()
+}
+/// Whether a field's value is too large (or not text) for the editor.
+fn too_large(f: &qv_core::Field) -> bool {
+    if f.protected {
+        !loadable(f.value.expose_secret())
+    } else {
+        !editable(f.kind, f.value.expose_secret())
+    }
+}
+/// Put field `i`'s saved protected value into its replacement and ask the
+/// page to draw it, once the user starts editing that field (0008 §4.4,
+/// plan 0078). A field already loaded or typed into is left alone.
+fn load_saved(ws: &mut Workspace, i: u16) -> Result<(), AppError> {
+    let form = ws.entry_form.as_mut().ok_or(AppError::InvalidInput)?;
+    let field = form
+        .draft
+        .entry()
+        .fields
+        .get(usize::from(i))
+        .ok_or(AppError::InvalidInput)?;
+    if !field.protected || field.kind == FieldKind::Totp || form.too_large.contains(&i) {
+        return Err(AppError::InvalidInput);
+    }
+    if form.replacements.contains_key(&i) || field.value.expose_secret().is_empty() {
+        return Ok(());
+    }
+    let value = protect(field.value.expose_secret())?;
+    form.replacements.insert(i, value);
+    form.loaded.push(i);
+    form.fill(i);
+    Ok(())
+}
 fn entry_form(draft: qv_core::EntryDraft, new: bool) -> EntryForm {
     let too_large = draft
         .entry()
         .fields
         .iter()
         .enumerate()
-        .filter(|(_, f)| !f.protected && !editable(f.kind, f.value.expose_secret()))
+        .filter(|(_, f)| too_large(f))
         .filter_map(|(i, _)| u16::try_from(i).ok())
         .collect();
     let notes_too_large = draft
@@ -156,8 +192,9 @@ fn entry_form(draft: qv_core::EntryDraft, new: bool) -> EntryForm {
         draft,
         new,
         replacements: Default::default(),
-        generated: Vec::new(),
-        filled: Vec::new(),
+        loaded: Vec::new(),
+        fills: Default::default(),
+        fill_serial: 0,
         too_large,
         notes_too_large,
         start: false,
@@ -181,7 +218,7 @@ fn apply_start(
             {
                 let i = u16::try_from(i).map_err(|_| AppError::InvalidInput)?;
                 form.replacements.insert(i, protect(&digits)?);
-                form.filled.push(i);
+                form.fill(i);
             }
         }
         Start::Site(domain) => match (
@@ -213,7 +250,6 @@ fn apply_start(
             }
             let i = u16::try_from(last).map_err(|_| AppError::InvalidInput)?;
             form.replacements.insert(i, uri);
-            form.filled.push(i);
         }
     }
     Ok(())
@@ -414,10 +450,7 @@ pub(crate) fn run(
                     return Err(AppError::InvalidInput);
                 }
                 form.replacements.insert(index, setup.uri);
-                form.generated.retain(|g| *g != index);
-                if !form.filled.contains(&index) {
-                    form.filled.push(index);
-                }
+                form.loaded.retain(|g| *g != index);
                 ws.totp = None;
                 ws.inputs.remove(&WsField::TotpInput);
                 Ok(())
@@ -551,6 +584,10 @@ pub(crate) fn run(
             .ok_or(AppError::InvalidInput),
         WsAction::Reveal(key) => c
             .with_ws(epoch, |ws, session| -> Result<(), AppError> {
+                // Show on a saved value loads it into its input first.
+                if let RevealKey::Replacement(i) = key {
+                    load_saved(ws, i)?;
+                }
                 let value = reveal_value(ws, session, &key)?;
                 Controller::set_reveal(ws, key, value);
                 Ok(())
@@ -735,6 +772,18 @@ pub(crate) fn run(
                 Ok(())
             })
             .ok_or(AppError::InvalidInput)?,
+        WsAction::LoadSaved(i) => c
+            .with_ws(epoch, |ws, _| load_saved(ws, i))
+            .ok_or(AppError::InvalidInput)?,
+        WsAction::Filled(i, serial) => c
+            .with_ws(epoch, |ws, _| -> Result<(), AppError> {
+                let form = ws.entry_form.as_mut().ok_or(AppError::InvalidInput)?;
+                if form.fills.get(&i) == Some(&serial) {
+                    form.fills.remove(&i);
+                }
+                Ok(())
+            })
+            .ok_or(AppError::InvalidInput)?,
         WsAction::RemoveField(i) => c
             .with_ws(epoch, |ws, _| -> Result<(), AppError> {
                 let form = ws.entry_form.as_mut().ok_or(AppError::InvalidInput)?;
@@ -766,9 +815,8 @@ pub(crate) fn run(
                 let (generated, _) = ws.generated.take().ok_or(AppError::InvalidInput)?;
                 form.replacements
                     .insert(i, protect(generated.expose_secret().as_bytes())?);
-                if !form.generated.contains(&i) {
-                    form.generated.push(i);
-                }
+                form.loaded.retain(|g| *g != i);
+                form.fill(i);
                 Controller::hide(ws);
                 Ok(())
             })
@@ -790,9 +838,9 @@ pub(crate) fn run(
                     field.value = field_value(text)?;
                 }
                 field.protected = !field.protected;
-                let large = !field.protected && !editable(field.kind, field.value.expose_secret());
-                form.generated.retain(|g| *g != i);
-                form.filled.retain(|g| *g != i);
+                let large = too_large(field);
+                form.loaded.retain(|g| *g != i);
+                form.fills.remove(&i);
                 form.too_large.retain(|g| *g != i);
                 if large {
                     form.too_large.push(i);
@@ -810,9 +858,8 @@ pub(crate) fn run(
                 }
                 form.replacements
                     .insert(i, protect(generated.expose_secret().as_bytes())?);
-                if !form.generated.contains(&i) {
-                    form.generated.push(i);
-                }
+                form.loaded.retain(|g| *g != i);
+                form.fill(i);
                 Controller::hide(ws);
                 Ok(())
             })
@@ -832,7 +879,11 @@ pub(crate) fn run(
                     }
                     let mut form = ws.entry_form.take().ok_or(AppError::InvalidInput)?;
                     let replacements = std::mem::take(&mut form.replacements);
-                    for (i, value) in replacements {
+                    // A loaded value nobody typed into is the saved one.
+                    for (i, value) in replacements
+                        .into_iter()
+                        .filter(|(i, _)| !form.loaded.contains(i))
+                    {
                         let text = std::str::from_utf8(value.expose_secret())
                             .map_err(|_| AppError::InvalidInput)?;
                         let field = form
