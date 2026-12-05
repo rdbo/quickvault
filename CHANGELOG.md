@@ -7,6 +7,15 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-12-03: Fixed (owner report, plan 0079): on Android, the system
+  autofill service (such as Google Password Manager) no longer sees
+  QuickVault's own window, so it stops offering to save or fill the
+  passwords typed into the app. The activity's window and the webview are
+  marked not important for autofill; an autofill request the user starts
+  explicitly may still reach that service (Android limit). Windows and
+  Linux needed no change. Spec 0008 §3; the Android platform test checks
+  the flags.
+
 ## 1.3.0 — 2026-12-01
 
 - 2026-12-01: Changed (owner feedback, plan 0078): protected values are

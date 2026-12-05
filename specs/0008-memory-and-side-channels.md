@@ -104,7 +104,7 @@ query, as matching already does.
 | Keyboard | Password/no-learning hints where supported; masked webview secret inputs are permitted; clear controls after use and on lock, with framework/OS memory limits documented |
 | Logs/crash reports | No plaintext, keys, recovery phrases, tokens or secret-bearing URLs; redact at type boundaries |
 | Temp files | No plaintext; explicit plaintext export is a separately confirmed operation to a user-selected path |
-| Autofill | Match verified app identity/web origin, not display labels or URL substrings; require choosing conflicted credentials |
+| Autofill | Match verified app identity/web origin, not display labels or URL substrings; require choosing conflicted credentials. The app's own window is not offered to other autofill services: Android marks the window and webview not important for autofill (an explicit user autofill request may still reach the selected service, an OS limit); Windows turns WebView2 general autofill off and relies on password autosave's default off in an InPrivate profile; WebKitGTK has no autofill |
 
 When clipboard ownership is replaced before completed delivery is established,
 report `ClipboardReplaced`, separately from ordinary expiry and cancellation.
@@ -274,6 +274,10 @@ out of scope. Remotely supplied parser/rendering inputs remain in scope.
 
 ## Changelog
 
+- 2026-12-03: §3 Autofill row: the app's own window is not offered to
+  other autofill services (Android excludes the window and webview; the
+  Windows and Linux webviews keep none), with Android's explicit-request
+  limit (owner report, plan 0079).
 - 2026-12-01: §4.4: the item editor puts a saved protected value into its
   masked input when the user focuses that field or presses Show, and a
   generated or start-box value when it is used, once per value (owner

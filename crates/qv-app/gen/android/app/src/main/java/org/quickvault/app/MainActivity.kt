@@ -120,6 +120,9 @@ class MainActivity : TauriActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         secureWindow = window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
         super.onCreate(state)
+        // Other autofill services never see this window (0008 §3, plan
+        // 0079); this also covers the video player's full-screen view.
+        window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         val events=android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF)
         if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(screenEvents,events,Context.RECEIVER_NOT_EXPORTED) else registerReceiver(screenEvents,events)
         // Plan 0044: edge-to-edge is enforced from targetSdk 35, so pad the
@@ -152,6 +155,8 @@ class MainActivity : TauriActivity() {
     // created). Rust reads metadata only, never a View.
     override fun onWebViewCreate(view: WebView) {
         super.onWebViewCreate(view)
+        // Also on the webview itself, should it ever leave the decor view.
+        view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         view.settings.apply {
             allowFileAccess = false
             allowContentAccess = false

@@ -294,6 +294,10 @@ public class PlatformTest extends InstrumentationTestCase {
                 assertFalse(view[0].getSettings().getAllowContentAccess());
                 assertFalse(view[0].getSettings().getJavaScriptCanOpenWindowsAutomatically());
                 assertFalse(view[0].getSettings().getDomStorageEnabled());
+                // Other autofill services never see the app's window (0008 §3, plan 0079).
+                assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS,activity.getWindow().getDecorView().getImportantForAutofill());
+                assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS,view[0].getImportantForAutofill());
+                assertFalse(view[0].isImportantForAutofill());
             });
             // A fresh install opens on the welcome screen; Create has the form.
             awaitJs(instrumentation,view[0],"document.readyState === 'complete' && !!document.querySelector('#welcome-create, input[type=password]')","first screen ready");
