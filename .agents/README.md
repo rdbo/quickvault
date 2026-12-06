@@ -56,7 +56,7 @@ provided; the roadmap itself is not an implementation plan.
 | `deny.toml`, `supply-chain/` | `cargo deny` policy and `cargo vet` audits/exemptions |
 | `fuzz/` | cargo-fuzz targets; own workspace and lockfile, outside the shipped workspace; pinned nightly in CI |
 | `scripts/` | Repository checks (`check-spdx.sh`, `check-matrix.sh` with its 0012 row list `matrix-offline.txt`, `check-supply-chain.py`); Android SDK/NDK and Rust Android targets setup (`setup-android.sh`, versions pinned inside); the public-API performance harness (`perf/`, plan 0053) |
-| `docs/` | Release procedure (`RELEASE.md`), README screenshots (`images/`) and the logo (`logo/`: `logo.svg`, the small cut `logo-small.svg`, a 2048 px `logo.png`) |
+| `docs/` | Release procedure (`RELEASE.md`), the audit record (`SECURITY-AUDITS.md`), README screenshots (`images/`) and the logo (`logo/`: `logo.svg`, the small cut `logo-small.svg`, a 2048 px `logo.png`) |
 | `.github/workflows/` | CI (gates, supply chain, fuzzing), actions pinned by SHA |
 | `.agents/skills/` | Agent skills (source of truth) |
 | `.claude/skills` | Symlink to `../.agents/skills` for Claude Code |

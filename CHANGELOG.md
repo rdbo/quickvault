@@ -7,6 +7,14 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-12-06: Added `docs/SECURITY-AUDITS.md`, the record of every
+  security audit: the outside AI-run audit (32 findings, fixed or answered
+  in plans 0046, 0047 and 0050) and the LAN/2 review (2 findings, fixed in
+  0065), with each finding's outcome and the code no audit has covered yet.
+  The README's security notes now point to it instead of saying there was
+  no independent audit, and say that CI fuzzes the decoders on every push
+  (the weekly schedule was turned off on 2026-11-16). AGENTS.md and the
+  release procedure now require an entry there for every audit.
 - 2026-12-03: Fixed (owner report, plan 0079): on Android, the system
   autofill service (such as Google Password Manager) no longer sees
   QuickVault's own window, so it stops offering to save or fill the

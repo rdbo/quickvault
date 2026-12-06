@@ -20,11 +20,13 @@ No account, no server and no Internet connection required. Sync is optional and 
 </div>
 
 > [!WARNING]
-> QuickVault **has not had an independent security audit**. The vault,
-> archive and snapshot formats have been frozen since 1.0, so every later
-> version opens files from 1.0. Keep backups (archives, or the recovery
-> phrase) and read the [security status](#security-design) before you rely
-> on it.
+> QuickVault has had two security audits, both run by AI agents. Every
+> finding and what was done about it is tracked in
+> [security audits](docs/SECURITY-AUDITS.md), along with the code that
+> no audit has covered yet. The vault, archive and snapshot formats have
+> been frozen since 1.0, so every later version opens files from 1.0. Keep
+> backups (archives, or the recovery phrase) and read the
+> [security status](#security-design) before you rely on it.
 
 ## Contents
 
@@ -268,20 +270,25 @@ brief:
   Webview and OS copies are cleaned up on a best-effort basis, and the
   limits are documented ([spec 0008](specs/0008-memory-and-side-channels.md)).
 - **No home-made cryptography.** Only reviewed crates, pinned exactly.
-  Dependencies are checked with `cargo deny` and `cargo vet`, and decoders
-  are fuzzed weekly in CI.
+  Dependencies are checked with `cargo deny` and `cargo vet`, and CI
+  fuzzes the decoders on every push.
 
 - **No listening sockets.** The app runs fully in process: the page and
   the Rust backend talk through one bounded IPC command, and previews
   stream over an in-process scheme.
 
 > [!NOTE]
-> A written spec or a passing test suite doesn't prove that something is
-> secure. QuickVault has had agent-run code and protocol reviews, but no
-> independent audit. The independent review of the LAN protocol, audits of
-> several pinned security-critical crates and attended device checks are
-> still open. The [1.0.0 release record](docs/release-notes/1.0.0.md#security-status-what-was-not-done)
-> lists what was and wasn't checked, along with the known limitations.
+> A written spec, a passing test suite or a finished audit doesn't prove
+> that something is secure. An outside reviewer ran many DeepSeek agent
+> instances against QuickVault and reported 32 findings, from build
+> hardening and LAN enrollment to clipboard and media handling; each one
+> has been fixed or answered. A separate agent session then reviewed the
+> redesigned LAN protocol and found two issues, both fixed.
+> [Security audits](docs/SECURITY-AUDITS.md) lists every finding, its fix
+> and what is still open: an outside audit of the redesigned LAN protocol,
+> the code added since 1.0, several pinned security-critical crates and
+> attended device checks. Each version's [release notes](docs/release-notes/)
+> list its known limitations.
 
 ## Architecture
 

@@ -103,6 +103,8 @@ workflow uses that file as the release body. Record (0012 §3):
 - pinned dependencies (`Cargo.lock`) and the `cargo deny`/`cargo vet`
   results, with the audit status of the security-critical crates
   (crypto, CBOR, SQLite bindings), stating plainly where none exists;
+- the audits that cover this release and any of their findings still
+  open (`docs/SECURITY-AUDITS.md`);
 - known limitations: framework and OS memory copies (0008 §1.1/§4.4),
   clipboard residuals per platform, unvalidated devices, disabled features;
 - test results and the attended evidence actually recorded;
