@@ -4,6 +4,8 @@
 #[cfg(all(feature = "ui", target_os = "android"))]
 mod android;
 pub mod autofill;
+pub mod board;
+pub mod boards;
 // The page bridge feeds and shows captures (plan 0075); tests drive it headlessly.
 #[cfg(feature = "desktop")]
 mod bridge;
@@ -22,6 +24,7 @@ mod meter;
 #[cfg_attr(not(feature = "desktop"), allow(dead_code))]
 mod mp4;
 mod ops;
+mod task_ops;
 // Native UI read workers are exercised headlessly in tests, but unused in the headless library.
 #[cfg_attr(not(feature = "ui"), allow(dead_code))]
 mod page_read;
@@ -30,6 +33,8 @@ pub mod picker;
 pub mod prefs;
 pub mod preview;
 pub mod qr;
+pub mod spaces;
+pub mod tasks;
 #[cfg(feature = "fixture")]
 mod validation_media;
 pub mod vaults;
@@ -39,6 +44,15 @@ pub mod workspace;
 mod workspace_tests;
 #[cfg(feature = "desktop")]
 pub use bridge::run;
+
+/// A record ID as 32 lowercase hex digits.
+pub(crate) fn setup_hex(id: &qv_core::RecordId) -> String {
+    use std::fmt::Write as _;
+    id.0.iter().fold(String::with_capacity(32), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
 
 #[cfg(feature = "validation")]
 pub use bridge::{run_boundary, run_flow_fixture, run_preview};

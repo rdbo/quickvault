@@ -227,6 +227,10 @@ pub(crate) fn screen(refs: &mut Refs, s: &Screen) -> Option<api::Screen> {
         Screen::Autofill => api::Screen::Autofill,
         Screen::More => api::Screen::More,
         Screen::Kind(k) => api::Screen::Kind(k.to_string()),
+        Screen::Tasks => api::Screen::Tasks,
+        Screen::TaskEdit => return None,
+        Screen::Boards => api::Screen::Boards,
+        Screen::Board(e) => api::Screen::Board(refs.issue(Target::Entry(*e))),
     })
 }
 
@@ -265,13 +269,161 @@ pub(crate) fn screen_back(refs: &Refs, s: &api::Screen) -> Option<Screen> {
         api::Screen::Settings(p) => Screen::Settings(pane_back(*p)),
         api::Screen::Autofill => Screen::Autofill,
         api::Screen::More => Screen::More,
+        api::Screen::Tasks => Screen::Tasks,
+        api::Screen::Boards => Screen::Boards,
+        api::Screen::Board(r) => Screen::Board(refs.entry(*r)?),
         api::Screen::Kind(k) => {
-            if k.len() > 64 {
+            // A Vault type list only: tasks and boards have their own
+            // spaces (0016 §1.2).
+            if k.len() > 64 || qv_core::space_of(k) != qv_core::Space::Vault {
                 return None;
             }
             Screen::Kind(Zeroizing::new(k.clone()))
         }
     })
+}
+
+pub(crate) fn space(s: qv_core::Space) -> api::Space {
+    match s {
+        qv_core::Space::Vault => api::Space::Vault,
+        qv_core::Space::Tasks => api::Space::Tasks,
+        qv_core::Space::Canvas => api::Space::Canvas,
+    }
+}
+
+pub(crate) fn space_back(s: api::Space) -> qv_core::Space {
+    match s {
+        api::Space::Vault => qv_core::Space::Vault,
+        api::Space::Tasks => qv_core::Space::Tasks,
+        api::Space::Canvas => qv_core::Space::Canvas,
+    }
+}
+
+fn element_kind(k: crate::board::Kind) -> api::ElementKind {
+    use crate::board::Kind as K;
+    match k {
+        K::Pen => api::ElementKind::Pen,
+        K::Rect => api::ElementKind::Rect,
+        K::Ellipse => api::ElementKind::Ellipse,
+        K::Diamond => api::ElementKind::Diamond,
+        K::Line => api::ElementKind::Line,
+        K::Arrow => api::ElementKind::Arrow,
+        K::Text => api::ElementKind::Text,
+        K::Item => api::ElementKind::Item,
+    }
+}
+
+fn element_kind_back(k: api::ElementKind) -> crate::board::Kind {
+    use crate::board::Kind as K;
+    match k {
+        api::ElementKind::Pen => K::Pen,
+        api::ElementKind::Rect => K::Rect,
+        api::ElementKind::Ellipse => K::Ellipse,
+        api::ElementKind::Diamond => K::Diamond,
+        api::ElementKind::Line => K::Line,
+        api::ElementKind::Arrow => K::Arrow,
+        api::ElementKind::Text => K::Text,
+        api::ElementKind::Item => K::Item,
+    }
+}
+
+/// An element as the page draws it; `chip` is the linked item's title and
+/// colour (never a field), when it is a live entry.
+pub(crate) fn board_element(
+    e: &crate::board::Element,
+    chip: Option<api::BoardChip>,
+) -> api::BoardElement {
+    api::BoardElement {
+        id: e.id,
+        kind: element_kind(e.kind),
+        stroke: e.stroke,
+        fill: e.fill,
+        width: e.width,
+        geom: e.geom,
+        points: e.points.iter().flat_map(|(x, y)| [*x, *y]).collect(),
+        size: e.size,
+        text: Z::from(e.text.clone()),
+        chip: if e.kind == crate::board::Kind::Item {
+            Some(chip.unwrap_or(api::BoardChip {
+                entry: None,
+                title: Z::default(),
+                hue: String::new(),
+            }))
+        } else {
+            None
+        },
+    }
+}
+
+/// A page element as the scene's: bounded copies only; the editor checks
+/// the rest (a refused element is counted, never half-applied).
+pub(crate) fn board_element_back(refs: &Refs, e: &api::BoardElement) -> crate::board::Element {
+    let points = e
+        .points
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .take(crate::board::MAX_POINTS + 1)
+        .map(|[x, y]| (*x, *y))
+        .collect();
+    let text = if e.text.len() <= crate::board::MAX_TEXT {
+        zeroize::Zeroizing::new(e.text.as_str().to_owned())
+    } else {
+        // Too long: an empty text, which the editor refuses.
+        zeroize::Zeroizing::new(String::new())
+    };
+    crate::board::Element {
+        id: e.id,
+        kind: element_kind_back(e.kind),
+        stroke: e.stroke,
+        fill: e.fill,
+        width: e.width,
+        geom: e.geom,
+        points,
+        size: e.size,
+        text,
+        link: e
+            .chip
+            .as_ref()
+            .and_then(|c| c.entry)
+            .and_then(|r| refs.entry(r))
+            .and_then(|h| crate::tasks::parse_id(&h.id_hex()))
+            .map(|r| r.0),
+    }
+}
+
+/// A page operation as the editor's; `None` when an id list is too long.
+pub(crate) fn board_op_back(refs: &Refs, op: &api::BoardOp) -> Option<crate::board::Op> {
+    use crate::board::Op;
+    let ids = |v: &Vec<u32>| (v.len() <= crate::board::MAX_ELEMENTS).then(|| v.clone());
+    Some(match op {
+        api::BoardOp::Add(e) => Op::Add(board_element_back(refs, e)),
+        api::BoardOp::Replace(e) => Op::Replace(board_element_back(refs, e)),
+        api::BoardOp::Move(v, dx, dy) => Op::Move(ids(v)?, *dx, *dy),
+        api::BoardOp::Style(v, s, f, w) => Op::Style(ids(v)?, *s, *f, *w),
+        api::BoardOp::Remove(v) => Op::Remove(ids(v)?),
+        api::BoardOp::Clear => Op::Clear,
+        api::BoardOp::Undo => Op::Undo,
+        api::BoardOp::Redo => Op::Redo,
+    })
+}
+
+pub(crate) fn task_status(s: crate::tasks::TaskStatus) -> api::TaskStatus {
+    use crate::tasks::TaskStatus as T;
+    match s {
+        T::Todo => api::TaskStatus::Todo,
+        T::Doing => api::TaskStatus::Doing,
+        T::Done => api::TaskStatus::Done,
+    }
+}
+
+pub(crate) fn task_status_back(s: api::TaskStatus) -> crate::tasks::TaskStatus {
+    use crate::tasks::TaskStatus as T;
+    match s {
+        api::TaskStatus::Todo => T::Todo,
+        api::TaskStatus::Doing => T::Doing,
+        api::TaskStatus::Done => T::Done,
+    }
 }
 
 pub(crate) fn reveal(refs: &mut Refs, k: &RevealKey) -> api::RevealKey {

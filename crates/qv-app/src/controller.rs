@@ -1275,6 +1275,7 @@ impl Controller {
             }
         }
         self.record_view();
+        self.pump_board();
         let (offer, epoch) = {
             let mut s = self.state();
             let offer = if s.phase == Phase::Unlocked {
@@ -1483,6 +1484,10 @@ impl Controller {
         {
             return false;
         }
+        // Like a lock: a board's unsaved changes are saved first (0016 §4.5).
+        if self.state().epoch == epoch.0 {
+            self.flush_board();
+        }
         {
             let mut s = self.state();
             let editing = s.workspace.as_ref().is_some_and(|w| w.screen.is_form());
@@ -1604,6 +1609,7 @@ impl Controller {
     /// Cancel work, expire forms and drop keys/phrase. A running KDF keeps its
     /// single worker permit until it returns; repeated cancellation cannot fan out.
     pub fn lock(&self) {
+        self.flush_board();
         self.state().invalidate();
     }
     pub(crate) fn core(&self) -> Result<Core, AppError> {

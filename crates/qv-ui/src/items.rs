@@ -914,6 +914,8 @@ fn EntryScreen(inner: Memo<Option<DetailInner>>, live: Memo<qv_ui_api::Live>) ->
                 <button class="mi" id="menu-attachments" on:click=close_then(Act::Go(Screen::Attachments(id)))><Svg icon=Icon::Attach/>"Files"<span class="sub">{n.to_string()}</span></button>
                 {(!deleted).then(|| view! {
                     <button class="mi" id="menu-move" on:click=close_then(Act::Go(Screen::Move(item, None)))><Svg icon=Icon::Move/>"Move to group…"</button>
+                    // A task linked to this item (0016 §3.3).
+                    <button class="mi" id="menu-task" on:click=close_then(Act::Ws(WsAct::TaskForEntry(id)))><Svg icon=Icon::Tasks/>"Add a task"</button>
                     <hr/>
                     <button class="mi danger" id="menu-delete" on:click=close_then(Act::Ws(WsAct::Delete(item)))><Svg icon=Icon::Trash/>"Move to trash"</button>
                 })}
@@ -953,6 +955,25 @@ fn EntryScreen(inner: Memo<Option<DetailInner>>, live: Memo<qv_ui_api::Live>) ->
                         </div>
                     </div>
                     {entry_body(v.body.clone(), live, codes)}
+                    // Its open tasks, from the Tasks space (0016 §3.3).
+                    {(!v.tasks.is_empty()).then(|| {
+                        let tasks = v.tasks.clone();
+                        view! {
+                            <div class="entry-tasks">
+                                <div class="shelf-h"><span>"TASKS"</span><span class="n">{tasks.len().to_string()}</span>
+                                    <span class="sp"></span>
+                                    {editable.then(|| view! { <button class="link" on:click=act(WsAct::TaskForEntry(id))>"Add a task"</button> })}
+                                </div>
+                                {tasks.into_iter().map(|t| view! {
+                                    <button class="entry-task" title="Open in Tasks" on:click=move |_| ui().act(Act::Space(qv_ui_api::Space::Tasks))>
+                                        <Svg icon=Icon::Tasks/>
+                                        <span class="t">{t.title.to_string()}</span>
+                                        {t.due.clone().map(|d| view! { <small>{d}</small> })}
+                                    </button>
+                                }).collect_view()}
+                            </div>
+                        }
+                    })}
                     {show_shelf.then(|| files_shelf(id, editable, direct, files, menu, file_menu))}
                     <div class="foot">
                         <span>{format!("Modified {} · created {}", v.modified, v.created)}</span>

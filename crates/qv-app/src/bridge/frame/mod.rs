@@ -27,6 +27,10 @@ pub(crate) struct UiState {
     pub(crate) editor_pop: Option<EditorPop>,
     /// The form the editor popover belongs to.
     pub(crate) editor_form: Option<String>,
+    /// The space last shown: the vault-wide pages keep it (0016 §2.2).
+    pub(crate) space: Option<crate::spaces::Space>,
+    /// The board's item picker is open.
+    pub(crate) item_picker: bool,
 }
 
 /// What one frame build reads and writes.

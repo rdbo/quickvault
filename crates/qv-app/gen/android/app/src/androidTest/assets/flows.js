@@ -68,15 +68,15 @@ window.qvDeviceFixture=(()=>{
   button:text=>{const b=Array.from(document.querySelectorAll('button')).filter(b=>!b.disabled&&(b.textContent.trim().startsWith(text)||(b.getAttribute('aria-label')||'').startsWith(text)||b.getAttribute('aria-label')==='Open '+text)).find(reachable);if(!b)return false;b.click();return true},
   nav:label=>{
    const ids={Vault:'nav-all',Settings:'nav-settings',Generator:'nav-generator',Devices:'nav-devices',Trash:'nav-trash'};
-   // Phones hide the sidebar behind the tab bar; Trash is on the Vault tab.
-   const tabs={Vault:'tab-vault',Settings:'tab-settings',Generator:'tab-generator',Devices:'tab-devices',Trash:'tab-vault'};
+   // Phones hide the sidebar behind the tab bar; Trash is in the Vault space (the space tab, 0016 §2.2).
+   const tabs={Vault:'tab-space',Settings:'tab-settings',Generator:'tab-generator',Devices:'tab-devices',Trash:'tab-space'};
    if(label==='Archives'){if(click('settings-archives'))return true;if(!click('nav-settings'))click('tab-settings');return false}
    if(ids[label]&&click(ids[label]))return true;
    if(tabs[label]&&click(tabs[label]))return label!=='Trash';
    return false;
   },
   // Phones hide the title bar: Lock is in the vault chip's card.
-  lock:()=>{if(click('lock')||click('vcard-lock'))return true;if(!click('vault-chip'))click('tab-vault');return false},
+  lock:()=>{if(click('lock')||click('vcard-lock'))return true;if(!click('vault-chip'))click('tab-space');return false},
   // The new-item start step: choose Login, then the form appears.
   startLogin:()=>{if(q('#ws-title'))return true;click('start-login');return false},
   entryForm:()=>{input('ws-title','Synthetic phone entry');input('ws-field-value-0','phone@example.test')},

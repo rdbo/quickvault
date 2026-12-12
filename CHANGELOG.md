@@ -7,6 +7,23 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-12-12: Added (owner request, design delegated, spec 0016, plan
+  0080): the app shows the vault as three spaces. **Vault** is the password
+  manager as before; **Tasks** is a Kanban board (To do, Doing, Done; quick
+  add, drag between columns, due dates, group filters, a details sheet,
+  tasks linked to Vault items and listed on their pages); **Canvas** holds
+  whiteboards (pen, shapes, lines, arrows, text, eraser, select and move,
+  pan and zoom, colours, undo/redo, and Vault item chips that show only a
+  title and colour). Pen strokes are smoothed and drawn as tapered ink, and
+  each drawing tool has its own cursor. Tasks and boards are ordinary entries with the `task`
+  and `board` type hints, so the 1.0 formats do not change and older
+  versions show them as Other items. A board is saved 1.5 s after the last
+  change, when it is left and on lock; a board changed on another device
+  meanwhile keeps both versions. Desktop: a space button in the title bar
+  and Ctrl+1/2/3. Phones: the first tab is the space tab (tap, hold, or
+  hold and slide); the vault switcher stays on the vault tile. Core: Vault
+  lists, counts and search leave tasks and boards out; the CLI is
+  unchanged. Specs 0003 §5.1, 0004 §7.1 and 0009 §1.8 amended.
 - 2026-12-06: Added `docs/SECURITY-AUDITS.md`, the record of every
   security audit: the outside AI-run audit (32 findings, fixed or answered
   in plans 0046, 0047 and 0050) and the LAN/2 review (2 findings, fixed in

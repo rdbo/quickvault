@@ -427,6 +427,59 @@ mod tests {
     }
 
     #[test]
+    fn decodes_space_task_and_board_actions_strictly() {
+        // 0016: spaces, task moves and board operations are typed too.
+        let r = "00112233445566778899aabbccddeeff";
+        let e =
+            decode(br#"{"generation":1,"request":{"act":{"act":{"space":"canvas"}}}}"#).unwrap();
+        assert!(matches!(
+            e.request,
+            Request::Act {
+                act: Act::Space(Space::Canvas)
+            }
+        ));
+        let body = format!(
+            r#"{{"generation":1,"request":{{"act":{{"act":{{"ws":{{"task_move":["{r}","doing"]}}}}}}}}}}"#
+        );
+        let e = decode(body.as_bytes()).unwrap();
+        assert!(matches!(
+            e.request,
+            Request::Act {
+                act: Act::Ws(WsAct::TaskMove(_, TaskStatus::Doing))
+            }
+        ));
+        let add = r#"{"generation":1,"request":{"act":{"act":{"ws":{"board":{"add":{"id":7,"kind":"pen","stroke":1,"fill":0,"width":2,"geom":[0,0,0,0],"points":[1,2,3,4]}}}}}}}"#;
+        match decode(add.as_bytes()).unwrap().request {
+            Request::Act {
+                act: Act::Ws(WsAct::Board(BoardOp::Add(el))),
+            } => {
+                assert_eq!((el.id, el.kind, el.points.len()), (7, ElementKind::Pen, 4));
+                assert!(el.text.is_empty() && el.chip.is_none());
+            }
+            _ => panic!("board add"),
+        }
+        let mv =
+            r#"{"generation":1,"request":{"act":{"act":{"ws":{"board":{"move":[[1,2],-5,9]}}}}}}"#;
+        assert!(decode(mv.as_bytes()).is_ok());
+        for bad in [
+            r#"{"generation":1,"request":{"act":{"act":{"space":"kitchen"}}}}"#,
+            r#"{"generation":1,"request":{"act":{"act":{"ws":{"task_move":["00","doing"]}}}}}"#,
+            r#"{"generation":1,"request":{"act":{"act":{"ws":{"board":{"add":{"id":7,"kind":"blob","stroke":1,"fill":0,"width":2,"geom":[0,0,0,0]}}}}}}}"#,
+            r#"{"generation":1,"request":{"act":{"act":{"ws":{"board":{"add":{"id":7,"kind":"pen","stroke":1,"fill":0,"width":2,"geom":[0,0,0]}}}}}}}"#,
+            r#"{"generation":1,"request":{"act":{"act":{"ws":{"board":{"add":{"id":-1,"kind":"pen","stroke":1,"fill":0,"width":2,"geom":[0,0,0,0]}}}}}}}"#,
+            r#"{"generation":1,"request":{"act":{"act":{"ws":{"board":{"add":{"id":7,"kind":"pen","stroke":300,"fill":0,"width":2,"geom":[0,0,0,0]}}}}}}}"#,
+            r#"{"generation":1,"request":{"act":{"act":{"ws":{"board":{"add":{"id":7,"kind":"pen","stroke":1,"fill":0,"width":2,"geom":[0,0,0,0],"evil":1}}}}}}}"#,
+            r#"{"generation":1,"request":{"act":{"act":{"ws":{"board":"explode"}}}}}"#,
+        ] {
+            assert_eq!(
+                decode(bad.as_bytes()).err(),
+                Some(UiError::Malformed),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
     fn refuses_an_oversized_body_before_decoding() {
         let mut big = br#"{"generation":0,"request":"activity"}"#.to_vec();
         big.resize(MAX_REQUEST + 1, b' ');

@@ -580,11 +580,15 @@ fn entry_screen(ctx: &mut Ctx<'_>, view: &View, entry: EntryHandle) -> api::Deta
     let read = ctx.hooks.last(
         "entry",
         c.read(epoch, |s| {
-            Ok((views::entry(s, entry)?, views::attachments(s, entry)?))
+            Ok((
+                views::entry(s, entry)?,
+                views::attachments(s, entry)?,
+                crate::tasks::linked_to(s, entry, 20, &qv_core::CancelToken::new())?,
+            ))
         }),
     );
-    let (v, files) = match read {
-        Some(Ok((v, f))) if v.handle == entry => (v, f),
+    let (v, files, tasks) = match read {
+        Some(Ok((v, f, t))) if v.handle == entry => (v, f, t),
         Some(Ok(_)) => return unreadable(None),
         other => return unreadable(other.and_then(Result::err)),
     };
@@ -610,6 +614,17 @@ fn entry_screen(ctx: &mut Ctx<'_>, view: &View, entry: EntryHandle) -> api::Deta
         direct_files: direct_files(),
         modified: v.modified.clone(),
         created: v.created.clone(),
+        tasks: tasks
+            .iter()
+            .map(|t| api::TaskCard {
+                id: ctx.refs.issue(Target::Entry(t.handle)),
+                title: Z::from(t.title.clone()),
+                due: t.due.clone(),
+                link: None,
+                hue: convert::item_hue(t.colour, &t.handle.id_hex()).to_owned(),
+                conflict: t.conflict,
+            })
+            .collect(),
     }))
 }
 

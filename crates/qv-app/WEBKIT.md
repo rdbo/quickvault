@@ -279,6 +279,23 @@ Whenever a new WebKitGTK bug, workaround or limit is found, add an entry here
 - **Docs:** plan 0075; fixture `tests/fixtures/capture-webcodecs.bin`.
 - **On change:** none needed; codec timing is right on every engine.
 
+### W17. Pointer capture retargets clicks; `autofocus` ignores inserted fields; date inputs take no typed digits
+
+- **Symptom:** (1) While an SVG holds a pointer capture, `click`,
+  `dblclick` and later `pointermove` events target the SVG, not the shape
+  under the pointer. (2) A field with `autofocus` in a dialog mounted after
+  load does not get focus. (3) Under Xvfb, typing digits into
+  `<input type=date>` changed nothing; its calendar popup works.
+- **Response:** the whiteboard finds the shape with `elementFromPoint`
+  (`board.rs` `hit`); dialogs focus their field on the next animation frame
+  (`focus_soon`, `lib.rs`). The task due date is picked from the calendar;
+  no workaround (plan 0080).
+- **Code:** `crates/qv-ui/src/board.rs`, `crates/qv-ui/src/lib.rs`,
+  `crates/qv-ui/src/tasks.rs`.
+- **Docs:** plan 0080.
+- **On change:** recheck the date field's typing on each engine; (1) and
+  (2) are standard behaviour, kept on every engine.
+
 ## Testing method
 
 Real-engine checks run on a private X server, with a private D-Bus and

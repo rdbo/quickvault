@@ -7,8 +7,8 @@ use crate::input::{Input, Kind};
 use crate::{items, pages, ui};
 use leptos::prelude::*;
 use qv_ui_api::{
-    Act, Body, Content, Lan, PageNav, Question, Receipt, ReportCard, Screen, Shell as S, UiOp,
-    WsAct, WsField,
+    Act, Body, Content, Lan, PageNav, Question, Receipt, ReportCard, Screen, Shell as S, Space,
+    UiOp, WsAct, WsField,
 };
 
 pub(crate) fn field<T: Clone + PartialEq + Send + Sync + 'static>(
@@ -618,6 +618,130 @@ fn Palette(s: Memo<Option<S>>) -> impl IntoView {
     }
 }
 
+/// A space's icon.
+pub(crate) fn space_icon(s: Space) -> Icon {
+    match s {
+        Space::Vault => Icon::Key,
+        Space::Tasks => Icon::Tasks,
+        Space::Canvas => Icon::Canvas,
+    }
+}
+
+/// The space menu (0016 §2): the three spaces, and on the desktop the
+/// vault-wide tools the Vault sidebar holds. `hover` is the item under a
+/// sliding finger (phone).
+#[component]
+pub(crate) fn SpaceMenu(
+    open: RwSignal<bool>,
+    #[prop(into)] current: Signal<Space>,
+    #[prop(into)] editing: Signal<bool>,
+    #[prop(optional)] tools: bool,
+    #[prop(optional, into)] hover: Option<Signal<Option<Space>>>,
+    class: &'static str,
+) -> impl IntoView {
+    let choose = move |sp: Space| {
+        open.set(false);
+        ui().act(Act::Space(sp));
+    };
+    // Arrow keys move between the items; Escape closes.
+    let keys = move |e: web_sys::KeyboardEvent| {
+        let key = e.key();
+        if key == "Escape" {
+            e.stop_propagation();
+            e.prevent_default();
+            open.set(false);
+            return;
+        }
+        let step: i32 = match key.as_str() {
+            "ArrowDown" => 1,
+            "ArrowUp" => -1,
+            _ => return,
+        };
+        e.prevent_default();
+        let Ok(items) = document().query_selector_all(".space-menu .mi:not([disabled])") else {
+            return;
+        };
+        let n = items.length() as i32;
+        if n == 0 {
+            return;
+        }
+        let active = document().active_element();
+        let mut at = -1;
+        for i in 0..n {
+            if let Some(node) = items.get(i as u32)
+                && active.as_ref().is_some_and(|a| {
+                    let a: &web_sys::Node = a;
+                    a.is_same_node(Some(&node))
+                })
+            {
+                at = i;
+            }
+        }
+        let next = (at + step).rem_euclid(n);
+        if let Some(el) = items
+            .get(next as u32)
+            .and_then(|n| wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(n).ok())
+        {
+            let _ = el.focus();
+        }
+    };
+    let shortcut = |i: usize| format!("Ctrl {}", i + 1);
+    view! {
+        <button class="pop-scrim" aria-label="Close menu" tabindex="-1" on:click=move |_| open.set(false)></button>
+        <div class=format!("menu pop space-menu {class}") role="menu" aria-label="Spaces" on:keydown=keys>
+            <div class="label">"SPACES"</div>
+            {Space::ALL.into_iter().enumerate().map(|(i, sp)| view! {
+                <button class=move || {
+                    let mut c = String::from("mi space-mi");
+                    if current.get() == sp { c.push_str(" on"); }
+                    if hover.is_some_and(|h| h.get() == Some(sp)) { c.push_str(" hover"); }
+                    c
+                }
+                    role="menuitemradio" aria-checked=move || if current.get() == sp { "true" } else { "false" }
+                    data-space=format!("{sp:?}").to_lowercase()
+                    disabled=move || editing.get() && current.get() != sp
+                    autofocus=i == 0
+                    on:click=move |_| choose(sp)>
+                    <Svg icon=space_icon(sp)/>
+                    <span>{sp.label()}</span>
+                    {tools.then(|| view! { <small class="sub">{shortcut(i)}</small> })}
+                    <Show when=move || current.get() == sp><span class="sub tick"><Svg icon=Icon::Check/></span></Show>
+                </button>
+            }).collect_view()}
+            {tools.then(|| view! {
+                <hr/>
+                {[
+                    (Screen::Generator, "Generator", Icon::Generator),
+                    (Screen::Devices, "Sync", Icon::Refresh),
+                    (Screen::Trash, "Trash", Icon::Trash),
+                    (Screen::Settings(qv_ui_api::Pane::Overview), "Settings", Icon::Settings),
+                ].into_iter().map(|(to, label, icon)| view! {
+                    <button class="mi" role="menuitem" disabled=move || editing.get()
+                        on:click=move |_| { open.set(false); ui().act(Act::Go(to.clone())); }>
+                        <Svg icon/><span>{label}</span>
+                    </button>
+                }).collect_view()}
+            })}
+            <Show when=move || editing.get()><p class="note">"Save or cancel your changes to switch spaces."</p></Show>
+        </div>
+    }
+}
+
+/// Which space menu item is under a point (a sliding finger).
+fn space_at(x: i32, y: i32) -> Option<Space> {
+    let el = document().element_from_point(x as f32, y as f32)?;
+    let item = el.closest(".space-mi").ok()??;
+    if item.has_attribute("disabled") {
+        return None;
+    }
+    match item.get_attribute("data-space")?.as_str() {
+        "vault" => Some(Space::Vault),
+        "tasks" => Some(Space::Tasks),
+        "canvas" => Some(Space::Canvas),
+        _ => None,
+    }
+}
+
 /// A modal confirmation. Escape and Cancel answer "no"; it never defaults to yes.
 #[component]
 fn ConfirmView(s: Memo<Option<S>>) -> impl IntoView {
@@ -661,6 +785,10 @@ pub(crate) fn Shell() -> impl IntoView {
     items::sheet_signal(sheet);
     let busy = field(s, false, |s| s.busy);
     let vault_screen = field(s, false, |s| s.vault_screen);
+    let space = field(s, Space::Vault, |s| s.space);
+    let editing = field(s, false, |s| s.editing);
+    let space_open = RwSignal::new(false);
+    let slide = RwSignal::new(None::<Space>);
     let inert = field(s, false, |s| s.inert);
     let side = field(s, None, |s| Some(s.sidebar.clone()));
     let tabs = field(s, [false; 4], |s| s.tabs);
@@ -734,8 +862,7 @@ pub(crate) fn Shell() -> impl IntoView {
             }
         })
     };
-    let tab_list: [(Screen, &str, Icon, &str); 4] = [
-        (Screen::Browse(None), "Vault", Icon::All, "tab-vault"),
+    let tab_list: [(Screen, &str, Icon, &str); 3] = [
         (
             Screen::Generator,
             "Generator",
@@ -753,7 +880,13 @@ pub(crate) fn Shell() -> impl IntoView {
     view! {
         <Show when=move || fixture_banner.get()><p class="banner inset">"Synthetic validation build · isolated test vault only"</p></Show>
         <Show when=move || anchor.get()><p class="banner inset" role="status">"The rollback record may be copied or rolled back with this vault. Keep it in independent private device storage."</p></Show>
-        <div class=move || if vault_screen.get() { "shell" } else { "shell nolist" } inert=move || inert.get().then_some("true")>
+        <div class=move || match (vault_screen.get(), space.get()) {
+            (true, _) => "shell",
+            // Tasks and Canvas use the full width; the sidebar is the
+            // Vault's (0016 §2.3).
+            (false, Space::Tasks | Space::Canvas) => "shell nolist bare",
+            (false, Space::Vault) => "shell nolist",
+        } inert=move || inert.get().then_some("true")>
             <nav class="side" aria-label="Vault">{sidebar}</nav>
             {move || match content_kind.get() {
                 1 => view! { <items::ListPane s/><items::Detail s/> }.into_any(),
@@ -765,18 +898,53 @@ pub(crate) fn Shell() -> impl IntoView {
             <button class="fab" aria-label="New item" on:click=move |_| { if let Some(g) = new_in.get_untracked() { ui().act(Act::Ws(WsAct::NewEntry(g))); } }><Svg icon=Icon::Plus/></button>
         </Show>
         <nav class="tabbar" aria-label="Sections" inert=move || inert.get().then_some("true")>
+            // The space tab (0016 §2.2): a tap returns to the space; on it, a
+            // tap opens the space menu, as does holding it (app.js sends the
+            // hold as a Ctrl-click); a finger sliding onto a space and
+            // lifting chooses it (the touch keeps sending to the tab).
+            <div class="pop-anchor space-tab">
+                <button class=move || if tabs.get()[0] { "on" } else { "" } id="tab-space" disabled=move || busy.get()
+                    aria-haspopup="menu" aria-expanded=move || if space_open.get() { "true" } else { "false" }
+                    aria-label=move || format!("{}, change space", space.get().label())
+                    on:click=move |e: web_sys::MouseEvent| {
+                        if e.ctrl_key() || tabs.get_untracked()[0] {
+                            space_open.update(|o| *o = !*o || e.ctrl_key());
+                        } else {
+                            ui().act(Act::Space(space.get_untracked()));
+                        }
+                    }
+                    on:pointermove=move |e: web_sys::PointerEvent| {
+                        if space_open.get_untracked() && e.pointer_type() == "touch" {
+                            slide.set(space_at(e.client_x(), e.client_y()));
+                        }
+                    }
+                    on:pointerup=move |e: web_sys::PointerEvent| {
+                        if space_open.get_untracked() && e.pointer_type() == "touch"
+                            && let Some(sp) = space_at(e.client_x(), e.client_y())
+                        {
+                            slide.set(None);
+                            space_open.set(false);
+                            ui().act(Act::Space(sp));
+                        }
+                    }>
+                    <i>{move || view! { <Svg icon=space_icon(space.get())/> }}</i>
+                    {move || space.get().label()}
+                </button>
+            </div>
             {tab_list.into_iter().enumerate().map(|(i, (target, label, icon, id))| {
-                let vault = id == "tab-vault";
                 view! {
-                    <button class=move || if tabs.get()[i] { "on" } else { "" } id=id disabled=move || busy.get()
-                        // Holding the Vault tab (app.js sends it as a Ctrl-click)
-                        // opens the vault switcher (plan 0045).
-                        on:click=move |e: web_sys::MouseEvent| { if vault && e.ctrl_key() { sheet.set(true); } else { ui().act(Act::Go(target.clone())); } }>
+                    <button class=move || if tabs.get()[i + 1] { "on" } else { "" } id=id disabled=move || busy.get()
+                        on:click=move |_| ui().act(Act::Go(target.clone()))>
                         <i><Svg icon/></i>{label}
                     </button>
                 }
             }).collect_view()}
         </nav>
+        // The phone space menu, fixed above the tab bar (outside it, so the
+        // tab styles do not reach its items).
+        <Show when=move || space_open.get() && !busy.get()>
+            <SpaceMenu open=space_open current=space editing hover=Signal::derive(move || slide.get()) class="space-sheet"/>
+        </Show>
         {move || busy_shown.get().map(|_| view! {
             <div class="toasts"><div class=leave("toast busy-toast", busy_leaving) role="status">"Working… other actions wait until this finishes."</div></div>
         })}

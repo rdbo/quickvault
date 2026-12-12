@@ -49,6 +49,15 @@ pub(crate) enum Spec {
     Trash,
     Conflicts,
     Autofill(qv_core::platform::autofill::Requester),
+    /// Every task (in a group and below), titles filtered (0016 §3.2).
+    Tasks {
+        group: Option<GroupHandle>,
+        query: Z,
+    },
+    /// Every board, names filtered (0016 §4).
+    Boards {
+        query: Z,
+    },
 }
 
 #[derive(Clone, PartialEq)]
@@ -71,6 +80,16 @@ pub(crate) enum Rows {
     Trash(Vec<TrashRow>),
     Conflicts(Vec<ConflictRow>),
     Autofill(Vec<qv_core::autofill::FillCandidate>),
+    /// The Kanban's cards, in column order; `more` when some were left out.
+    Tasks {
+        rows: Vec<crate::tasks::TaskRow>,
+        more: bool,
+    },
+    /// The board list, by name; `more` when some were left out.
+    Boards {
+        rows: Vec<crate::boards::BoardRow>,
+        more: bool,
+    },
 }
 
 pub(crate) struct Page {
@@ -501,6 +520,25 @@ impl Spec {
                     next: page.next,
                     previous: page.previous,
                     revision: page.revision,
+                }
+            }
+            Self::Tasks { group, query } => {
+                // All at once (bounded by MAX_TASKS): columns need every card.
+                let (rows, more, revision) = crate::tasks::load(session, *group, query, cancel)?;
+                Page {
+                    rows: Rows::Tasks { rows, more },
+                    next: None,
+                    previous: None,
+                    revision,
+                }
+            }
+            Self::Boards { query } => {
+                let (rows, more, revision) = crate::boards::load_list(session, query, cancel)?;
+                Page {
+                    rows: Rows::Boards { rows, more },
+                    next: None,
+                    previous: None,
+                    revision,
                 }
             }
             Self::Conflicts => {

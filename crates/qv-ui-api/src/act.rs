@@ -2,7 +2,7 @@
 
 //! What the page asks the backend to do. Each variant maps to one existing
 //! controller call; references name the handles the frame showed.
-use crate::Ref;
+use crate::{Ref, Z};
 use serde::{Deserialize, Serialize};
 
 /// One bounded input. Values move to protected Rust storage on every
@@ -74,6 +74,13 @@ pub enum WsField {
     LanEndpoint,
     TotpInput,
     CaptureName,
+    TaskNew,
+    TaskQuery,
+    TaskTitle,
+    TaskNotes,
+    TaskDue,
+    BoardName,
+    BoardQuery,
 }
 
 impl WsField {
@@ -111,15 +118,22 @@ impl WsField {
             Self::LanEndpoint => "ws-lan-endpoint".into(),
             Self::TotpInput => "ws-totp-input".into(),
             Self::CaptureName => "ws-capture-name".into(),
+            Self::TaskNew => "task-new".into(),
+            Self::TaskQuery => "task-query".into(),
+            Self::TaskTitle => "task-title".into(),
+            Self::TaskNotes => "task-notes".into(),
+            Self::TaskDue => "task-due".into(),
+            Self::BoardName => "board-name".into(),
+            Self::BoardQuery => "board-query".into(),
         }
     }
 
     /// Its length bound in characters (`maxlength`).
     pub fn limit(self, multiline: bool) -> usize {
         match self {
-            Self::Query | Self::Command => QUERY_MAX,
+            Self::Query | Self::Command | Self::TaskQuery | Self::BoardQuery => QUERY_MAX,
             Self::Path => PATH_MAX,
-            Self::Notes | Self::Replacement(_) | Self::TotpInput => MULTI_MAX,
+            Self::Notes | Self::Replacement(_) | Self::TotpInput | Self::TaskNotes => MULTI_MAX,
             Self::FieldValue(_) if multiline => MULTI_MAX,
             _ => LINE_MAX,
         }
@@ -217,6 +231,134 @@ pub enum Screen {
     Autofill,
     More,
     Kind(String),
+    /// The Tasks space's board (0016 §3).
+    Tasks,
+    /// The Canvas space's board list (0016 §4).
+    Boards,
+    /// One board.
+    Board(Ref),
+}
+
+/// A board element's kind (0016 §4.2).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+#[allow(missing_docs)]
+pub enum ElementKind {
+    Pen,
+    Rect,
+    Ellipse,
+    Diamond,
+    Line,
+    Arrow,
+    Text,
+    Item,
+}
+
+/// A Vault item on a board: title and colour only (0016 §4.7). In an
+/// operation only `entry` counts.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct BoardChip {
+    /// The entry; `None` when it is missing or in the trash.
+    pub entry: Option<Ref>,
+    /// Its title, or empty.
+    #[serde(default)]
+    pub title: Z,
+    /// Colour class.
+    #[serde(default)]
+    pub hue: String,
+}
+
+/// One board element (0016 §4.2). `geom` is `[x, y, w, h]` for a box,
+/// `[x1, y1, x2, y2]` for a line or arrow, `[x, y, 0, 0]` for text and
+/// chips; a stroke's points are `x, y` pairs, absolute.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct BoardElement {
+    /// Unique in the board, 1 or more.
+    pub id: u32,
+    /// Its kind.
+    pub kind: ElementKind,
+    /// Colour 0–7.
+    pub stroke: u8,
+    /// 0 none, 1–8 a tint.
+    pub fill: u8,
+    /// 1–3.
+    pub width: u8,
+    /// See the type.
+    pub geom: [i32; 4],
+    /// A stroke's points.
+    #[serde(default)]
+    pub points: Vec<i32>,
+    /// A text's size, 1–3.
+    #[serde(default)]
+    pub size: u8,
+    /// A text's text.
+    #[serde(default)]
+    pub text: Z,
+    /// A chip's item.
+    #[serde(default)]
+    pub chip: Option<BoardChip>,
+}
+
+/// A change to the open board (0016 §4.4).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum BoardOp {
+    /// Add an element on top.
+    Add(BoardElement),
+    /// Replace an element (same id and kind).
+    Replace(BoardElement),
+    /// Move elements by an offset.
+    Move(Vec<u32>, i32, i32),
+    /// Restyle elements: stroke, fill, width.
+    Style(Vec<u32>, Option<u8>, Option<u8>, Option<u8>),
+    /// Remove elements.
+    Remove(Vec<u32>),
+    /// Remove everything.
+    Clear,
+    /// Undo.
+    Undo,
+    /// Redo.
+    Redo,
+}
+
+/// The app's spaces (0016 §1).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Space {
+    /// Passwords and every other item.
+    #[default]
+    Vault,
+    /// The Kanban task board.
+    Tasks,
+    /// Whiteboards.
+    Canvas,
+}
+
+impl Space {
+    /// Every space, in menu order.
+    pub const ALL: [Self; 3] = [Self::Vault, Self::Tasks, Self::Canvas];
+    /// Its name.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Vault => "Vault",
+            Self::Tasks => "Tasks",
+            Self::Canvas => "Canvas",
+        }
+    }
+}
+
+/// A task's column (0016 §3.1).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskStatus {
+    /// Not started.
+    Todo,
+    /// In progress.
+    Doing,
+    /// Finished.
+    Done,
 }
 
 /// What a reveal shows (`workspace::RevealKey`).
@@ -406,6 +548,19 @@ pub enum WsAct {
     CaptureRetake,
     CaptureSave,
     CaptureClose,
+    TaskAdd,
+    TaskMove(Ref, TaskStatus),
+    TaskToggle(Ref),
+    TaskOpen(Ref),
+    TaskSetStatus(TaskStatus),
+    TaskUnlink,
+    TaskSave,
+    TaskFilter(Option<Ref>),
+    TaskForEntry(Ref),
+    TaskDelete,
+    BoardNew,
+    BoardRename,
+    Board(BoardOp),
 }
 
 /// What an in-app capture takes (0009 §1.9, plan 0075).
@@ -562,6 +717,8 @@ pub enum UiOp {
     BarPop(Option<BarPop>),
     /// The editor's popover.
     EditorPop(Option<EditorPop>),
+    /// The board's item picker (0016 §4.7), open or closed.
+    ItemPicker(bool),
 }
 
 /// The selection bar's popovers.
@@ -652,4 +809,6 @@ pub enum Act {
     Ui(UiOp),
     /// Validation builds only: a synthetic flow's report.
     Fixture(String),
+    /// Switch to a space's home (0016 §2).
+    Space(Space),
 }

@@ -395,6 +395,119 @@ fn paging_type_counts_are_complete_and_group_counts_use_structural_descendants()
     assert_eq!(session.overview().unwrap().entries, 2 * types.len());
 }
 
+#[test]
+fn tasks_and_boards_stay_out_of_vault_scopes_and_counts() {
+    // 0016 §1.2: Vault lists, type and group counts and Vault search show
+    // Vault-space entries only; a kind filter lists its own space; Recovered
+    // and the overview cover every space.
+    let env = Env::new();
+    let session = env.unlock();
+    let root = session.root().unwrap();
+    let group = add_group(&session, root, "Home");
+    for (hint, title) in [
+        ("login", "shared word login"),
+        ("Task", "shared word task"),
+        ("TASK", "another task"),
+        ("board", "shared word board"),
+        ("custom", "shared word other"),
+    ] {
+        for g in [root, group] {
+            let draft = session.new_entry(g, hint, title).unwrap();
+            session.save_entry(draft).unwrap();
+        }
+    }
+    let cancel = CancelToken::new();
+    let titles = |items: &[EntrySummary]| -> Vec<String> {
+        let mut t: Vec<String> = items.iter().map(|e| e.title.expose().to_owned()).collect();
+        t.sort();
+        t
+    };
+    let items = |filter: ItemFilter<'_>| {
+        session
+            .items_page(filter, None, PageLimit::default(), &cancel)
+            .unwrap()
+            .items
+    };
+    let vault = ["shared word login", "shared word other"];
+    let all = items(ItemFilter::default());
+    assert_eq!(titles(&all), [vault[0], vault[0], vault[1], vault[1]]);
+    let in_group = items(ItemFilter {
+        group: Some(group),
+        ..ItemFilter::default()
+    });
+    assert_eq!(titles(&in_group), vault);
+    let other = items(ItemFilter {
+        kind: Some("other"),
+        ..ItemFilter::default()
+    });
+    assert_eq!(other.len(), 2);
+    let tasks = items(ItemFilter {
+        kind: Some("task"),
+        ..ItemFilter::default()
+    });
+    assert_eq!(tasks.len(), 4);
+    assert!(
+        tasks
+            .iter()
+            .all(|e| space_of(e.type_key.as_str()) == Space::Tasks)
+    );
+    let boards = items(ItemFilter {
+        kind: Some("board"),
+        group: Some(group),
+        ..ItemFilter::default()
+    });
+    assert_eq!(titles(&boards), ["shared word board"]);
+    let kinds: Vec<String> = session
+        .kinds_page(None, PageLimit::default(), &cancel)
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|k| format!("{}={}", k.kind.as_str(), k.count))
+        .collect();
+    assert_eq!(kinds, ["login=2", "other=2"]);
+    let children = session
+        .list_page(group, None, PageLimit::default(), &cancel)
+        .unwrap();
+    assert_eq!(children.items.len(), 2);
+    let browse = session
+        .browse_items_page(root, "", None, PageLimit::default(), &cancel)
+        .unwrap();
+    // The group, then the four Vault entries (both levels).
+    assert_eq!(browse.items.len(), 5);
+    let search = session
+        .search_page("shared word", None, PageLimit::default(), &cancel)
+        .unwrap();
+    assert_eq!(search.items.len(), 4);
+    let groups = session
+        .groups_page(Some(root), "", None, PageLimit::default(), &cancel)
+        .unwrap();
+    assert_eq!(groups.items[0].entries, 2);
+    let o = session.overview().unwrap();
+    assert_eq!((o.entries, o.tasks, o.boards), (10, 4, 2));
+    // Links resolve by ID without a scan; unknown IDs are `None`.
+    let some = all[0].handle.id_hex();
+    let mut id = [0u8; 16];
+    for (i, b) in id.iter_mut().enumerate() {
+        *b = u8::from_str_radix(&some[2 * i..2 * i + 2], 16).unwrap();
+    }
+    let linked = session
+        .linked_entries(&[RecordId(id), RecordId([0xee; 16])])
+        .unwrap();
+    assert_eq!(linked[0].as_ref().map(|e| e.handle), Some(all[0].handle));
+    assert!(linked[1].is_none());
+    assert_eq!(
+        err(session.linked_entries(&vec![RecordId([1; 16]); crate::MAX_LINKS + 1])),
+        CoreError::InvalidInput
+    );
+    assert_eq!(type_bucket("task"), "task");
+    assert_eq!(type_bucket("board"), "board");
+    assert_eq!(type_bucket("other"), "other");
+    assert_eq!(type_bucket("tasks"), "other");
+    assert_eq!(space_of("task"), Space::Tasks);
+    assert_eq!(space_of("board"), Space::Canvas);
+    assert_eq!(space_of(""), Space::Vault);
+}
+
 // 0012 §1: Budget inconsistency
 #[test]
 fn paging_backward_cursor_returns_adjacent_rows_without_a_history_cache() {

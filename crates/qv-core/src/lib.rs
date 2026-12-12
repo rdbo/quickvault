@@ -150,8 +150,8 @@ pub use device_view::{DEVICE_VIEW_NOTE_MAX, DEVICE_VIEW_SEALED_MAX};
 pub use edit::{EntryDraft, GroupDraft, MAX_BATCH, PurgeReport};
 pub use error::CoreError;
 pub use paging::{
-    ItemFilter, KindSummary, MAX_PAGE_ROWS, MAX_PAGE_TEXT_BYTES, PageLimit, TYPE_BUCKETS,
-    ViewCursor, ViewPage, type_bucket,
+    ItemFilter, KindSummary, MAX_PAGE_ROWS, MAX_PAGE_TEXT_BYTES, PageLimit, Space, TYPE_BUCKETS,
+    ViewCursor, ViewPage, space_of, type_bucket,
 };
 pub use path::ViewPath;
 pub use quick_unlock::QuickFailure;
@@ -168,8 +168,8 @@ pub use snapshot::{
 pub use strength::{PasswordCheck, PasswordVerdict, confirmation_positions, password_strength};
 pub use views::{
     ConflictSummary, CopyField, EntryDetail, EntrySummary, ExpiryReport, ExpirySummary,
-    FieldDetail, FieldSummary, GroupDetail, GroupSummary, Listing, MAX_QUERY_BYTES, Overview,
-    SearchHit, TotpNow, TrashItem, is_display_control,
+    FieldDetail, FieldSummary, GroupDetail, GroupSummary, Listing, MAX_LINKS, MAX_QUERY_BYTES,
+    Overview, SearchHit, TotpNow, TrashItem, is_display_control,
 };
 
 // What frontends need from the lower crates, so that they depend on

@@ -10,6 +10,12 @@ rows of 0012) is not planned (owner, 2026-11-14). Those sections stay as
 design records with unchanged statuses; QuickVault 1.0 is offline plus
 direct LAN sync.
 
+0016 (Accepted 2026-12-12, owner request, design owner-delegated, plan 0080)
+adds the app's Tasks and Canvas spaces beside the Vault: Kanban tasks and
+whiteboards stored as ordinary entries with the `task` and `board` type
+hints, so no 1.0 format changes. It amends 0003 §5.1, 0004 §7.1 (a text-free
+space class in the structural index) and 0009 §1.8 (space button and tab).
+
 Plan 0071 (2026-11-17, owner decision) amends 0008 §1.1/§4/§4.4, 0003 §6.4
 and 0009 (client table, §1.8 previews, §4.1, §4.3, §6) for the Tauri 2 +
 Leptos app: Tauri document URLs, one bounded in-process command, frames as
@@ -161,6 +167,7 @@ phase 2.4 implementation; neither spec's overall status is promoted.
 | [0013](0013-lan-sync-protocol.md) | Direct LAN Sync Protocol | Accepted |
 | [0014](0014-lan-one-scan-sync.md) | One-Scan LAN Sync (no device links) | Accepted |
 | [0015](0015-format-registry.md) | Format Registry (frozen at 1.0) | Accepted |
+| [0016](0016-spaces-tasks-boards.md) | Spaces: Tasks and Boards | Accepted |
 
 0004 §6.2 and 0011 §4 specify the delegated archive merge/export contracts and
 explicit self-contained backup slots (2026-10-31, plan 0028).

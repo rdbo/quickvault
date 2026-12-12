@@ -107,6 +107,14 @@ pub enum Screen {
     More,
     /// Every entry of one type hint (lower-cased), as a list (plan 0040 R6).
     Kind(Zeroizing<String>),
+    /// The Tasks space's board (0016 §3).
+    Tasks,
+    /// A task's details form, over the board or the item it was added from.
+    TaskEdit,
+    /// The Canvas space's board list (0016 §4).
+    Boards,
+    /// One board, open for drawing.
+    Board(EntryHandle),
 }
 /// Desktop keyboard shortcuts; each runs an action the screens already offer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,7 +166,10 @@ impl Screen {
     }
     /// A form whose unsaved input a list selection must not discard.
     pub fn is_form(&self) -> bool {
-        matches!(self, Self::EditEntry | Self::EditGroup | Self::Move(..))
+        matches!(
+            self,
+            Self::EditEntry | Self::EditGroup | Self::Move(..) | Self::TaskEdit
+        )
     }
 }
 // Variant names only: no handle, ID or vault text reaches debug output.
@@ -186,6 +197,10 @@ impl std::fmt::Debug for Screen {
             Self::Autofill => "Autofill",
             Self::More => "More",
             Self::Kind(_) => "Kind",
+            Self::Tasks => "Tasks",
+            Self::TaskEdit => "TaskEdit",
+            Self::Boards => "Boards",
+            Self::Board(_) => "Board",
         })
     }
 }
@@ -275,13 +290,27 @@ pub enum WsField {
     TotpInput,
     /// The name an in-app capture is saved under (plan 0075).
     CaptureName,
+    /// The Tasks space's quick-add line (0016 §3.3).
+    TaskNew,
+    /// The Tasks space's title filter (0016 §1.3).
+    TaskQuery,
+    /// The task form's title.
+    TaskTitle,
+    /// The task form's details.
+    TaskNotes,
+    /// The task form's due date, `YYYY-MM-DD` or empty.
+    TaskDue,
+    /// A new or renamed board's name.
+    BoardName,
+    /// The board list's name filter (0016 §1.3).
+    BoardQuery,
 }
 impl WsField {
     fn limit(self, multiline: bool) -> usize {
         match self {
-            Self::Query | Self::Command => QUERY_MAX,
+            Self::Query | Self::Command | Self::TaskQuery | Self::BoardQuery => QUERY_MAX,
             Self::Path => PATH_MAX,
-            Self::Notes | Self::Replacement(_) | Self::TotpInput => MULTI_MAX,
+            Self::Notes | Self::Replacement(_) | Self::TotpInput | Self::TaskNotes => MULTI_MAX,
             Self::FieldValue(_) if multiline => MULTI_MAX,
             _ => LINE_MAX,
         }
@@ -541,6 +570,32 @@ pub enum WsAction {
     CaptureSave,
     /// Close the sheet, discarding anything unsaved.
     CaptureClose,
+    /// Add a task titled by the quick-add line (0016 §3.3).
+    TaskAdd,
+    /// Move a task to a column.
+    TaskMove(EntryHandle, crate::tasks::TaskStatus),
+    /// Done, or back to To do.
+    TaskToggle(EntryHandle),
+    /// Open a task's details form.
+    TaskOpen(EntryHandle),
+    /// Set the form's status.
+    TaskSetStatus(crate::tasks::TaskStatus),
+    /// Remove the form's linked item.
+    TaskUnlink,
+    /// Save the task form.
+    TaskSave,
+    /// Show every task, or one group's (and below).
+    TaskFilter(Option<GroupHandle>),
+    /// A new task linked to this entry, in its details form.
+    TaskForEntry(EntryHandle),
+    /// Move the form's task to the trash (Undo).
+    TaskDelete,
+    /// A new board named by the name input, opened at once.
+    BoardNew,
+    /// Rename the open board from the name input.
+    BoardRename,
+    /// A change to the open board (0016 §4.4).
+    Board(crate::board::Op),
 }
 /// The notice of a change saved without its snapshot (0007 §3.3).
 pub(crate) const SNAPSHOT_SKIPPED: &str = "Saved, but there wasn't enough free space to keep a snapshot of the vault from before this change.";
@@ -636,6 +691,16 @@ pub(crate) struct TotpSheet {
 }
 /// The name a two-factor field gets when the sheet adds it.
 pub(crate) const TOTP_NAME: &str = "Two-factor code";
+/// The task details form (0016 §3.3): an owned core draft; title, details
+/// and due date are typed into it directly.
+pub(crate) struct TaskForm {
+    pub(crate) draft: EntryDraft,
+    /// The saved task, `None` for a new one.
+    pub(crate) task: Option<EntryHandle>,
+    /// Where saving or deleting returns: the board, or the item the task
+    /// was added from.
+    pub(crate) back: Screen,
+}
 /// The group form.
 pub(crate) struct GroupForm {
     pub(crate) draft: GroupDraft,
@@ -762,6 +827,14 @@ pub struct Workspace {
     pub(crate) totp: Option<TotpSheet>,
     /// The open capture sheet (plan 0075).
     pub(crate) capture: Option<crate::capture::Capture>,
+    /// The Tasks space's group filter (0016 §3.3).
+    pub(crate) task_filter: Option<GroupHandle>,
+    /// The open task form.
+    pub(crate) task_form: Option<TaskForm>,
+    /// The open board (0016 §4.4).
+    pub(crate) board: Option<crate::boards::BoardEdit>,
+    /// A left board with unsaved changes, saved by the pump.
+    pub(crate) board_closing: Option<crate::boards::BoardEdit>,
     clip: Option<Clip>,
 }
 impl Drop for Workspace {
@@ -883,6 +956,10 @@ impl Workspace {
             rating: crate::meter::Rating::default(),
             totp: None,
             capture: None,
+            task_filter: None,
+            task_form: None,
+            board: None,
+            board_closing: None,
             clip: None,
         };
         if recovered_with_phrase {
@@ -898,6 +975,7 @@ impl Workspace {
         self.phrase.is_some()
     }
     fn clear_transient(&mut self) {
+        self.close_board();
         self.selection = None;
         // An open preview's plaintext never outlives its screen (plan 0044).
         if self.preview.take().is_some() {
@@ -915,6 +993,7 @@ impl Workspace {
         self.fair_warning = false;
         self.entry_form = None;
         self.group_form = None;
+        self.task_form = None;
         self.settings = None;
         self.reveal = None;
         self.pending = None;
@@ -1202,7 +1281,7 @@ impl Controller {
         let Some(ws) = s.workspace.as_mut() else {
             return;
         };
-        if matches!(to, Screen::EditEntry | Screen::EditGroup) {
+        if matches!(to, Screen::EditEntry | Screen::EditGroup | Screen::TaskEdit) {
             return;
         }
         if replace {
@@ -1257,6 +1336,16 @@ impl Controller {
         }
         match key {
             Shortcut::Lock => false,
+            // Search and new items belong to the Vault; the other spaces'
+            // pages handle these keys themselves (0016 §1.3).
+            Shortcut::Search | Shortcut::NewEntry
+                if matches!(
+                    crate::spaces::of(&screen),
+                    Some(crate::spaces::Space::Tasks | crate::spaces::Space::Canvas)
+                ) =>
+            {
+                false
+            }
             Shortcut::Search => {
                 self.navigate(epoch, Screen::Search);
                 true
@@ -1279,6 +1368,10 @@ impl Controller {
                 }
                 Screen::EditGroup => {
                     self.act(epoch, WsAction::SaveGroup);
+                    true
+                }
+                Screen::TaskEdit => {
+                    self.act(epoch, WsAction::TaskSave);
                     true
                 }
                 _ => false,
@@ -1407,6 +1500,10 @@ impl Controller {
         confirmed: bool,
         over_budget: bool,
     ) -> Result<(), AppError> {
+        // Drawing never waits for a save (0016 §4.4).
+        if let WsAction::Board(op) = action {
+            return self.board_op(epoch, op);
+        }
         if self.0.working.load(Ordering::SeqCst) {
             return Err(AppError::Busy);
         }
@@ -1479,7 +1576,27 @@ impl Controller {
                             qv_core::PageLimit::default(),
                             &qv_core::CancelToken::new(),
                         )?;
-                        Ok(!l.items.is_empty())
+                        if !l.items.is_empty() {
+                            return Ok(true);
+                        }
+                        // Vault lists leave tasks and boards out, but
+                        // deleting the group trashes them too (0016 §1.4).
+                        for kind in [crate::tasks::HINT, crate::boards::HINT] {
+                            let page = s.items_page(
+                                qv_core::ItemFilter {
+                                    group: Some(g),
+                                    kind: Some(kind),
+                                    ..qv_core::ItemFilter::default()
+                                },
+                                None,
+                                qv_core::PageLimit::default(),
+                                &qv_core::CancelToken::new(),
+                            )?;
+                            if !page.items.is_empty() {
+                                return Ok(true);
+                            }
+                        }
+                        Ok(false)
                     })
                     .ok_or(AppError::InvalidInput)??;
                 nonempty.then_some(ConfirmKind::DeleteRecursive)
@@ -1764,6 +1881,24 @@ impl Controller {
 fn apply_input(ws: &mut Workspace, field: WsField, value: &str) -> Result<(), AppError> {
     let text = |v: &str| qv_core::Text::new(v).map_err(|_| AppError::InvalidInput);
     match field {
+        WsField::TaskTitle | WsField::TaskNotes | WsField::TaskDue => {
+            let form = ws.task_form.as_mut().ok_or(AppError::InvalidInput)?;
+            let entry = form.draft.entry_mut();
+            match field {
+                WsField::TaskTitle => entry.title = text(value)?,
+                WsField::TaskNotes => {
+                    entry.notes = (!value.is_empty()).then(|| text(value)).transpose()?;
+                }
+                _ => {
+                    entry.expires_at = if value.is_empty() {
+                        None
+                    } else {
+                        Some(crate::tasks::due_at(value).ok_or(AppError::InvalidInput)?)
+                    };
+                }
+            }
+            Ok(())
+        }
         WsField::Title
         | WsField::TypeHint
         | WsField::Notes

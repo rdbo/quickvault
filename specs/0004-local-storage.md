@@ -498,6 +498,9 @@ evictable metadata cache with at most 64 MiB of owned text capacity, including
 normalized/sort-key copies and cursor text. Evict or bypass the cache when a
 valid row will not fit. Cache exhaustion MUST NOT reject unlock, edits,
 merge, restore, rotation or enrollment. Never spill plaintext to disk.
+The structural index may keep, per entry, which app space its lowercased
+type hint selects (0016 §1), a text-free class, so counts and Vault scopes
+leave tasks and boards out without cached text.
 This ceiling does not include structural metadata, one-record decoding scratch,
 returned pages, frontend/framework intermediates or KDF working memory; document
 those categories separately and do not claim a 64 MiB total-RSS bound.
@@ -591,6 +594,10 @@ is unsupported ([SQLite warning](https://www.sqlite.org/howtocorrupt.html)).
    exists. A later change is a documented policy/version update (0015 §1.5).
 
 ## Changelog
+
+- 2026-12-12: §7.1: the structural index may keep an entry's space class
+  (Vault, Tasks or Canvas, 0016 §1) so counts and Vault scopes exclude tasks
+  and boards; no format or budget change (owner request, plan 0080).
 
 - 2026-11-19: §7.4: the app's item, trash and conflict lists scroll over a
   window of at most 32 consecutive pages (1,024 rows, 8 MiB of row text)

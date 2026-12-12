@@ -238,7 +238,7 @@ release, but no longer gates the feature.
     (the open one marked), "Create a new vault" and "Join from another
     device". On phones the same choices open as a sheet of vault cards from
     the vault's tile at the top right of the item list (like an account
-    picture) or by holding the Vault tab; the
+    picture); the
     open vault's card can lock it, and a card marks the vault with quick
     unlock, whose prompt opens as soon as it is chosen (owner, 2026-11-07;
     plan 0045). Settings has "Switch vault" on every platform. Every choice
@@ -304,6 +304,12 @@ release, but no longer gates the feature.
     (for example "123 456"), with a ring for its own period; a click copies
     it. The setup key and URI never show in the view.
   - Tiles show the colour token of 0003 §5.5.
+- **Spaces** (owner request, 2026-12-12; plan 0080). The app shows the
+  vault as three spaces, Vault, Tasks and Canvas, under 0016: a space button
+  in the desktop title bar (Ctrl+1/2/3), and on phones a space tab first in
+  the tab bar (tap, hold, or hold and slide to switch). Holding that tab
+  opens the space menu, no longer the vault switcher, which stays on the
+  vault tile. Generator, Sync and Settings keep their tabs.
 - **Item types and list loading** (owner, 2026-11-11; plan 0051). The
   sidebar always lists the new-item picker's five types (Logins, Cards,
   Wi-Fi, Notes, Other; 0003 §5.1) with exact counts, zero included. Choosing
@@ -758,6 +764,10 @@ does not establish input cleanup, keystore enforcement or autofill-origin trust.
 
 ## Changelog
 
+- 2026-12-12: §1.8: spaces (Vault, Tasks, Canvas; 0016) with the desktop
+  space button and the phone space tab; holding the first tab opens the
+  space menu instead of the vault switcher (owner request, design
+  delegated, plan 0080).
 - 2026-12-01: §1.8 item editor: every protected field is one input edited
   in place; a saved value loads on focus or Show; no "Saved"/"Generated"
   displays or "Change" (owner feedback, plan 0078).

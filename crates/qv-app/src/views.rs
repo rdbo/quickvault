@@ -208,7 +208,8 @@ pub fn overview(s: &Session) -> Result<OverviewView, CoreError> {
     Ok(OverviewView {
         anchor_warning: s.warnings()?.anchor_independence,
         name: z(o.name.expose()),
-        entries: o.entries,
+        // The Vault space's items (0016 §1.2).
+        entries: o.entries.saturating_sub(o.tasks).saturating_sub(o.boards),
         groups: o.groups,
         trash: o.in_trash,
         conflicts: o.conflicts,

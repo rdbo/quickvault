@@ -74,6 +74,13 @@ fn ws_field(f: api::WsField) -> WsField {
         F::LanEndpoint => WsField::LanEndpoint,
         F::TotpInput => WsField::TotpInput,
         F::CaptureName => WsField::CaptureName,
+        F::TaskNew => WsField::TaskNew,
+        F::TaskQuery => WsField::TaskQuery,
+        F::TaskTitle => WsField::TaskTitle,
+        F::TaskNotes => WsField::TaskNotes,
+        F::TaskDue => WsField::TaskDue,
+        F::BoardName => WsField::BoardName,
+        F::BoardQuery => WsField::BoardQuery,
     }
 }
 
@@ -191,6 +198,22 @@ fn ws_back(c: &Controller, epoch: FormEpoch, refs: &Refs, a: &api::WsAct) -> Opt
         A::CaptureRetake => WsAction::CaptureRetake,
         A::CaptureSave => WsAction::CaptureSave,
         A::CaptureClose => WsAction::CaptureClose,
+        A::TaskAdd => WsAction::TaskAdd,
+        A::TaskMove(t, s) => WsAction::TaskMove(refs.entry(*t)?, convert::task_status_back(*s)),
+        A::TaskToggle(t) => WsAction::TaskToggle(refs.entry(*t)?),
+        A::TaskOpen(t) => WsAction::TaskOpen(refs.entry(*t)?),
+        A::TaskSetStatus(s) => WsAction::TaskSetStatus(convert::task_status_back(*s)),
+        A::TaskUnlink => WsAction::TaskUnlink,
+        A::TaskSave => WsAction::TaskSave,
+        A::TaskFilter(g) => WsAction::TaskFilter(match g {
+            Some(g) => Some(refs.group(*g)?),
+            None => None,
+        }),
+        A::TaskForEntry(e) => WsAction::TaskForEntry(refs.entry(*e)?),
+        A::TaskDelete => WsAction::TaskDelete,
+        A::BoardNew => WsAction::BoardNew,
+        A::BoardRename => WsAction::BoardRename,
+        A::Board(op) => WsAction::Board(convert::board_op_back(refs, op)?),
     })
 }
 
@@ -499,6 +522,7 @@ fn handle_act(
         Act::Go(s) => c.navigate(epoch, convert::screen_back(refs, &s).ok_or(missing)?),
         Act::Select(s) => c.select(epoch, convert::screen_back(refs, &s).ok_or(missing)?),
         Act::Back => c.back(epoch),
+        Act::Space(s) => c.switch_space(epoch, convert::space_back(s)),
         Act::Ws(a) => c.act(epoch, ws_back(c, epoch, refs, &a).ok_or(missing)?),
         Act::QuickCopy(e, secret) => {
             let e = refs.entry(e).ok_or(missing)?;
@@ -580,6 +604,13 @@ fn handle_act(
                     ui.copy_menu = None;
                 }
                 api::UiOp::GroupMenu(open) => ui.group_menu = open,
+                api::UiOp::ItemPicker(open) => {
+                    ui.item_picker = open;
+                    if !open {
+                        let mut empty = String::new();
+                        c.ws_input(epoch, WsField::Command, &mut empty);
+                    }
+                }
                 api::UiOp::BarPop(p) => ui.bar_pop = p,
                 api::UiOp::EditorPop(p) => {
                     // Opening the generator: characters (not a PIN), then a

@@ -74,8 +74,14 @@ pub(super) fn shell(ctx: &mut Ctx<'_>, view: &View) -> api::Shell {
         (Screen::Conflicts, Screen::ConflictRecord(_)) => true,
         (a, b) => a == b,
     };
+    let here = crate::spaces::of(&screen);
+    if here.is_some() {
+        ctx.ui.space = here;
+    }
+    let space = ctx.ui.space.unwrap_or(crate::spaces::Space::Vault);
     let tab_on = |t: &Screen| match t {
-        Screen::Browse(_) => vault_screen,
+        // The space tab (0016 §2.2).
+        Screen::Browse(_) => here.is_some(),
         Screen::Settings(_) => matches!(
             screen,
             Screen::Settings(_)
@@ -230,6 +236,8 @@ pub(super) fn shell(ctx: &mut Ctx<'_>, view: &View) -> api::Shell {
             tab_on(&Screen::Devices),
             tab_on(&Screen::Settings(Pane::Overview)),
         ],
+        space: convert::space(space),
+        editing: screen.is_form(),
         busy_toast: view.busy_shown && !lan_shown && !view.scanning,
         lan,
         cards: cards(ctx),

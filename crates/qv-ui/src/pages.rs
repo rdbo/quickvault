@@ -83,6 +83,9 @@ enum Which {
     Archives,
     Settings(Pane),
     Autofill,
+    Tasks,
+    Boards,
+    Board,
 }
 
 #[component]
@@ -100,6 +103,9 @@ fn PageBodyView(body: Memo<Option<PageBody>>, busy: Memo<bool>) -> impl IntoView
             Some(PageBody::Archives(_)) => Which::Archives,
             Some(PageBody::Settings(s)) => Which::Settings(s.pane),
             Some(PageBody::Autofill(_)) => Which::Autofill,
+            Some(PageBody::Tasks(_)) => Which::Tasks,
+            Some(PageBody::Boards(_)) => Which::Boards,
+            Some(PageBody::Board(_)) => Which::Board,
         })
     });
     move || match which.get() {
@@ -118,6 +124,9 @@ fn PageBodyView(body: Memo<Option<PageBody>>, busy: Memo<bool>) -> impl IntoView
         Which::Archives => archives(body).into_any(),
         Which::Settings(pane) => settings(body, pane).into_any(),
         Which::Autofill => autofill(body).into_any(),
+        Which::Tasks => crate::tasks::tasks(body, busy).into_any(),
+        Which::Boards => crate::board::boards(body, busy).into_any(),
+        Which::Board => crate::board::board(body).into_any(),
     }
 }
 

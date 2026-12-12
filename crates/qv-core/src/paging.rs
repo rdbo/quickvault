@@ -238,16 +238,40 @@ fn text(ctx: &Ctx<'_>, value: Zeroizing<String>) -> Result<BudgetText, CoreError
         _lease: lease,
     })
 }
-/// The type buckets `kinds_page` returns, in order; every lowercased type
-/// hint outside the first four, including an empty one, is `other` (0003 §5.1).
-pub const TYPE_BUCKETS: [&str; 5] = ["login", "note", "card", "wifi", "other"];
+/// The type buckets, in order. Every lowercased type hint outside the named
+/// ones, including an empty one, is `other` (0003 §5.1); `task` and `board`
+/// belong to the app's Tasks and Canvas spaces (0016 §1.1), so `kinds_page`
+/// returns only the first five.
+pub const TYPE_BUCKETS: [&str; 7] = ["login", "note", "card", "wifi", "other", "task", "board"];
 /// The [`TYPE_BUCKETS`] entry of a lowercased type hint.
 pub fn type_bucket(kind: &str) -> &'static str {
-    TYPE_BUCKETS[..4]
+    TYPE_BUCKETS
         .iter()
-        .find(|b| **b == kind)
+        .find(|b| **b == kind && **b != "other")
         .copied()
         .unwrap_or("other")
+}
+/// The app space an entry belongs to (0016 §1.1).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Space {
+    /// Every entry that is not a task or a board.
+    Vault,
+    /// Entries hinted `task`.
+    Tasks,
+    /// Entries hinted `board`.
+    Canvas,
+}
+/// The space of a lowercased type hint.
+pub fn space_of(kind: &str) -> Space {
+    match kind {
+        "task" => Space::Tasks,
+        "board" => Space::Canvas,
+        _ => Space::Vault,
+    }
+}
+/// A live Vault-space entry (0016 §1.2); groups and other records are not.
+fn vault_entry(data: &Data) -> bool {
+    matches!(data, Data::Entry(e) if e.space == Space::Vault)
 }
 fn lower(ctx: &Ctx<'_>, value: &str) -> Result<BudgetText, CoreError> {
     text(ctx, Zeroizing::new(value.to_lowercase()))
@@ -381,7 +405,7 @@ fn key(ctx: &Ctx<'_>, request: &Request, id: RecordId) -> Result<Option<SortKey>
     let info = index.get(id).ok_or(CoreError::Internal)?;
     let wanted = match request.scope {
         Scope::Autofill => false,
-        Scope::Types => info.status.live && info.kind == RecordKind::Entry,
+        Scope::Types => info.status.live && vault_entry(&info.data),
         Scope::Trash => {
             info.status.in_trash && matches!(info.kind, RecordKind::Entry | RecordKind::Group)
         }
@@ -395,7 +419,7 @@ fn key(ctx: &Ctx<'_>, request: &Request, id: RecordId) -> Result<Option<SortKey>
                     Data::Group(_) => {
                         id != index.root && index.tree.parent(id) == Some(Some(parent))
                     }
-                    Data::Entry(e) => in_group(ctx, e.group, parent),
+                    Data::Entry(e) => e.space == Space::Vault && in_group(ctx, e.group, parent),
                     _ => false,
                 }
         }
@@ -414,27 +438,37 @@ fn key(ctx: &Ctx<'_>, request: &Request, id: RecordId) -> Result<Option<SortKey>
                         id != index.root && index.tree.parent(id) == Some(Some(parent))
                     }
                     Data::Entry(e) => {
-                        index.tree.place_entry(e.group) == qv_model::EntryPlace::Group(parent)
+                        e.space == Space::Vault
+                            && index.tree.place_entry(e.group)
+                                == qv_model::EntryPlace::Group(parent)
                     }
                     _ => false,
                 }
         }
         Scope::Items {
-            group, recovered, ..
+            group,
+            recovered,
+            kind,
+            ..
         } => {
             info.status.live
                 && match &info.data {
+                    // Recovered is a repair list over every space (0016 §1.2).
                     Data::Entry(e) if recovered => {
                         index.tree.place_entry(e.group) == qv_model::EntryPlace::Recovered
                     }
-                    Data::Entry(e) => group.is_none_or(|parent| in_group(ctx, e.group, parent)),
+                    // A kind filter selects its own space through the bucket.
+                    Data::Entry(e) => {
+                        (kind || e.space == Space::Vault)
+                            && group.is_none_or(|parent| in_group(ctx, e.group, parent))
+                    }
                     _ => false,
                 }
         }
         Scope::Search => {
             info.status.live
                 && match info.kind {
-                    RecordKind::Entry => true,
+                    RecordKind::Entry => vault_entry(&info.data),
                     RecordKind::Group => index.tree.parent(id).is_some(),
                     _ => false,
                 }

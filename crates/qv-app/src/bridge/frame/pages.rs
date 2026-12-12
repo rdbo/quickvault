@@ -17,6 +17,9 @@ pub(super) fn page(
     screen: &Screen,
     report: Option<Report>,
 ) -> api::Page {
+    if !matches!(screen, Screen::Board(_)) {
+        ctx.ui.item_picker = false;
+    }
     let key = match screen {
         Screen::Settings(p) => format!("{}-Settings-{p:?}", ctx.epoch.0),
         s => format!("{}-{s:?}", ctx.epoch.0),
@@ -34,6 +37,9 @@ pub(super) fn page(
         Screen::Settings(p) => settings(ctx, view, *p),
         Screen::More => settings(ctx, view, Pane::Overview),
         Screen::Autofill => autofill(ctx),
+        Screen::Tasks | Screen::TaskEdit => tasks(ctx),
+        Screen::Boards => boards(ctx),
+        Screen::Board(h) => board(ctx, *h),
         _ => api::PageBody::Empty,
     };
     api::Page {
@@ -41,6 +47,339 @@ pub(super) fn page(
         report: report.as_ref().map(super::shell::report),
         body,
     }
+}
+
+fn task_link(refs: &mut super::super::refs::Refs, l: &crate::tasks::LinkRow) -> api::TaskLink {
+    api::TaskLink {
+        id: refs.issue(Target::Entry(l.handle)),
+        title: Z::from(l.title.clone()),
+        hue: convert::item_hue(l.colour, &l.handle.id_hex()).to_owned(),
+    }
+}
+
+/// The Tasks space: the board, its filters and the open form (0016 §3).
+fn tasks(ctx: &mut Ctx<'_>) -> api::PageBody {
+    let c = ctx.c;
+    let epoch = ctx.epoch;
+    let text = |b: &[u8]| Zeroizing::new(String::from_utf8_lossy(b).into_owned());
+    let Some((filter, query, draft)) = c.peek(epoch, |ws| {
+        (
+            ws.task_filter,
+            text(ws.input(WsField::TaskQuery)),
+            text(ws.input(WsField::TaskNew)),
+        )
+    }) else {
+        return unreadable(None);
+    };
+    let (_, read) = ctx.hooks.page(
+        c,
+        epoch,
+        "tasks",
+        Lane::Main,
+        2,
+        Spec::Tasks {
+            group: filter,
+            query: query.clone(),
+        },
+    );
+    let page = read.as_ref().and_then(|r| r.page.clone());
+    let (rows, more) = match page.as_deref().map(|p| &p.rows) {
+        Some(Rows::Tasks { rows, more }) => (rows.clone(), *more),
+        _ => (Vec::new(), false),
+    };
+    let columns = crate::tasks::TaskStatus::ALL
+        .iter()
+        .map(|status| api::TaskColumn {
+            status: convert::task_status(*status),
+            label: status.label().to_owned(),
+            cards: rows
+                .iter()
+                .filter(|r| r.status == *status)
+                .map(|r| api::TaskCard {
+                    id: ctx.refs.issue(Target::Entry(r.handle)),
+                    title: Z::from(r.title.clone()),
+                    due: r.due.clone(),
+                    link: r.link.as_ref().map(|l| task_link(ctx.refs, l)),
+                    hue: convert::item_hue(r.colour, &r.handle.id_hex()).to_owned(),
+                    conflict: r.conflict,
+                })
+                .collect(),
+        })
+        .collect();
+    // All, then the top-level groups (a bounded first page, by name).
+    let groups = ctx
+        .hooks
+        .last(
+            "tasks.groups",
+            c.read(epoch, |s| {
+                let root = s.root()?;
+                let page = s.groups_page(
+                    Some(root),
+                    "",
+                    None,
+                    qv_core::PageLimit::default(),
+                    &qv_core::CancelToken::new(),
+                )?;
+                Ok(page.items.iter().map(views::group_row).collect::<Vec<_>>())
+            }),
+        )
+        .and_then(Result::ok)
+        .unwrap_or_default();
+    let mut chips = vec![api::TaskChip {
+        group: None,
+        name: Z::from("All"),
+        hue: String::new(),
+        on: filter.is_none(),
+    }];
+    chips.extend(groups.iter().map(|g| api::TaskChip {
+        group: Some(ctx.refs.issue(Target::Group(g.handle))),
+        name: Z::from(g.name.clone()),
+        hue: convert::item_hue(g.colour, &g.handle.id_hex()).to_owned(),
+        on: filter == Some(g.handle),
+    }));
+    let form = c
+        .peek(epoch, |ws| {
+            ws.task_form.as_ref().map(|f| {
+                let e = f.draft.entry();
+                (
+                    Z::from(e.title.expose()),
+                    Z::from(e.notes.as_ref().map_or("", qv_core::Text::expose)),
+                    e.expires_at.map(crate::tasks::due_date).unwrap_or_default(),
+                    crate::tasks::status_of(&f.draft),
+                    crate::tasks::link_of(&f.draft),
+                    f.task.is_none(),
+                )
+            })
+        })
+        .flatten();
+    let form = form.map(|(title, notes, due, status, link, new)| {
+        let link = link.and_then(|id| {
+            let read = c.read(epoch, |s| {
+                Ok(s.linked_entries(&[id])?
+                    .pop()
+                    .flatten()
+                    .map(|e| crate::tasks::LinkRow {
+                        handle: e.handle,
+                        title: Zeroizing::new(e.title.expose().to_owned()),
+                        colour: crate::editor::colour(e.icon.as_ref().map(qv_core::Text::expose)),
+                    }))
+            });
+            ctx.hooks
+                .last("tasks.form-link", read)
+                .and_then(Result::ok)
+                .flatten()
+                .map(|l| task_link(ctx.refs, &l))
+        });
+        api::TaskForm {
+            title,
+            notes,
+            due,
+            status: convert::task_status(status),
+            link,
+            new,
+        }
+    });
+    api::PageBody::Tasks(Box::new(api::Tasks {
+        columns,
+        draft: Z::from(draft),
+        query: Z::from(query),
+        chips,
+        more,
+        loading: page.is_none() && read.as_ref().is_some_and(|r| r.loading),
+        error: read
+            .as_ref()
+            .and_then(|r| r.error)
+            .map(|e| e.message().to_owned()),
+        form,
+    }))
+}
+
+/// The Canvas space's board list (0016 §4).
+fn boards(ctx: &mut Ctx<'_>) -> api::PageBody {
+    let c = ctx.c;
+    let epoch = ctx.epoch;
+    let text = |b: &[u8]| Zeroizing::new(String::from_utf8_lossy(b).into_owned());
+    let Some((query, name)) = c.peek(epoch, |ws| {
+        (
+            text(ws.input(WsField::BoardQuery)),
+            text(ws.input(WsField::BoardName)),
+        )
+    }) else {
+        return unreadable(None);
+    };
+    let (_, read) = ctx.hooks.page(
+        c,
+        epoch,
+        "boards",
+        Lane::Main,
+        2,
+        Spec::Boards {
+            query: query.clone(),
+        },
+    );
+    let page = read.as_ref().and_then(|r| r.page.clone());
+    let (rows, more) = match page.as_deref().map(|p| &p.rows) {
+        Some(Rows::Boards { rows, more }) => (rows.clone(), *more),
+        _ => (Vec::new(), false),
+    };
+    api::PageBody::Boards(api::Boards {
+        rows: rows
+            .iter()
+            .map(|r| api::BoardRow {
+                id: ctx.refs.issue(Target::Entry(r.handle)),
+                title: Z::from(r.title.clone()),
+                modified: crate::tasks::due_date(qv_core::Timestamp(r.modified)),
+                hue: convert::item_hue(r.colour, &r.handle.id_hex()).to_owned(),
+                conflict: r.conflict,
+            })
+            .collect(),
+        query: Z::from(query),
+        name: Z::from(name),
+        more,
+        loading: page.is_none() && read.as_ref().is_some_and(|r| r.loading),
+        error: read
+            .as_ref()
+            .and_then(|r| r.error)
+            .map(|e| e.message().to_owned()),
+    })
+}
+
+/// The open board (0016 §4.4): its elements, with chips' titles resolved.
+fn board(ctx: &mut Ctx<'_>, entry: qv_core::EntryHandle) -> api::PageBody {
+    let c = ctx.c;
+    let epoch = ctx.epoch;
+    let shown = c
+        .peek(epoch, |ws| {
+            let name =
+                Zeroizing::new(String::from_utf8_lossy(ws.input(WsField::BoardName)).into_owned());
+            ws.board.as_ref().filter(|b| b.entry == entry).map(|b| {
+                let (undo, redo) = b.editor.history();
+                let elements: Vec<crate::board::Element> = b
+                    .editor
+                    .scene()
+                    .lines()
+                    .iter()
+                    .filter_map(|l| match l {
+                        crate::board::Line::Known(e) => Some(e.clone()),
+                        crate::board::Line::Unknown { .. } => None,
+                    })
+                    .collect();
+                (
+                    b.title.clone(),
+                    name,
+                    elements,
+                    b.ops,
+                    b.read_only.map(|r| r.message().to_owned()),
+                    undo,
+                    redo,
+                    b.dirty(),
+                )
+            })
+        })
+        .flatten();
+    let Some((title, name, elements, ops, read_only, undo, redo, dirty)) = shown else {
+        return unreadable(c.status(epoch).and_then(|s| s.1));
+    };
+    // Chips show their item's title and colour only (0016 §4.7).
+    let links: Vec<qv_core::RecordId> = elements
+        .iter()
+        .filter_map(|e| e.link.map(qv_core::RecordId))
+        .collect();
+    let linked = if links.is_empty() {
+        Vec::new()
+    } else {
+        let read = c.read(epoch, |s| {
+            Ok(s.linked_entries(&links)?
+                .into_iter()
+                .map(|e| {
+                    e.map(|e| {
+                        (
+                            e.handle,
+                            Zeroizing::new(e.title.expose().to_owned()),
+                            crate::editor::colour(e.icon.as_ref().map(qv_core::Text::expose)),
+                        )
+                    })
+                })
+                .collect::<Vec<_>>())
+        });
+        ctx.hooks
+            .last("board.chips", read)
+            .and_then(Result::ok)
+            .unwrap_or_default()
+    };
+    let mut linked = linked.into_iter();
+    let elements = elements
+        .iter()
+        .map(|e| {
+            let chip = e
+                .link
+                .and_then(|_| linked.next().flatten())
+                .map(|(h, t, colour)| api::BoardChip {
+                    entry: Some(ctx.refs.issue(Target::Entry(h))),
+                    title: Z::from(t),
+                    hue: convert::item_hue(colour, &h.id_hex()).to_owned(),
+                });
+            convert::board_element(e, chip)
+        })
+        .collect();
+    // The item picker: Vault search in the overlay lane (0016 §4.7).
+    let (picker, query) = if ctx.ui.item_picker {
+        let query = c
+            .peek(epoch, |ws| {
+                Zeroizing::new(String::from_utf8_lossy(ws.input(WsField::Command)).into_owned())
+            })
+            .unwrap_or_default();
+        let (_, read) = ctx.hooks.page(
+            c,
+            epoch,
+            "board.picker",
+            Lane::Overlay,
+            2,
+            if query.is_empty() {
+                Spec::Items {
+                    group: None,
+                    kind: None,
+                    query: Zeroizing::new(String::new()),
+                    recovered: false,
+                    full_search: false,
+                }
+            } else {
+                Spec::Search(query.clone())
+            },
+        );
+        let page = read.as_ref().and_then(|r| r.page.clone());
+        let rows: Vec<crate::views::EntryRow> = match page.as_deref().map(|p| &p.rows) {
+            Some(Rows::Search { entries, .. }) => entries.clone(),
+            Some(Rows::Items { items, .. }) => items.iter().map(|i| i.row.clone()).collect(),
+            _ => Vec::new(),
+        };
+        let hits = rows
+            .iter()
+            .map(|e| api::Hit {
+                id: ctx.refs.issue(Target::Entry(e.handle)),
+                hue: convert::item_hue(e.colour, &e.handle.id_hex()).to_owned(),
+                glyph: convert::entry_glyph(e.kind, &e.title),
+                title: Z::from(e.title.clone()),
+                sub: Z::from(e.subtitle.clone()),
+            })
+            .collect();
+        (Some(hits), query)
+    } else {
+        (None, Zeroizing::new(String::new()))
+    };
+    api::PageBody::Board(Box::new(api::Board {
+        id: ctx.refs.issue(Target::Entry(entry)),
+        title: Z::from(title),
+        name: Z::from(name),
+        elements,
+        ops,
+        read_only,
+        undo,
+        redo,
+        dirty,
+        picker,
+        query: Z::from(query),
+    }))
 }
 
 /// Settings' quick-unlock line for the open vault: each vault has its own

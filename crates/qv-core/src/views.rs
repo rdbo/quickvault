@@ -204,8 +204,12 @@ fn for_expired(ctx: &Ctx<'_>, mut visit: impl FnMut(ItemHandle)) -> Result<bool,
 pub struct Overview {
     /// The vault's name.
     pub name: Text,
-    /// Live entries.
+    /// Live entries, of every space.
     pub entries: usize,
+    /// Live entries of the Tasks space (0016 §1).
+    pub tasks: usize,
+    /// Live entries of the Canvas space (0016 §1).
+    pub boards: usize,
     /// Live groups, the root excluded.
     pub groups: usize,
     /// Entries and groups in the trash.
@@ -219,6 +223,9 @@ pub struct Overview {
     /// The latest timestamp in the vault (display only).
     pub last_modified: Option<Timestamp>,
 }
+
+/// The most IDs [`Session::linked_entries`] looks up at once.
+pub const MAX_LINKS: usize = 4096;
 
 /// One field of an entry version. A protected value is not included; use
 /// [`Session::reveal`].
@@ -589,6 +596,8 @@ impl Session {
             let mut o = Overview {
                 name: copy(&meta.name)?,
                 entries: 0,
+                tasks: 0,
+                boards: 0,
                 groups: 0,
                 in_trash: 0,
                 conflicts: 0,
@@ -598,7 +607,18 @@ impl Session {
             };
             for (id, r) in &index.records {
                 match (r.kind, r.status.live) {
-                    (RecordKind::Entry, true) => o.entries += 1,
+                    (RecordKind::Entry, true) => {
+                        o.entries += 1;
+                        match &r.data {
+                            Data::Entry(e) if e.space == crate::paging::Space::Tasks => {
+                                o.tasks += 1
+                            }
+                            Data::Entry(e) if e.space == crate::paging::Space::Canvas => {
+                                o.boards += 1
+                            }
+                            _ => {}
+                        }
+                    }
                     (RecordKind::Group, true) if *id != index.root => o.groups += 1,
                     _ => {}
                 }
@@ -796,6 +816,32 @@ impl Session {
                 {
                     out.push(h);
                 }
+            }
+            Ok(out)
+        })
+    }
+
+    /// Live entries by record ID, for links between items (0016 §3.1, §4.7):
+    /// one summary per ID, or `None` where it names no live entry. At most
+    /// [`MAX_LINKS`] IDs, each looked up in the index (no scan).
+    pub fn linked_entries(&self, ids: &[RecordId]) -> Result<Vec<Option<EntrySummary>>, CoreError> {
+        if ids.len() > MAX_LINKS {
+            return Err(CoreError::InvalidInput);
+        }
+        self.read(|ctx| {
+            let mut out = Vec::with_capacity(ids.len());
+            for id in ids {
+                let summary = match ctx.open.index.get(*id) {
+                    Some(r) if r.kind == RecordKind::Entry && r.status.live => {
+                        let view = ctx.view(*id)?;
+                        match &**view {
+                            ViewData::Entry(e) => Some(entry_summary(ctx, *id, r, e)?),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                };
+                out.push(summary);
             }
             Ok(out)
         })

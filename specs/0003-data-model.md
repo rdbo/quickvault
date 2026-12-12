@@ -106,7 +106,9 @@ readable; timestamps never identify a recursive deletion (0007 §2.1).
 show `login`, `note`, `card` and `wifi` (compared lowercased) as their own
 types and every other hint, including an empty one, as one *Other* type;
 `custom` is the hint a client stores for a new Other item. The hint itself is
-kept unchanged.
+kept unchanged. The app shows entries hinted `task` and `board` in their own
+spaces (0016 §1), not as Other; clients without spaces still show them as
+Other.
 
 5.2. Templates (which fields a `login` has by default, etc.) are UI concerns,
 defined in client code, not in the data.
@@ -291,6 +293,9 @@ searchable. Paging MUST NOT silently omit records, fields or conflicts.
 
 ## Changelog
 
+- 2026-12-12: §5.1: `task` and `board` hints belong to the app's Tasks and
+  Canvas spaces (0016), not to Other; no format change (owner request,
+  plan 0080).
 - 2026-11-29: §6.5: a recording under review plays from sealed memory under
   the §6.4 preview rules before it is saved (owner request, plan 0075 D12).
 - 2026-11-29: §6.5: in-app photo, video and audio capture, kept in sealed

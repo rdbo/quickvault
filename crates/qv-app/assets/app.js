@@ -182,8 +182,8 @@ for(const name of ["pointermove","wheel","scroll","touchstart"])document.addEven
 // reports timeupdate only while it plays or seeks. It does not bubble, so
 // listen in the capture phase.
 document.addEventListener("timeupdate",activity,{capture:true,passive:true});
-// Touch: holding an item row for 450 ms selects it, and holding the Vault
-// tab opens the vault switcher (0009 §1.8, plan 0045).
+// Touch: holding an item row for 450 ms selects it, and holding the space
+// tab opens the space menu (0016 §2.2; 0009 §1.8, plan 0045).
 // The hold becomes a Ctrl-click on the row's open button, the input that
 // starts a selection on desktop; the click after the release is swallowed.
 // A move over 10 px, a scroll or a cancelled touch ends the hold.
@@ -192,8 +192,8 @@ function endHold(){if(hold){clearTimeout(hold.timer);hold=null;}}
 document.addEventListener("pointerdown",event=>{
     endHold();
     if(event.pointerType!=="touch"||!(event.target instanceof Element))return;
-    // A row's open button, or the Vault tab (held: the vault switcher).
-    const open=event.target.closest(".row")?.querySelector(":scope>.open")??event.target.closest("#tab-vault");
+    // A row's open button, or the space tab (held: the space menu).
+    const open=event.target.closest(".row")?.querySelector(":scope>.open")??event.target.closest("#tab-space");
     if(!open||open.disabled||event.target.closest(".quick"))return;
     hold={x:event.clientX,y:event.clientY,timer:setTimeout(()=>{
         hold=null;heldAt=Date.now();

@@ -5,8 +5,8 @@
 //! too; the page adds only its own local state (open menus, sheets, typed
 //! text).
 use crate::act::{
-    BarPop, CaptureKind, CopyKey, EditorPop, FieldKind, GenMode, ItemRef, ItemType, Mode, Pane,
-    QuickPolicy, RevealKey, Screen, WsAct,
+    BarPop, BoardElement, CaptureKind, CopyKey, EditorPop, FieldKind, GenMode, ItemRef, ItemType,
+    Mode, Pane, QuickPolicy, RevealKey, Screen, Space, TaskStatus, WsAct,
 };
 use crate::{Ref, Z};
 use serde::{Deserialize, Serialize};
@@ -72,6 +72,22 @@ pub enum Icon {
     Download,
     Image,
     Music,
+    Tasks,
+    Canvas,
+    Cursor,
+    Pen,
+    Square,
+    Circle,
+    Diamond,
+    Line,
+    Arrow,
+    Text,
+    Eraser,
+    Hand,
+    Undo,
+    Redo,
+    Calendar,
+    Link,
 }
 
 /// The platform the backend runs on.
@@ -376,8 +392,12 @@ pub struct Shell {
     pub content: Content,
     /// The floating new-item button.
     pub fab: bool,
-    /// Which phone tab is on: vault, generator, sync, settings.
+    /// Which phone tab is on: the space tab, generator, sync, settings.
     pub tabs: [bool; 4],
+    /// The current space (0016 §2).
+    pub space: Space,
+    /// Switching spaces would discard a form's input.
+    pub editing: bool,
     /// The busy toast.
     pub busy_toast: bool,
     /// The LAN operation.
@@ -850,6 +870,8 @@ pub struct EntryScreen {
     pub modified: String,
     /// Created.
     pub created: String,
+    /// Open tasks linked to it (0016 §3.3).
+    pub tasks: Vec<TaskCard>,
 }
 
 /// A suggested type on the start step.
@@ -1417,6 +1439,159 @@ pub enum PageBody {
     Archives(Archives),
     Settings(Box<Settings>),
     Autofill(Box<Autofill>),
+    Tasks(Box<Tasks>),
+    Boards(Boards),
+    Board(Box<Board>),
+}
+
+/// The Canvas space's board list (0016 §4).
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct Boards {
+    /// The boards, by name.
+    pub rows: Vec<BoardRow>,
+    /// The name filter's value.
+    pub query: Z,
+    /// The new board name's value.
+    pub name: Z,
+    /// More boards exist than listed.
+    pub more: bool,
+    /// The first read is still loading.
+    pub loading: bool,
+    /// The read failed.
+    pub error: Option<String>,
+}
+
+/// One board in the list.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct BoardRow {
+    /// The board.
+    pub id: Ref,
+    /// Its name.
+    pub title: Z,
+    /// Its last change, `YYYY-MM-DD`.
+    pub modified: String,
+    /// Colour class.
+    pub hue: String,
+    /// It has conflicting versions.
+    pub conflict: bool,
+}
+
+/// The open board.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct Board {
+    /// The board.
+    pub id: Ref,
+    /// Its name.
+    pub title: Z,
+    /// The rename input's value.
+    pub name: Z,
+    /// Its elements, back to front (later apps' elements are not drawn).
+    pub elements: Vec<BoardElement>,
+    /// Operations counted since it opened: the page drops its pending
+    /// changes once this reaches them.
+    pub ops: u64,
+    /// Why it is read-only.
+    pub read_only: Option<String>,
+    /// Undo has something.
+    pub undo: bool,
+    /// Redo has something.
+    pub redo: bool,
+    /// Unsaved changes wait for the save.
+    pub dirty: bool,
+    /// The item picker's results, while it is open (Vault items only).
+    pub picker: Option<Vec<Hit>>,
+    /// The picker's query.
+    pub query: Z,
+}
+
+/// The Tasks space (0016 §3).
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct Tasks {
+    /// To do, Doing, Done.
+    pub columns: Vec<TaskColumn>,
+    /// The quick-add line's value.
+    pub draft: Z,
+    /// The title filter's value.
+    pub query: Z,
+    /// Group filters: All, then the top-level groups.
+    pub chips: Vec<TaskChip>,
+    /// More tasks exist than the board shows.
+    pub more: bool,
+    /// The first read is still loading.
+    pub loading: bool,
+    /// The read failed.
+    pub error: Option<String>,
+    /// The open details form.
+    pub form: Option<TaskForm>,
+}
+
+/// One column.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct TaskColumn {
+    /// Its status.
+    pub status: TaskStatus,
+    /// Its name.
+    pub label: String,
+    /// Its cards, in order.
+    pub cards: Vec<TaskCard>,
+}
+
+/// One card.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct TaskCard {
+    /// The task.
+    pub id: Ref,
+    /// Its title.
+    pub title: Z,
+    /// Its due date, `YYYY-MM-DD` (the page marks overdue and today).
+    pub due: Option<String>,
+    /// Its linked item.
+    pub link: Option<TaskLink>,
+    /// Colour class.
+    pub hue: String,
+    /// It has conflicting versions.
+    pub conflict: bool,
+}
+
+/// A linked Vault item: title and colour only.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct TaskLink {
+    /// The entry.
+    pub id: Ref,
+    /// Its title.
+    pub title: Z,
+    /// Colour class.
+    pub hue: String,
+}
+
+/// A group filter chip.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct TaskChip {
+    /// The group, `None` for All.
+    pub group: Option<Ref>,
+    /// Its name.
+    pub name: Z,
+    /// Colour class.
+    pub hue: String,
+    /// It is on.
+    pub on: bool,
+}
+
+/// The task details form.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct TaskForm {
+    /// Title.
+    pub title: Z,
+    /// Details.
+    pub notes: Z,
+    /// Due date, `YYYY-MM-DD` or empty.
+    pub due: String,
+    /// Status.
+    pub status: TaskStatus,
+    /// The linked item.
+    pub link: Option<TaskLink>,
+    /// It is not saved yet.
+    pub new: bool,
 }
 
 /// The generator.

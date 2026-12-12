@@ -322,6 +322,7 @@ pub(crate) fn on_enter(ws: &mut Workspace, session: &Session) {
                 load_generator(&mut ws.generator, &defaults);
             }
         }
+        Screen::Board(_) => crate::boards::on_enter(ws, session),
         _ => {}
     }
 }
@@ -341,6 +342,64 @@ pub(crate) fn run(
 ) -> Result<(), AppError> {
     let retry = Some(action.clone());
     match action {
+        WsAction::TaskAdd
+        | WsAction::TaskMove(..)
+        | WsAction::TaskToggle(_)
+        | WsAction::TaskOpen(_)
+        | WsAction::TaskSetStatus(_)
+        | WsAction::TaskUnlink
+        | WsAction::TaskSave
+        | WsAction::TaskFilter(_)
+        | WsAction::TaskForEntry(_)
+        | WsAction::TaskDelete => crate::task_ops::run(c, epoch, action),
+        WsAction::BoardNew => {
+            let name = c
+                .with_ws(epoch, |ws, _| crate::boards::new_name(ws))
+                .ok_or(AppError::InvalidInput)??;
+            c.run_op(epoch, None, move |s, _, _| {
+                let root = s.root()?;
+                let entry = crate::boards::create(s, root, &name)?;
+                let board = crate::boards::open(s, entry)?;
+                Ok(on_ws(move |ws| {
+                    ws.inputs.remove(&WsField::BoardName);
+                    ws.go(Screen::Board(entry));
+                    ws.board = Some(board);
+                }))
+            })
+        }
+        WsAction::BoardRename => {
+            let (entry, name) = c
+                .with_ws(epoch, |ws, _| -> Result<_, AppError> {
+                    let entry = match ws.screen {
+                        Screen::Board(e) => e,
+                        _ => return Err(AppError::InvalidInput),
+                    };
+                    let name = ws.text(WsField::BoardName)?.trim().to_owned();
+                    if name.is_empty() {
+                        return Err(AppError::NameRequired);
+                    }
+                    Ok((entry, zeroize::Zeroizing::new(name)))
+                })
+                .ok_or(AppError::InvalidInput)??;
+            c.run_op(epoch, None, move |s, _, _| {
+                if s.entry_version_count(entry)? > 1 {
+                    return Err(AppError::Conflict);
+                }
+                let mut draft = s.edit_entry(entry)?;
+                draft.entry_mut().title =
+                    qv_core::Text::new(&name).map_err(|_| AppError::InvalidInput)?;
+                s.save_entry(draft)?;
+                Ok(on_ws(move |ws| {
+                    ws.inputs.remove(&WsField::BoardName);
+                    if let Some(b) = ws.board.as_mut().filter(|b| b.entry == entry) {
+                        b.title = name;
+                    }
+                    ws.notice = Some("Renamed.");
+                }))
+            })
+        }
+        // Applied in dispatch, never on the worker.
+        WsAction::Board(_) => Err(AppError::InvalidInput),
         WsAction::Search => c
             .with_ws(epoch, |ws, _| ws.searched = true)
             .ok_or(AppError::InvalidInput),
@@ -948,7 +1007,19 @@ pub(crate) fn run(
         WsAction::Delete(item) => c.run_op(epoch, None, move |s, _, _| {
             s.delete(item, matches!(item, qv_core::ItemHandle::Group(_)))?;
             Ok(on_ws(move |ws| {
-                ws.screen = ws.list_context();
+                // Tasks and boards stay in their spaces (0016 §3.3).
+                if ws
+                    .board
+                    .as_ref()
+                    .is_some_and(|b| qv_core::ItemHandle::Entry(b.entry) == item)
+                {
+                    ws.board = None;
+                }
+                ws.screen = match ws.screen {
+                    Screen::Tasks => Screen::Tasks,
+                    Screen::Boards | Screen::Board(_) => Screen::Boards,
+                    _ => ws.list_context(),
+                };
                 ws.notice = Some("Moved to the trash.");
                 ws.undo = Some(crate::workspace::Undo::Item(item));
             }))

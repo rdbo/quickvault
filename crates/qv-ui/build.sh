@@ -28,3 +28,4 @@ cp "$here/index.html" "$here/static/boot.js" "$dist/"
 for f in app.css app.js player.js capture.js capture-worklet.js; do
     cp "$repo/crates/qv-app/assets/$f" "$dist/"
 done
+cp -R "$repo/crates/qv-app/assets/cursors" "$dist/"

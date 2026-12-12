@@ -4,6 +4,7 @@
 //! It renders frames built in Rust and sends typed actions back; it holds
 //! only what the screen shows. The DOM, classes and ids are the ones
 //! `app.css`, `app.js` and `player.js` expect.
+mod board;
 mod bridge;
 mod capture;
 mod editor;
@@ -13,10 +14,11 @@ mod items;
 mod locked;
 mod pages;
 mod shell;
+mod tasks;
 
 use icons::{Icon, Logo, Svg};
 use leptos::prelude::*;
-use qv_ui_api::{Act, Body, Field, Frame, PageNav, Platform, Request, Secret, WindowOp};
+use qv_ui_api::{Act, Body, Field, Frame, PageNav, Platform, Request, Secret, Space, WindowOp};
 use wasm_bindgen::prelude::*;
 
 /// The page's handle on the current frame and the bridge.
@@ -92,6 +94,48 @@ impl Ui {
 
 pub(crate) fn ui() -> Ui {
     expect_context::<Ui>()
+}
+
+/// The current space and whether a form holds input (unlocked only).
+fn space_memos(u: Ui) -> (Memo<Space>, Memo<bool>) {
+    (
+        u.sel(Space::Vault, |f| match &f.body {
+            Body::Unlocked(s) => s.space,
+            _ => Space::Vault,
+        }),
+        u.sel(false, |f| match &f.body {
+            Body::Unlocked(s) => s.editing,
+            _ => false,
+        }),
+    )
+}
+
+/// Focuses a control by id once the current render has landed: dialogs
+/// mount their fields dynamically, where `autofocus` is not honoured.
+pub(crate) fn focus_soon(id: &'static str) {
+    request_animation_frame(move || {
+        focus(id);
+    });
+}
+
+/// Focuses a page control by id (the other spaces' search and add lines).
+fn focus(id: &str) -> bool {
+    match document()
+        .get_element_by_id(id)
+        .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok())
+    {
+        Some(el) => el.focus().is_ok(),
+        None => false,
+    }
+}
+
+/// The search box of a space other than the Vault (0016 §1.3).
+fn space_search(space: Space) -> Option<&'static str> {
+    match space {
+        Space::Vault => None,
+        Space::Tasks => Some("task-query"),
+        Space::Canvas => Some("board-query"),
+    }
 }
 
 /// The page's focused text, for key handling: a control keeps its keys.
@@ -189,6 +233,8 @@ fn TitleBar(palette: RwSignal<bool>) -> impl IntoView {
         return ().into_any();
     }
     let switcher = RwSignal::new(false);
+    let spaces = RwSignal::new(false);
+    let (space, editing) = space_memos(u);
     let unlocked = u.sel(false, |f| f.title.unlocked);
     let busy = u.sel(false, |f| f.title.busy);
     let ready = u.sel(false, |f| f.title.ready);
@@ -222,12 +268,27 @@ fn TitleBar(palette: RwSignal<bool>) -> impl IntoView {
                             <VaultSwitcher open=switcher/>
                         </Show>
                     </div>
+                    // The space button (0016 §2.1).
+                    <div class="pop-anchor" on:mousedown=stop on:dblclick=stop>
+                        <button class="space-btn" id="space-switch" title="Change space (Ctrl 1, 2, 3)" disabled=move || busy.get()
+                            aria-haspopup="menu" aria-expanded=move || if spaces.get() { "true" } else { "false" }
+                            on:click=move |_| spaces.update(|s| *s = !*s)>
+                            {move || view! { <Svg icon=shell::space_icon(space.get())/> }}
+                            <b>{move || space.get().label()}</b>
+                            <Svg icon=Icon::ChevronDown/>
+                        </button>
+                        <Show when=move || spaces.get() && !busy.get()>
+                            <shell::SpaceMenu open=spaces current=space editing tools=true class="below"/>
+                        </Show>
+                    </div>
                 }.into_any()
             } else {
                 view! { <div class="brand"><Logo class="logo-bar" small=true/><b>"QuickVault"</b></div> }.into_any()
             }}
             <div class="drag"></div>
-            <Show when=move || unlocked.get()>
+            // The command bar searches the Vault; Tasks and Canvas have their
+            // own search on the page (0016 §1.3), which Ctrl K focuses.
+            <Show when=move || unlocked.get() && space.get() == Space::Vault>
                 <button class="cmd" id="command-bar" disabled=move || busy.get() on:mousedown=stop
                     on:click=move |_| { palette.set(true); ui().act(Act::Ui(qv_ui_api::UiOp::Palette(true))); }>
                     <Svg icon=Icon::Search/><span>"Search or run a command"</span><kbd>"Ctrl K"</kbd>
@@ -296,6 +357,7 @@ fn Root() -> impl IntoView {
     });
     Effect::new(move |_| palette.set(shell_palette.get()));
     let seen = activity_reporter();
+    let (space, _) = space_memos(u);
     let keys = {
         let seen = seen.clone();
         move |e: web_sys::KeyboardEvent| {
@@ -303,6 +365,31 @@ fn Root() -> impl IntoView {
             let key = e.key();
             let ctrl = e.ctrl_key() || e.meta_key();
             let unlocked = kind.get_untracked() == Kind::Unlocked;
+            // Ctrl+1/2/3: the spaces (0016 §2.1).
+            if unlocked
+                && ctrl
+                && let Some(i) = ["1", "2", "3"].iter().position(|k| *k == key)
+            {
+                e.prevent_default();
+                ui().act(Act::Space(Space::ALL[i]));
+                return;
+            }
+            // In Tasks and Canvas, search and "new" are the page's own boxes.
+            if unlocked
+                && ctrl
+                && let Some(id) = space_search(space.get_untracked())
+            {
+                let target = match key.as_str() {
+                    "k" | "K" | "f" | "F" => Some(id),
+                    "n" | "N" if space.get_untracked() == Space::Tasks => Some("task-new"),
+                    _ => None,
+                };
+                if let Some(target) = target {
+                    e.prevent_default();
+                    focus(target);
+                    return;
+                }
+            }
             if unlocked && ctrl && matches!(key.as_str(), "k" | "K" | "f" | "F") {
                 palette.set(true);
                 ui().act(Act::Ui(qv_ui_api::UiOp::Palette(true)));

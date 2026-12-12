@@ -85,6 +85,12 @@ Other details:
   `assets/app.css`.
 - Shortcuts trigger only existing actions: Ctrl K command bar, Ctrl N new
   item, Ctrl L lock, Ctrl S save, Esc cancel or back. Esc never confirms.
+  Ctrl 1/2/3 switch spaces (0016); in Tasks and Canvas, Ctrl K focuses the
+  page's own search and Ctrl N the quick-add line. The whiteboard has its
+  own keys (V, H, P, R, O, D, L, A, T, E tools; Del; Ctrl Z/Y).
+- Spaces (plan 0080): Tasks (`src/tasks.rs`, `src/task_ops.rs`, page
+  `crates/qv-ui/src/tasks.rs`) and Canvas (`src/board.rs` scene model,
+  `src/boards.rs` open board and saving, page `crates/qv-ui/src/board.rs`).
 - Validation builds accept `QV_UI_SIZE=WxH` for layout screenshots
   ([examples](../../plans/0040-app-design/screenshots/)).
 

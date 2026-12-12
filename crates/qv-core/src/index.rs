@@ -91,6 +91,9 @@ pub(crate) enum ViewData {
 
 pub(crate) struct EntryMeta {
     pub(crate) group: RecordId,
+    /// The app space its lowercased type hint selects: a text-free class
+    /// (0004 §7.1, 0016 §1).
+    pub(crate) space: crate::paging::Space,
     pub(crate) deleted_at: Option<Timestamp>,
     pub(crate) delete_operation: Option<qv_model::DeleteOperationId>,
 }
@@ -115,6 +118,9 @@ impl Data {
         match view {
             ViewData::Entry(e) => Self::Entry(EntryMeta {
                 group: e.group,
+                space: crate::paging::space_of(&Zeroizing::new(
+                    e.type_hint.expose().to_lowercase(),
+                )),
                 deleted_at: e.deleted_at,
                 delete_operation: e.delete_operation,
             }),
@@ -709,8 +715,14 @@ impl Index {
             } else if info.status.live
                 && let Data::Entry(entry) = &info.data
             {
+                // Group counts are the Vault space's; Recovered is a repair
+                // list over every space (0016 §1.2).
                 match self.tree.place_entry(entry.group) {
-                    qv_model::EntryPlace::Group(group) => *counts.entry(group).or_default() += 1,
+                    qv_model::EntryPlace::Group(group) => {
+                        if entry.space == crate::paging::Space::Vault {
+                            *counts.entry(group).or_default() += 1;
+                        }
+                    }
                     qv_model::EntryPlace::Recovered => recovered += 1,
                 }
             }
