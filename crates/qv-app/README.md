@@ -133,7 +133,7 @@ prompt by itself at app start and on return to the foreground (not after a
 lock in the foreground); dismissing it leaves the password field. Quick unlock
 survives app restarts within one boot (plan 0045, 0002 §5.4): its hardware-key
 envelope, boot count, enrollment time and attempt counter are in
-`quick-unlock` in the private no-backup directory. A phone restart, seven days
+`quick-unlock` in the private no-backup directory. A phone restart, 30 days
 (including deep sleep), three failed attempts (lockouts or failed unwraps;
 dismissals do not count), a password change, rotation or an unreadable file
 require the master password again. Stale QuickVault aliases are deleted on

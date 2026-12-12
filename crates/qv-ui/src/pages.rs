@@ -620,7 +620,7 @@ fn quick_card(policy: Option<QuickPolicy>) -> impl IntoView {
     let enroll = |p: QuickPolicy| act(WsAct::EnrollQuick(p));
     let password =
         || view! { <Input field=WsField::Password label="Master password" kind=Kind::Secret/> };
-    let expiry = || view! { <p class="hint">"Restarting the phone, seven days, three failed attempts or a password change ask for the master password again."</p> };
+    let expiry = || view! { <p class="hint">"Restarting the phone, 30 days, three failed attempts or a password change ask for the master password again."</p> };
     // Each vault has its own (plan 0074): this card is this vault's only.
     match policy {
         None => view! {

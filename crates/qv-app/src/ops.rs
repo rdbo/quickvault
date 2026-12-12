@@ -1443,7 +1443,7 @@ pub(crate) fn run(
                     done => done?,
                 }
                 c.set_quick_off(false);
-                Ok(on_ws(|ws| { ws.inputs.clear(); ws.notice = Some("Quick unlock is on. A restart of the phone, seven days, three failed attempts or a password change ask for the master password again."); }))
+                Ok(on_ws(|ws| { ws.inputs.clear(); ws.notice = Some("Quick unlock is on. A restart of the phone, 30 days, three failed attempts or a password change ask for the master password again."); }))
             })
         }
         WsAction::DisableQuick => c.run_op(epoch, None, move |s, _, c| {

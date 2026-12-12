@@ -231,7 +231,8 @@ OS authentication before release. Exclude every quick slot, key handle and
 device-bound secret from exports, cloud backup and sync. Hardware-bound storage
 and exported keychain storage must not be presented as equivalent protections.
 
-5.4. Require the master password after reboot, seven-day maximum age by default,
+5.4. Require the master password after reboot, a thirty-day maximum age
+(owner, 2026-12-12, plan 0081; seven days before),
 three failed attempts, password change, rotation or loss of trusted local
 policy state. Keep policy state outside the replaceable vault and bind it to
 generation. Destroy old slots/handles after invalidation.
@@ -342,6 +343,8 @@ password guessing and device compromise are separate from vault encryption.
 
 ## Changelog
 
+- 2026-12-12: §5.4: quick unlock's maximum age is thirty days, up from
+  seven (owner request, plan 0081).
 - 2026-11-20: §5.1, §5.4: one quick-unlock enrollment per vault (at most
   16 per device), each with its own key, age and attempts; device-wide
   events still clear all (owner report, plan 0074).

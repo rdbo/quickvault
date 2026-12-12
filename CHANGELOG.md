@@ -7,6 +7,10 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-12-12: Changed (owner request, 0002 §5.4, plan 0081): quick unlock
+  (fingerprint) now lasts up to 30 days since it was turned on, up from
+  seven. A phone restart, three failed attempts or a password change still
+  ask for the master password. Existing enrollments get the longer limit.
 - 2026-12-12: Added (owner request, design delegated, spec 0016, plan
   0080): the app shows the vault as three spaces. **Vault** is the password
   manager as before; **Tasks** is a Kanban board (To do, Doing, Done; quick

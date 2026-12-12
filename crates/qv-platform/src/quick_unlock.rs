@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 /// Maximum lifetime since password-authenticated enrollment, never extended by use.
-pub const MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+pub const MAX_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// Maximum canonical phrase size; no arbitrary application payloads.
 pub const MAX_PLAINTEXT: usize = 1024;
 /// Maximum versioned native envelope, before any copy/allocation.
@@ -944,7 +944,7 @@ mod tests {
             b"test"
         );
         assert_eq!(d.deletes.load(Ordering::SeqCst), 0);
-        // Another boot, a clock that went back, or seven days: password.
+        // Another boot, a clock that went back, or thirty days: password.
         let stale = d.state.lock().unwrap().clone();
         for (count, uptime) in [
             (6, 60_000),
@@ -1105,7 +1105,7 @@ mod tests {
         assert!(os.binding(&a.vault).is_none() && os.binding(&b.vault) == Some(b));
         let os = AndroidKeystore::new(d.clone());
         assert!(os.binding(&a.vault).is_none() && os.binding(&b.vault) == Some(b));
-        // Seven days end each enrollment on its own; the file keeps the rest.
+        // Thirty days end each enrollment on its own; the file keeps the rest.
         os.enroll(a, QuickPolicy::Class3, &bytes(), cancel())
             .unwrap();
         os.slots
@@ -1133,7 +1133,7 @@ mod tests {
         os.enroll(vault(2), QuickPolicy::Class3, &bytes(), cancel())
             .unwrap();
         let both = d.state.lock().unwrap().clone();
-        // The first is seven days old; the second is not.
+        // The first is thirty days old; the second is not.
         set_boot(&d, 5, 1_000 + MAX_AGE.as_millis() as u64);
         d.retained.lock().unwrap().clear();
         let os = AndroidKeystore::new(d.clone());
