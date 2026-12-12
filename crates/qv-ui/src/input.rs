@@ -2,8 +2,9 @@
 
 //! Bounded inputs. Every keystroke moves the whole value to protected Rust
 //! storage. A controlled input shows Rust's value and replaces what is in
-//! the control only when that value is not what the user typed, so typing
-//! never races. A secret is never part of a frame's controlled values: Rust
+//! the control only when that value is none of the values typed that Rust
+//! has not shown back yet, and never while a keyboard composes a word, so
+//! a late frame never moves the caret or makes an IME commit twice. A secret is never part of a frame's controlled values: Rust
 //! puts one into an input only as a one-time fill (plan 0078).
 use crate::icons::{Icon, Svg};
 use crate::ui;
@@ -209,9 +210,45 @@ pub(crate) enum Kind {
     Multi,
 }
 
-/// The echo rule's state: what the user last typed.
+/// The echo rule's state: the values typed that Rust has not shown back
+/// yet, oldest first, and whether a keyboard is composing (IME).
 #[derive(Clone, Default)]
-struct Echo(Rc<RefCell<Option<String>>>);
+struct Echo {
+    typed: Rc<RefCell<std::collections::VecDeque<zeroize::Zeroizing<String>>>>,
+    composing: Rc<std::cell::Cell<bool>>,
+}
+
+/// The most typed values kept for the echo rule: a value Rust refused is
+/// never shown back, so the oldest give way.
+const ECHO_MAX: usize = 64;
+
+impl Echo {
+    /// Remembers a typed value until Rust shows it back.
+    fn typed(&self, v: &str) {
+        let mut t = self.typed.borrow_mut();
+        if t.len() == ECHO_MAX {
+            t.pop_front();
+        }
+        t.push_back(zeroize::Zeroizing::new(v.to_owned()));
+    }
+
+    /// Whether Rust's value `v` is the echo of something typed: then it and
+    /// everything typed before it are settled, and the control, which holds
+    /// newer typing, stays as it is. Anything else is Rust's own change.
+    fn echoes(&self, v: &str) -> bool {
+        let mut t = self.typed.borrow_mut();
+        match t.iter().position(|x| x.as_str() == v) {
+            Some(i) => {
+                t.drain(..=i);
+                true
+            }
+            None => {
+                t.clear();
+                false
+            }
+        }
+    }
+}
 
 /// One bounded workspace input. `value` makes it
 /// controlled.
@@ -307,11 +344,13 @@ pub(crate) fn Input(
         let echo = echo.clone();
         Effect::new(move |_| {
             let v = value.get();
-            let typed = echo.0.borrow().clone();
-            if typed.as_deref() == Some(v.as_str()) {
+            // A frame that only echoes earlier typing, or arrives while a
+            // keyboard composes a word, leaves the control alone: setting
+            // it would move the caret to the end, and an IME would commit
+            // its word again (typed text repeated at the end).
+            if echo.echoes(&v) || echo.composing.get() {
                 return;
             }
-            *echo.0.borrow_mut() = None;
             if let Some(el) = line.get_untracked()
                 && el.value() != v
             {
@@ -330,7 +369,7 @@ pub(crate) fn Input(
             typed.set_value(true);
             let v = event_target_value(&e);
             if controlled {
-                *echo.0.borrow_mut() = Some(v.clone());
+                echo.typed(&v);
             }
             ui().input(Field::Ws(field), &v);
             if rate {
@@ -339,12 +378,21 @@ pub(crate) fn Input(
         }
     };
     let aria = if bare { label.clone() } else { String::new() };
+    // While a keyboard composes a word (IME, phone keyboards' suggestions),
+    // Rust's frames do not touch the control.
+    let composing = echo.composing.clone();
+    let start = {
+        let c = composing.clone();
+        move |_| c.set(true)
+    };
+    let end = move |_| composing.set(false);
     let control = if kind == Kind::Multi {
         view! {
             <textarea node_ref=area id=id.clone() class=class maxlength=limit disabled=move || disabled.get()
                 autofocus=autofocus placeholder=placeholder spellcheck="false" autocomplete="off"
                 aria-label=aria data-qv-controlled=if controlled { "true" } else { "false" }
                 on:focus=move |_| typed.set_value(false) on:blur=move |_| typed.set_value(false)
+                on:compositionstart=start.clone() on:compositionend=end.clone()
                 prop:value=initial on:input=on_input></textarea>
         }
         .into_any()
@@ -356,6 +404,7 @@ pub(crate) fn Input(
                 placeholder=placeholder autocomplete="off" spellcheck="false" autocapitalize="off"
                 aria-label=aria data-qv-controlled=if controlled { "true" } else { "false" }
                 on:focus=move |_| typed.set_value(false) on:blur=move |_| typed.set_value(false)
+                on:compositionstart=start on:compositionend=end
                 prop:value=initial on:input=on_input/>
         }
         .into_any()
@@ -370,4 +419,38 @@ pub(crate) fn Input(
         return control;
     }
     view! { <div class="field"><label for=id>{label}</label>{control}</div> }.into_any()
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::Echo;
+
+    #[test]
+    fn late_echoes_of_typing_leave_the_control_alone() {
+        let e = Echo::default();
+        for v in ["a", "ab", "abc"] {
+            e.typed(v);
+        }
+        // Frames for "a" and "ab" arrive after "abc" was typed: both are
+        // echoes, so the control keeps "abc" and its caret.
+        assert!(e.echoes("a"));
+        assert!(e.echoes("ab"));
+        assert!(e.echoes("abc"));
+        // Rust's own change (a load, a clear) is not an echo.
+        assert!(!e.echoes("loaded"));
+        // Typing back to an earlier value still matches in order.
+        for v in ["x", "xy", "x"] {
+            e.typed(v);
+        }
+        assert!(e.echoes("x"));
+        assert!(e.echoes("xy"));
+        assert!(e.echoes("x"));
+        assert!(e.typed.borrow().is_empty());
+        // A refused value is never echoed; the list stays bounded.
+        for i in 0..200 {
+            e.typed(&i.to_string());
+        }
+        assert_eq!(e.typed.borrow().len(), super::ECHO_MAX);
+    }
 }

@@ -48,7 +48,7 @@ pub(crate) fn notes(body: Memo<Option<PageBody>>, busy: Memo<bool>) -> impl Into
         }
     };
     view! {
-        <div class="notes">
+        <div class="nspace">
             <div class="tasks-head notes-head">
                 <h1><Svg icon=Icon::Note/>"Notes"</h1>
                 <span class="count">{move || match total.get() { 0 => String::new(), 1 => "1 note".to_owned(), n => format!("{n} notes") }}</span>

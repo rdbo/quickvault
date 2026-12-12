@@ -603,6 +603,8 @@ pub enum WsAct {
     TaskSetColour(Option<u8>),
     TaskForEntry(Ref),
     TaskDelete,
+    /// Move the Done tasks shown to the trash (0016 §3.3).
+    TaskClearDone,
     BoardNew,
     BoardRename,
     Board(BoardOp),

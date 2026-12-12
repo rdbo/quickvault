@@ -135,6 +135,10 @@ that it shows the first 2,000 by that order.
   none), status, the linked item (open it, or unlink it) and delete. Saving
   is explicit; Escape or Back cancels.
 - *Delete* moves the task to the trash with Undo (0007 §2).
+- *Clear done*: the Done column's button moves the Done tasks it shows
+  (those the search and colour filter leave in it) to the trash in one
+  transaction, with one Undo for all (owner request, 2026-12-12; Open
+  Question 6).
 - *From an item*: an entry's page offers "Add a task", which creates a task
   linked to that entry and opens its details.
 - Filters: All, or one colour label (§3.5); a new task gets the colour
@@ -433,9 +437,8 @@ unlocked, and it is not kept in the searchable view cache (§7.2).
 3. Hiding a space the user does not use (a device preference).
 4. Exporting a board as an image.
 5. Remembering each space's last screen across switches, beyond §2.3.
-6. Clearing Done tasks: today they stay until deleted. Options: a "Clear
-   done" action that moves them to the Trash with Undo, or moving tasks
-   Done for some days to the Trash automatically.
+6. Clearing Done tasks automatically after some days (the button is §3.3,
+   owner request 2026-12-12).
 7. Naming colour labels (for example Red as "Work"): the names would need a
    vault-wide place to live, which entries alone do not give.
 8. Files: previewing PDFs (not rendered today, 0003 §6.4; the owner sees it
@@ -471,3 +474,6 @@ unlocked, and it is not kept in the searchable view cache (§7.2).
   0083): §1 and §2 name five spaces (Ctrl+5), §5.2 covers note text, new §7
   (notes hinted `memo`, cards, autosave, read-only notes, bounds), Open
   Questions 9–10.
+- 2026-12-12: Owner feedback: §3.3 *Clear done* moves the shown Done tasks
+  to the trash with one Undo; Open Question 6 keeps only automatic
+  clearing.

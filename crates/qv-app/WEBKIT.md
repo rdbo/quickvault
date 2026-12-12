@@ -314,6 +314,20 @@ Whenever a new WebKitGTK bug, workaround or limit is found, add an entry here
 - **On change:** check a video thumbnail on each engine; Android and
   Windows load the content with `crossorigin` so the canvas stays readable.
 
+### W19. A popover inside a scrolling toolbar is clipped to it
+
+- **Seen:** WebKitGTK, the Canvas toolbar at window widths up to 980 px,
+  where it scrolls sideways (`overflow-x:auto`). Its color and line panel,
+  a `position:fixed` child, showed only the part inside the toolbar's
+  strip. The owner's Android WebView drew it whole.
+- **Handling:** the panel is the board's child, beside the toolbar, not
+  inside it; on narrow screens it is a bottom sheet with a close button
+  and a backdrop. No engine workaround: nothing that can scroll holds a
+  popover (plan 0083).
+- **Code:** `crates/qv-ui/src/board.rs` (style panel),
+  `crates/qv-app/assets/app.css` (`.wb-style-pop`).
+- **On change:** open the panel at phone width on each engine.
+
 ## Testing method
 
 Real-engine checks run on a private X server, with a private D-Bus and

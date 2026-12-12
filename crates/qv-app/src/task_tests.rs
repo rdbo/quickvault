@@ -270,4 +270,48 @@ fn tasks_are_added_moved_edited_linked_filtered_and_deleted() {
             .shortcut(env.epoch(), crate::workspace::Shortcut::NewEntry)
     );
     assert_eq!(env.screen(), Screen::Tasks);
+
+    // Clear done (0016 §3.3): the Done tasks shown go to the trash
+    // together; the colour filter applies; one Undo brings them back.
+    let done = |env: &Env| -> Vec<_> {
+        rows(env)
+            .into_iter()
+            .filter(|r| r.status == TaskStatus::Done)
+            .map(|r| r.handle)
+            .collect()
+    };
+    for t in ["Pay rent", "Water plants", "Call plumber"] {
+        env.put(WsField::TaskNew, t);
+        env.act(WsAction::TaskAdd);
+    }
+    let rent = row(&env, "Pay rent").handle;
+    let plants = row(&env, "Water plants").handle;
+    let plumber = row(&env, "Call plumber").handle;
+    env.act(WsAction::TaskToggle(rent));
+    env.act(WsAction::TaskToggle(plants));
+    env.act(WsAction::TaskColour(rent, Some(0)));
+    let before = done(&env);
+    assert!(before.contains(&rent) && before.contains(&plants));
+    env.act(WsAction::TaskFilter(Some(0)));
+    env.act(WsAction::TaskClearDone);
+    assert_eq!(env.error(), None);
+    let after = done(&env);
+    assert!(!after.contains(&rent) && after.contains(&plants));
+    env.act(WsAction::TaskFilter(None));
+    env.act(WsAction::TaskClearDone);
+    assert!(done(&env).is_empty());
+    // Only "Water plants" was left in Done.
+    assert_eq!(env.notice(), Some("Moved the done task to the trash."));
+    assert_eq!(row(&env, "Call plumber").handle, plumber, "To do stays");
+    let undo = env.c.peek(env.epoch(), |ws| ws.undo.clone()).flatten();
+    let Some(undo @ crate::workspace::Undo::Entries(_)) = undo else {
+        panic!("a batch undo");
+    };
+    env.act(undo.action());
+    assert_eq!(done(&env).len(), after.len());
+    // Nothing done: nothing happens.
+    env.act(WsAction::TaskClearDone);
+    env.act(WsAction::TaskClearDone);
+    assert!(done(&env).is_empty());
+    assert_eq!(env.error(), None);
 }

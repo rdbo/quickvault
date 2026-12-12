@@ -169,6 +169,43 @@ pub(crate) fn run(c: &Controller, epoch: FormEpoch, action: WsAction) -> Result<
                 }))
             })
         }
+        WsAction::TaskClearDone => {
+            // The Done tasks the board shows: its search and colour filter
+            // apply (0016 §3.3).
+            let (query, colour) = c
+                .with_ws(epoch, |ws, _| -> Result<_, AppError> {
+                    if ws.screen != Screen::Tasks {
+                        return Err(AppError::InvalidInput);
+                    }
+                    Ok((
+                        zeroize::Zeroizing::new(ws.text(WsField::TaskQuery)?.to_owned()),
+                        ws.task_filter,
+                    ))
+                })
+                .ok_or(AppError::InvalidInput)??;
+            c.run_op(epoch, None, move |s, cancel, _| {
+                let (rows, _, _) = tasks::load(s, &query, cancel)?;
+                let done: Vec<EntryHandle> = rows
+                    .iter()
+                    .filter(|r| {
+                        r.status == TaskStatus::Done && (colour.is_none() || r.colour == colour)
+                    })
+                    .map(|r| r.handle)
+                    .collect();
+                if done.is_empty() {
+                    return Ok(on_ws(|_| {}));
+                }
+                s.delete_entries(&done)?;
+                Ok(on_ws(move |ws| {
+                    ws.notice = Some(if done.len() == 1 {
+                        "Moved the done task to the trash."
+                    } else {
+                        "Moved the done tasks to the trash."
+                    });
+                    ws.undo = Some(Undo::Entries(done));
+                }))
+            })
+        }
         _ => Err(AppError::InvalidInput),
     }
 }

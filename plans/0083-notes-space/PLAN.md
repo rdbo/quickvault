@@ -161,3 +161,20 @@ None.
   without UI features) failed on five Files items from plan 0082 used only
   by the page bridge; they now carry the same `cfg_attr(not(feature =
   "ui"), allow(dead_code))` as `page_read`.
+- 2026-12-12: Owner feedback round, owner-delegated details:
+  phone alignment (Notes' root class renamed `nspace`: `.notes` is the item
+  page's notes block; Tasks' 14 px header margins scoped to Tasks; every
+  space's phone page uses 20 px top and 16 px sides, search 44 px, so
+  titles and search boxes match the Vault list, measured under Xvfb);
+  the input echo rule (`crates/qv-ui/src/input.rs`: pending typed values
+  instead of the last one, no writes during IME composition; unit test);
+  Tasks *Clear done* (0016 §3.3 amended, Open Question 6 narrowed;
+  `WsAction::TaskClearDone`, test in `task_tests.rs`); Canvas tool
+  highlight on touch (hover styles only under `(hover:hover)`) and the
+  style panel (moved out of the toolbar, close button, backdrop, bottom
+  sheet; WEBKIT.md W19). Checks: fmt, SPDX, matrix; Clippy workspace,
+  qv-app desktop and validation, Windows GNU, Android `mobile`, qv-ui
+  wasm32; qv-app lib tests 171 passed, 1 ignored; qv-ui and qv-ui-api
+  tests pass; Xvfb checks of alignment, Clear and Undo, the panel's close
+  paths and fast typing mid-line. The Dev APK was not rebuilt after this
+  round.

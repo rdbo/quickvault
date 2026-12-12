@@ -1347,34 +1347,45 @@ pub(crate) fn board(body: Memo<Option<PageBody>>) -> impl IntoView {
                         on:click=move |_| style_open.update(|o| *o = !*o)>
                         <span class=move || format!("wb-swatch s{}", stroke.get())></span>
                     </button>
-                    <Show when=move || style_open.get()>
-                        <div class="menu pop wb-style-pop" role="dialog" aria-label="Color and line">
-                            <div class="label">"COLOR"</div>
-                            <div class="wb-colours">
-                                {(0u8..8).map(|i| view! {
-                                    <button class=move || format!("wb-swatch s{i}{}", if stroke.get() == i { " on" } else { "" })
-                                        aria-label=COLOURS[usize::from(i)] title=COLOURS[usize::from(i)]
-                                        on:click=move |_| restyle(Some(i), None, None)></button>
-                                }).collect_view()}
-                            </div>
-                            <div class="label">"FILL"</div>
-                            <div class="seg">
-                                <button class=move || if fill.get() == 0 { "on" } else { "" } on:click=move |_| restyle(None, Some(0), None)>"None"</button>
-                                <button class=move || if fill.get() != 0 { "on" } else { "" } on:click=move |_| restyle(None, Some(stroke.get_untracked() + 1), None)>"Tint"</button>
-                            </div>
-                            <div class="label">"LINE"</div>
-                            <div class="seg">
-                                {[(1u8, "Thin"), (2, "Medium"), (3, "Bold")].into_iter().map(|(w, l)| view! {
-                                    <button class=move || if width.get() == w { "on" } else { "" } on:click=move |_| restyle(None, None, Some(w))>{l}</button>
-                                }).collect_view()}
-                            </div>
-                        </div>
-                    </Show>
                 </div>
                 // Always there, so the toolbar never shifts as the selection changes.
                 <button class="danger" aria-label="Delete selected" title="Delete (Del)"
                     disabled=move || selection.with(Vec::is_empty) || locked() on:click=move |_| remove_selected()><Svg icon=Icon::Trash/></button>
             </div>
+            // Outside the toolbar, which scrolls on narrow screens: a panel
+            // inside it is clipped there (WEBKIT.md W19).
+            <Show when=move || style_open.get()>
+                // Tapping outside closes the panel without drawing;
+                // so does its × (phones have no other way out).
+                <button class="pop-scrim" aria-label="Close" tabindex="-1" on:click=move |_| style_open.set(false)></button>
+                <div class="menu wb-style-pop" role="dialog" aria-label="Color and line"
+                    on:keydown=move |e: web_sys::KeyboardEvent| { if e.key() == "Escape" { e.stop_propagation(); style_open.set(false); } }>
+                    <div class="wb-style-head">
+                        <div class="label">"COLOR"</div>
+                        <button class="icon-btn wb-style-close" aria-label="Close" title="Close" on:click=move |_| style_open.set(false)>
+                            <Svg icon=Icon::Close/>
+                        </button>
+                    </div>
+                    <div class="wb-colours">
+                        {(0u8..8).map(|i| view! {
+                            <button class=move || format!("wb-swatch s{i}{}", if stroke.get() == i { " on" } else { "" })
+                                aria-label=COLOURS[usize::from(i)] title=COLOURS[usize::from(i)]
+                                on:click=move |_| restyle(Some(i), None, None)></button>
+                        }).collect_view()}
+                    </div>
+                    <div class="label">"FILL"</div>
+                    <div class="seg">
+                        <button class=move || if fill.get() == 0 { "on" } else { "" } on:click=move |_| restyle(None, Some(0), None)>"None"</button>
+                        <button class=move || if fill.get() != 0 { "on" } else { "" } on:click=move |_| restyle(None, Some(stroke.get_untracked() + 1), None)>"Tint"</button>
+                    </div>
+                    <div class="label">"LINE"</div>
+                    <div class="seg">
+                        {[(1u8, "Thin"), (2, "Medium"), (3, "Bold")].into_iter().map(|(w, l)| view! {
+                            <button class=move || if width.get() == w { "on" } else { "" } on:click=move |_| restyle(None, None, Some(w))>{l}</button>
+                        }).collect_view()}
+                    </div>
+                </div>
+            </Show>
             {move || text_at.get().map(|(x, y, edit)| text_sheet(x, y, edit, text_at, base, send))}
             {move || picker_open.get().then(|| {
                 crate::focus_soon("palette-input");

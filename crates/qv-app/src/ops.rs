@@ -355,7 +355,8 @@ pub(crate) fn run(
         | WsAction::TaskColour(..)
         | WsAction::TaskSetColour(_)
         | WsAction::TaskForEntry(_)
-        | WsAction::TaskDelete => crate::task_ops::run(c, epoch, action),
+        | WsAction::TaskDelete
+        | WsAction::TaskClearDone => crate::task_ops::run(c, epoch, action),
         WsAction::FolderNew
         | WsAction::FileAdd(_)
         | WsAction::FileRename(_)

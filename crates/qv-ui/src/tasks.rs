@@ -430,7 +430,16 @@ pub(crate) fn tasks(body: Memo<Option<PageBody>>, busy: Memo<bool>) -> impl Into
                     view! {
                         <section class=move || if over.get() == Some(status) && drag.with(|d| d.as_ref().is_some_and(|d| d.live && d.from != status)) { format!("task-col {cls} over") } else { format!("task-col {cls}") }
                             data-col=cls aria-label=status_label(status)>
-                            <header><span class="cdot"></span><b>{col.label.clone()}</b><span class="count">{count.to_string()}</span></header>
+                            <header>
+                                <span class="cdot"></span><b>{col.label.clone()}</b><span class="count">{count.to_string()}</span>
+                                // Done tasks go to the trash together, with one Undo (0016 §3.3).
+                                {(status == TaskStatus::Done && count > 0).then(|| view! {
+                                    <button class="btn subtle task-clear" id="task-clear-done" title="Move the done tasks shown to the trash"
+                                        disabled=move || busy.get() on:click=move |_| ws(WsAct::TaskClearDone)>
+                                        <Svg icon=Icon::Trash/>"Clear"
+                                    </button>
+                                })}
+                            </header>
                             <div class="task-cards">
                                 {col.cards.into_iter().map(|card| card_view(card, status, Ctl { busy, menu, drag, over, hold, pending })).collect_view()}
                                 {(count == 0).then(|| view! {
@@ -500,14 +509,15 @@ fn card_view(card: TaskCard, status: TaskStatus, ctl: Ctl) -> impl IntoView {
             if busy.get_untracked() || e.button() != 0 {
                 return;
             }
-            // Controls inside the card keep their own clicks.
+            // Controls inside the card keep their own clicks, the menu's
+            // backdrop too: a tap that closes the menu never opens the task.
             let target = e
                 .target()
                 .and_then(|t| t.dyn_into::<web_sys::Element>().ok());
             if target
                 .as_ref()
                 .and_then(|t| {
-                    t.closest("button.check, button.task-more, .task-link, .task-menu")
+                    t.closest("button.check, .task-link, .pop-anchor")
                         .ok()
                         .flatten()
                 })
@@ -660,7 +670,10 @@ fn card_view(card: TaskCard, status: TaskStatus, ctl: Ctl) -> impl IntoView {
                     </span>
                 })}
             </div>
-            <div class="pop-anchor">
+            <div class="pop-anchor" on:keydown=|e: web_sys::KeyboardEvent| {
+                // Enter or Space on a menu item is the item's, not the card's.
+                if matches!(e.key().as_str(), "Enter" | " ") { e.stop_propagation(); }
+            }>
                 <button class="task-more icon-btn" aria-label="Task menu" aria-haspopup="menu" disabled=move || busy.get()
                     on:click=move |_| menu.update(|m| *m = if *m == Some(id) { None } else { Some(id) })>
                     <Svg icon=Icon::More/>

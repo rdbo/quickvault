@@ -1303,6 +1303,9 @@ html.qv-cover .qv{visibility:hidden}
 .task-col.over{border-color:var(--accent);background:var(--soft)}
 .task-col header{display:flex;align-items:center;gap:8px;padding:12px 14px 8px;font-size:13px}
 .task-col header .count{color:var(--text3);font-weight:500;font-size:12px}
+.task-col header .task-clear{margin:-6px -6px -6px auto;height:28px;padding:0 9px;gap:5px;font-size:12px;color:var(--text2)}
+.task-col header .task-clear .ico{width:13px;height:13px}
+@media (hover:hover){.task-col header .task-clear:hover:enabled{color:var(--danger)}}
 .cdot{width:8px;height:8px;border-radius:50%;background:var(--text3);flex:none}
 .task-col.doing .cdot{background:var(--warn)}
 .task-col.done .cdot{background:var(--accent)}
@@ -1355,17 +1358,19 @@ html.qv-cover .qv{visibility:hidden}
 .task-sheet .actions .left{margin-right:auto}
 .task-sheet .seg{width:100%}
 @container app (max-width: 640px){
-  .page-inner:has(>.tasks){padding:10px 0 0}
-  .tasks-head,.task-chips,.task-add{margin:0 14px}
+  /* Every space keeps the Vault list's 16 px gutter and title height on
+     phones, so switching spaces never shifts the header. */
+  .page-inner:has(>.tasks){padding:20px 0 0}
+  .tasks>.tasks-head,.tasks>.task-chips,.tasks>.task-add{margin:0 16px}
   .tasks-head h1{font-size:28px;font-weight:700;letter-spacing:-.02em}
   .tasks-head h1 .ico{display:none}
   /* The search takes its own full-width row under the title, so its
      placeholder never clips with large system text. */
-  .tasks-head{flex-wrap:wrap;row-gap:10px}
-  .filter.tasks-search{flex:1 0 100%;width:auto;min-width:0;height:40px}
+  .tasks-head{flex-wrap:wrap;row-gap:18px}
+  .filter.tasks-search{flex:1 0 100%;width:auto;min-width:0;height:44px}
   .task-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .task-chips .chip{flex:none}
-  .task-cols{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;padding:0 14px 12px;scrollbar-width:none}
+  .task-cols{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;padding:0 16px 12px;scrollbar-width:none}
   .task-col{flex:0 0 86%;scroll-snap-align:center}
   .icon-btn.task-more{width:34px;height:34px;opacity:1}
   .task-card .check{width:24px;height:24px}
@@ -1424,19 +1429,24 @@ html.qv-cover .qv{visibility:hidden}
 .wb-tools{position:absolute;top:10px;left:0;right:0;margin:0 auto;width:max-content;max-width:calc(100% - 24px);display:flex;align-items:center;gap:2px;padding:4px;
   border-radius:13px;border:1px solid var(--line);background:var(--panel);box-shadow:var(--pop);z-index:4}
 .wb-tools>button,.wb-style{width:36px;height:36px;border:0;border-radius:10px;background:none;color:var(--text2);display:grid;place-items:center;flex:none;transition:background .15s,color .15s}
-.wb-tools>button:hover:enabled,.wb-style:hover{background:var(--raised);color:var(--text)}
-.wb-tools>button.on{background:var(--accent);color:var(--ink)}
+/* Hover only where there is one: a touch screen keeps the last tapped
+   button "hovered", which hid the chosen tool's highlight until the next
+   touch elsewhere. The chosen tool always shows. */
+@media (hover:hover){.wb-tools>button:hover:enabled,.wb-style:hover{background:var(--raised);color:var(--text)}}
+.wb-tools>button.on,.wb-tools>button.on:hover{background:var(--accent);color:var(--ink)}
 .wb-tools>button.danger{color:var(--danger)}
 .wb-tools>button:disabled{opacity:.35}
 .wb-sep{width:1px;height:22px;background:var(--line);margin:0 4px;flex:none}
 .wb-swatch{display:block;width:18px;height:18px;border-radius:50%;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--line);background:var(--c0);padding:0}
 .wb-swatch.s1{background:var(--c1)}.wb-swatch.s2{background:var(--c2)}.wb-swatch.s3{background:var(--c3)}.wb-swatch.s4{background:var(--c4)}
 .wb-swatch.s5{background:var(--c5)}.wb-swatch.s6{background:var(--c6)}.wb-swatch.s7{background:var(--c7)}
-.menu.pop.wb-style-pop{left:auto;right:-4px;top:calc(100% + 10px);min-width:0;width:280px;padding:6px}
+.menu.wb-style-pop{left:0;right:0;margin:0 auto;top:60px;min-width:0;width:280px;padding:6px;z-index:31}
 .wb-colours{display:grid;grid-template-columns:repeat(8,24px);gap:6px;padding:6px 8px 8px}
 .wb-colours .wb-swatch{width:24px;height:24px}
 .wb-colours .wb-swatch.on{box-shadow:0 0 0 2px var(--accent)}
 .wb-style-pop .seg{margin:4px 6px 8px}
+.wb-style-head{display:flex;align-items:center;justify-content:space-between}
+.icon-btn.wb-style-close{width:30px;height:30px;margin:2px 2px 0 0}
 .wb-banner{position:absolute;top:58px;left:0;right:0;margin:0 auto;width:max-content;max-width:min(600px,calc(100% - 24px));z-index:3}
 /* Elements: colour, fill and width are classes (no inline styles). */
 .wb-svg .bs{stroke:var(--c0);color:var(--c0)}
@@ -1463,7 +1473,8 @@ html.qv-cover .qv{visibility:hidden}
 .wb-marquee{fill:var(--soft);stroke:var(--accent);pointer-events:none}
 @container app (max-width: 980px){
   .wb-tools{top:auto;bottom:14px;overflow-x:auto;scrollbar-width:none}
-  .menu.pop.wb-style-pop{position:fixed;top:auto;left:12px;right:12px;bottom:76px;width:auto}
+  /* A bottom sheet over the toolbar, left by its × or the backdrop. */
+  .menu.wb-style-pop{top:auto;left:12px;right:12px;bottom:10px;width:auto;max-width:420px}
   .wb-title{max-width:45%}
 }
 @container app (max-width: 640px){
@@ -1472,7 +1483,7 @@ html.qv-cover .qv{visibility:hidden}
   .wb-state{display:none}
   .wb-zoom button:not(:nth-child(2)){display:none}
   .board-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .page-inner:has(>.boards){padding:10px 14px 24px}
+  .page-inner:has(>.boards){padding:20px 16px 24px}
   .boards .tasks-head h1{font-size:28px;font-weight:700;letter-spacing:-.02em}
   .boards .tasks-head h1 .ico{display:none}
   .board-thumb{height:84px}
@@ -1536,7 +1547,7 @@ html.qv-cover .qv{visibility:hidden}
    invisible, under the page. */
 .thumb-maker{position:fixed;right:0;bottom:0;width:64px;height:36px;opacity:.01;pointer-events:none;z-index:-1}
 @container app (max-width: 640px){
-  .page-inner:has(>.fspace){padding:10px 14px 24px}
+  .page-inner:has(>.fspace){padding:20px 16px 24px}
   .fspace .tasks-head h1{font-size:28px;font-weight:700;letter-spacing:-.02em}
   .fspace .tasks-head h1 .ico{display:none}
   .file-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -1551,8 +1562,8 @@ html.qv-cover .qv{visibility:hidden}
 }
 
 /* The Notes space: cards and the note page (0016 §7). */
-.page-inner:has(>.notes){max-width:1100px}
-.notes{display:flex;flex-direction:column;gap:12px}
+.page-inner:has(>.nspace){max-width:1100px}
+.nspace{display:flex;flex-direction:column;gap:12px}
 .filter.notes-search{margin:0;width:min(280px,45%)}
 .filter.notes-search:focus-within{box-shadow:0 0 0 2px var(--accent)}
 .qv .notes-search input:focus-visible{outline:none}
@@ -1603,12 +1614,11 @@ html.qv-cover .qv{visibility:hidden}
 .note-ro-title{margin:4px 0;font-size:22px;overflow-wrap:anywhere}
 .note-ro{flex:1;min-height:0;overflow:auto;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:15px;line-height:1.6}
 @container app (max-width: 640px){
-  .page-inner:has(>.notes){padding:10px 14px 24px}
-  .notes .tasks-head{margin:0}
-  .notes .tasks-head h1{font-size:28px;font-weight:700;letter-spacing:-.02em}
-  .notes .tasks-head h1 .ico{display:none}
-  .notes-head{flex-wrap:wrap;row-gap:10px}
-  .filter.notes-search{order:3;flex:1 0 100%;width:auto;min-width:0;height:40px}
+  .page-inner:has(>.nspace){padding:20px 16px 24px}
+  .nspace .tasks-head h1{font-size:28px;font-weight:700;letter-spacing:-.02em}
+  .nspace .tasks-head h1 .ico{display:none}
+  .notes-head{flex-wrap:wrap;row-gap:18px}
+  .filter.notes-search{order:3;flex:1 0 100%;width:auto;min-width:0;height:44px}
   .note-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .note-card{min-height:84px;padding:10px 6px 6px 12px}
   .note-start{-webkit-line-clamp:6}

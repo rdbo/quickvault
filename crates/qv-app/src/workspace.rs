@@ -625,6 +625,8 @@ pub enum WsAction {
     TaskForEntry(EntryHandle),
     /// Move the form's task to the trash (Undo).
     TaskDelete,
+    /// Move the Done tasks the board shows to the trash, one Undo for all.
+    TaskClearDone,
     /// A new board named by the name input, opened at once.
     BoardNew,
     /// Rename the open board from the name input.

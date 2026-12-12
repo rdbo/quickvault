@@ -7,6 +7,20 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-12-12: Owner feedback (plan 0083). Added: Tasks' Done column has a
+  **Clear** button that moves the Done tasks shown to the trash, with one
+  Undo (spec 0016 §3.3). Fixed: typing in a field could jump the caret to
+  the end, and phone keyboards could repeat the word being typed, when a
+  late frame echoed an older value; the page now ignores echoes of
+  anything still being typed and never rewrites a field while a keyboard
+  composes. On phones every space keeps the Vault's 16 px gutter, title
+  height and search box (the Notes page had inherited the item page's
+  notes padding from a shared class name). Canvas: the chosen tool shows
+  as chosen at once on touch screens (a tapped button kept a hover look),
+  and the color and line panel has a close button and a backdrop, sits
+  outside the scrolling toolbar (it was clipped there in WebKitGTK,
+  WEBKIT.md W19), and is a bottom sheet on narrow screens.
+
 - 2026-12-12: Added (owner request, design delegated, spec 0016 §7, plan
   0083): a fifth space, **Notes**. Notes show as cards (title, the start
   of the text, color, pin, date), pinned first, newest change first;
