@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The Tasks space (0016 §3): three columns of cards, quick add, group
-//! filters, drag between columns (pointer events: the engines' HTML drag
+//! The Tasks space (0016 §3): three columns of cards, quick add, colour
+//! labels and their filters, drag between columns (pointer events: the engines' HTML drag
 //! and drop is uneven), a card menu for the same moves, and the details
 //! sheet. Cards, columns and the form come from the frame; the page keeps
 //! only the drag in progress and which menu is open.
@@ -13,6 +13,45 @@ use qv_ui_api::{
     Act, Field, PageBody, Ref, Screen, TaskCard, TaskForm, TaskStatus, Tasks, WsAct, WsField,
 };
 use wasm_bindgen::JsCast;
+
+/// The colours' names, by index (the app's 12 hues, 30° apart).
+const COLOUR_NAMES: [&str; 12] = [
+    "Red", "Orange", "Yellow", "Lime", "Green", "Mint", "Teal", "Sky", "Blue", "Violet", "Magenta",
+    "Pink",
+];
+/// The colours offered as labels: well apart, so they read at a glance.
+const LABELS: [u8; 8] = [0, 1, 2, 4, 6, 8, 9, 11];
+
+fn colour_name(n: u8) -> &'static str {
+    COLOUR_NAMES[usize::from(n) % 12]
+}
+
+/// "No color" and the label colours; `pick` gets the choice.
+fn swatch_row(
+    current: impl Fn() -> Option<u8> + Copy + Send + Sync + 'static,
+    busy: Memo<bool>,
+    pick: impl Fn(Option<u8>) + Copy + Send + Sync + 'static,
+) -> impl IntoView {
+    let choices = std::iter::once(None).chain(LABELS.into_iter().map(Some));
+    view! {
+        <div class="task-swatches" role="group" aria-label="Color">
+            {choices.map(|c| {
+                let class = match c {
+                    Some(n) => format!("swatch {}", crate::editor::hue_class(n)),
+                    None => "swatch none".to_owned(),
+                };
+                let label = c.map_or("No color", colour_name);
+                view! {
+                    <button class=move || if current() == c { format!("{class} on") } else { class.clone() } title=label aria-label=label
+                        aria-pressed=move || if current() == c { "true" } else { "false" }
+                        disabled=move || busy.get() on:click=move |_| pick(c)>
+                        {c.is_none().then(|| view! { <Svg icon=Icon::Close/> })}
+                    </button>
+                }
+            }).collect_view()}
+        </div>
+    }
+}
 
 /// Today's local date, `YYYY-MM-DD` (due dates are calendar dates).
 fn today() -> String {
@@ -257,19 +296,28 @@ pub(crate) fn tasks(body: Memo<Option<PageBody>>, busy: Memo<bool>) -> impl Into
                     <Input field=WsField::TaskQuery label="Find a task" kind=Kind::Line bare=true value=query placeholder="Find a task"/>
                 </label>
             </div>
-            <div class="subgroups task-chips" role="group" aria-label="Groups">
-                {move || chips.get().into_iter().map(|c| {
-                    let group = c.group;
-                    let class = if c.on { "chip on" } else { "chip" };
-                    view! {
-                        <button class=format!("{class} {}", c.hue) aria-pressed=if c.on { "true" } else { "false" }
-                            disabled=move || busy.get() on:click=move |_| ws(WsAct::TaskFilter(group))>
-                            {group.is_some().then(|| view! { <span class="dot"></span> })}
-                            {c.name.to_string()}
-                        </button>
-                    }
-                }).collect_view()}
-            </div>
+            // Colour filters, once a task has a colour.
+            <Show when=move || chips.with(|c| c.len() > 1)>
+                <div class="subgroups task-chips" role="group" aria-label="Colors">
+                    {move || chips.get().into_iter().map(|c| {
+                        let colour = c.colour;
+                        let class = match (colour, c.on) {
+                            (Some(n), true) => format!("chip on {}", crate::editor::hue_class(n)),
+                            (Some(n), false) => format!("chip {}", crate::editor::hue_class(n)),
+                            (None, true) => "chip on".to_owned(),
+                            (None, false) => "chip".to_owned(),
+                        };
+                        view! {
+                            <button class=class aria-pressed=if c.on { "true" } else { "false" }
+                                disabled=move || busy.get() on:click=move |_| ws(WsAct::TaskFilter(if c.on { None } else { colour }))>
+                                {colour.is_some().then(|| view! { <span class="dot"></span> })}
+                                {colour.map_or("All", colour_name)}
+                                <span class="n">{c.count.to_string()}</span>
+                            </button>
+                        }
+                    }).collect_view()}
+                </div>
+            </Show>
             <form class="task-add" on:submit=move |e: web_sys::SubmitEvent| { e.prevent_default(); add(); }>
                 <Svg icon=Icon::Plus/>
                 <Input field=WsField::TaskNew label="Add a task" kind=Kind::Line bare=true value=draft placeholder="Add a task, then press Enter"/>
@@ -470,9 +518,13 @@ fn card_view(card: TaskCard, status: TaskStatus, ctl: Ctl) -> impl IntoView {
         }
     };
     let dragging = move || drag.with(|d| d.as_ref().is_some_and(|d| d.card == id && d.live));
+    let colour = card.colour;
     let class = format!(
-        "task-card {}{}",
-        card.hue,
+        "task-card{}{}",
+        colour.map_or(String::new(), |n| format!(
+            " labelled {}",
+            crate::editor::hue_class(n)
+        )),
         if card.conflict { " conflict" } else { "" }
     );
     view! {
@@ -512,6 +564,9 @@ fn card_view(card: TaskCard, status: TaskStatus, ctl: Ctl) -> impl IntoView {
                 <Show when=move || menu.get() == Some(id)>
                     <button class="pop-scrim" aria-label="Close menu" tabindex="-1" on:click=move |_| menu.set(None)></button>
                     <div class="menu pop task-menu" role="menu">
+                        <div class="label">"COLOR"</div>
+                        {swatch_row(move || colour, busy, move |c| { menu.set(None); ws(WsAct::TaskColour(id, c)); })}
+                        <hr/>
                         {[TaskStatus::Todo, TaskStatus::Doing, TaskStatus::Done].into_iter().filter(|s| *s != status).map(|to| view! {
                             <button class="mi" role="menuitem" on:click=move |_| { menu.set(None); pending.moved(id, to); }>
                                 <Svg icon=Icon::Right/>{format!("Move to {}", status_label(to))}
@@ -542,6 +597,7 @@ fn form_view(form: Memo<Option<TaskForm>>, busy: Memo<bool>) -> impl IntoView {
     let due =
         Memo::new(move |_| form.with(|f| f.as_ref().map(|f| f.due.clone()).unwrap_or_default()));
     let link = Memo::new(move |_| form.with(|f| f.as_ref().and_then(|f| f.link.clone())));
+    let colour = Memo::new(move |_| form.with(|f| f.as_ref().and_then(|f| f.colour)));
     let new = form.with_untracked(|f| f.as_ref().is_some_and(|f| f.new));
     if new {
         crate::focus_soon("task-title");
@@ -586,6 +642,10 @@ fn form_view(form: Memo<Option<TaskForm>>, busy: Memo<bool>) -> impl IntoView {
                             }>"No date"</button>
                         </Show>
                     </div>
+                </div>
+                <div class="field">
+                    <label>"Color"</label>
+                    {swatch_row(move || colour.get(), busy, |c| ws(WsAct::TaskSetColour(c)))}
                 </div>
                 <Input field=WsField::TaskNotes label="Details" kind=Kind::Multi value=notes placeholder="Optional"/>
                 {move || link.get().map(|l| {

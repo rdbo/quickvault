@@ -24,25 +24,25 @@ fn edit(s: &Session, task: EntryHandle) -> Result<qv_core::EntryDraft, AppError>
 pub(crate) fn run(c: &Controller, epoch: FormEpoch, action: WsAction) -> Result<(), AppError> {
     match action {
         WsAction::TaskAdd => {
-            let (title, group) = c
-                .with_ws(epoch, |ws, s| -> Result<_, AppError> {
+            // Tasks are not filed in groups (0016 §1.4): a new one goes to
+            // the root, in the colour shown.
+            let (title, colour) = c
+                .with_ws(epoch, |ws, _| -> Result<_, AppError> {
                     if ws.screen != Screen::Tasks {
                         return Err(AppError::InvalidInput);
                     }
                     let title =
                         zeroize::Zeroizing::new(ws.text(WsField::TaskNew)?.trim().to_owned());
-                    let group = match ws.task_filter {
-                        Some(g) => g,
-                        None => s.root()?,
-                    };
-                    Ok((title, group))
+                    Ok((title, ws.task_filter))
                 })
                 .ok_or(AppError::InvalidInput)??;
             if title.is_empty() {
                 return Ok(());
             }
             c.run_op(epoch, None, move |s, _, _| {
-                let draft = tasks::new_task(s, group, &title, None)?;
+                let root = s.root()?;
+                let mut draft = tasks::new_task(s, root, &title, None)?;
+                tasks::set_colour(&mut draft, colour)?;
                 s.save_entry(draft)?;
                 Ok(on_ws(|ws| {
                     ws.inputs.remove(&WsField::TaskNew);
@@ -57,6 +57,20 @@ pub(crate) fn run(c: &Controller, epoch: FormEpoch, action: WsAction) -> Result<
             }
             Ok(on_ws(|_| {}))
         }),
+        WsAction::TaskColour(task, colour) => c.run_op(epoch, None, move |s, _, _| {
+            let mut draft = edit(s, task)?;
+            if tasks::colour_of(&draft) != colour {
+                tasks::set_colour(&mut draft, colour)?;
+                s.save_entry(draft)?;
+            }
+            Ok(on_ws(|_| {}))
+        }),
+        WsAction::TaskSetColour(colour) => c
+            .with_ws(epoch, |ws, _| -> Result<(), AppError> {
+                let form = ws.task_form.as_mut().ok_or(AppError::InvalidInput)?;
+                tasks::set_colour(&mut form.draft, colour)
+            })
+            .ok_or(AppError::InvalidInput)?,
         WsAction::TaskToggle(task) => c.run_op(epoch, None, move |s, _, _| {
             let mut draft = edit(s, task)?;
             let to = if tasks::status_of(&draft) == TaskStatus::Done {
@@ -88,12 +102,8 @@ pub(crate) fn run(c: &Controller, epoch: FormEpoch, action: WsAction) -> Result<
                 if ws.screen != Screen::Entry(entry) {
                     return Err(AppError::InvalidInput);
                 }
-                let detail = s.entry(entry)?;
-                let group = match detail.group {
-                    Some(g) => g,
-                    None => s.root()?,
-                };
-                let draft = tasks::new_task(s, group, "", Some(&entry.id_hex()))?;
+                s.entry(entry)?;
+                let draft = tasks::new_task(s, s.root()?, "", Some(&entry.id_hex()))?;
                 ws.task_form = Some(TaskForm {
                     draft,
                     task: None,
@@ -115,8 +125,8 @@ pub(crate) fn run(c: &Controller, epoch: FormEpoch, action: WsAction) -> Result<
                 Ok(tasks::set_link(&mut form.draft, None)?)
             })
             .ok_or(AppError::InvalidInput)?,
-        WsAction::TaskFilter(group) => c
-            .with_ws(epoch, |ws, _| ws.task_filter = group)
+        WsAction::TaskFilter(colour) => c
+            .with_ws(epoch, |ws, _| ws.task_filter = colour)
             .ok_or(AppError::InvalidInput),
         WsAction::TaskSave => {
             let form = c

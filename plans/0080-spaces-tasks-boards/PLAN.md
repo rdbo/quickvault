@@ -396,6 +396,15 @@ show a fixed notice. Nothing echoes vault text into errors or logs.
   them, easing toward the pointer, a finer simplification) and drawn as a
   filled, tapered outline. Rendering only: the scene format is unchanged.
   Clearing Done tasks became 0016 Open Question 6.
+- 2026-12-12: Owner feedback, second round (spec 0016 amended): tasks and
+  boards leave groups (§1.4: root group, no group filter; a group holding
+  any asks before deletion); colour labels replace group filters (§3.5:
+  the entry's colour token, eight offered hues, filter chips for colours in
+  use, a bar on labelled cards); every whiteboard tool has its own cursor
+  (select, move, hand, grabbing, text added); vault-wide pages show beside
+  the space button, which leads back (§2.4, "Tasks › Trash"). The label
+  set and the navigation design are owner-delegated. Named labels became
+  Open Question 7.
 
 ## Execution log
 
@@ -471,3 +480,24 @@ show a fixed notice. Nothing echoes vault text into errors or logs.
   boards; `task_tests.rs` covers it (`cargo test -p qv-app --features
   desktop task_tests`: passed). Owner is weighing whether groups stay
   shared across spaces (0016 §1.4); undecided.
+- 2026-12-12: Second feedback round implemented: `tasks.rs`
+  (`colour_of`, `set_colour`; `load` without a group), `task_ops.rs`
+  (`TaskColour`, `TaskSetColour`, colour filter, new tasks in the root),
+  `page_read.rs`, bridge `pages.rs` (colour chips, filtering), `shell.rs`
+  (`away`), qv-ui-api (`TaskChip`/`TaskCard`/`TaskForm` colour,
+  `Shell.away`, acts), qv-ui `tasks.rs` (swatches, chips, card bar),
+  `lib.rs` (back button and crumb), `board.rs` (`moving` cursor class),
+  cursors, `app.css`. Checked under Xvfb: colouring from the card menu and
+  the details sheet, chips with counts, filtering, Tasks → Trash → back,
+  each new cursor read back from the X server. Gates: `check-spdx`, `cargo
+  fmt --check`, workspace Clippy, qv-app Clippy `--features validation`,
+  qv-ui wasm32 Clippy, `build.sh`, `cargo test -p qv-ui -p qv-ui-api`,
+  `cargo test -p qv-app --features desktop -- task_ boards_
+  workspace_tests` (37 passed), `check-matrix`: all pass. Not rerun: the
+  full workspace `cargo test` and the validation tests (owner asked not to
+  run full tests now).
+- 2026-12-12: Owner feedback (screenshot): the "← Tasks" pill beside a bold
+  "› Trash" looked awkward. The away bar is now one breadcrumb capsule,
+  "Tasks › Trash", with equal weights; the space segment highlights on
+  hover and its icon turns into a back arrow (0016 §2.4 wording updated).
+  Checked under Xvfb: rest, hover and click back to Tasks. `build.sh` ok.

@@ -1177,6 +1177,7 @@ pub(crate) fn board(body: Memo<Option<PageBody>>) -> impl IntoView {
 
     // The cursor shows a pan in progress (only a change re-renders).
     let panning = Memo::new(move |_| gesture.with(|g| matches!(g, Gesture::Pan(..))));
+    let shifting = Memo::new(move |_| gesture.with(|g| matches!(g, Gesture::Move(..))));
     // Shortcuts work from the start: the board takes focus when it opens.
     crate::focus_soon("wb");
     let transform = move || {
@@ -1191,7 +1192,15 @@ pub(crate) fn board(body: Memo<Option<PageBody>>) -> impl IntoView {
         <div class=move || format!(
                 "wb tool-{}{}",
                 format!("{:?}", tool.get()).to_lowercase(),
-                if panning.get() { " panning" } else if space_down.get() { " pan-ready" } else { "" }
+                if panning.get() {
+                    " panning"
+                } else if space_down.get() {
+                    " pan-ready"
+                } else if shifting.get() {
+                    " moving"
+                } else {
+                    ""
+                }
             ) id="wb" tabindex="0" on:keydown=keys on:keyup=keys_up
             on:focusout=move |_| if space_down.get_untracked() { space_down.set(false) }>
             <div class="wb-top">

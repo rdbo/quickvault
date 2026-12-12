@@ -396,6 +396,8 @@ pub struct Shell {
     pub tabs: [bool; 4],
     /// The current space (0016 §2).
     pub space: Space,
+    /// A vault-wide page open over the space (0016 §2.4): its name and icon.
+    pub away: Option<(String, Icon)>,
     /// Switching spaces would discard a form's input.
     pub editing: bool,
     /// The busy toast.
@@ -1513,7 +1515,7 @@ pub struct Tasks {
     pub draft: Z,
     /// The title filter's value.
     pub query: Z,
-    /// Group filters: All, then the top-level groups.
+    /// Colour filters: All, then each colour in use.
     pub chips: Vec<TaskChip>,
     /// More tasks exist than the board shows.
     pub more: bool,
@@ -1547,8 +1549,8 @@ pub struct TaskCard {
     pub due: Option<String>,
     /// Its linked item.
     pub link: Option<TaskLink>,
-    /// Colour class.
-    pub hue: String,
+    /// Its colour label (0–11).
+    pub colour: Option<u8>,
     /// It has conflicting versions.
     pub conflict: bool,
 }
@@ -1564,15 +1566,13 @@ pub struct TaskLink {
     pub hue: String,
 }
 
-/// A group filter chip.
+/// A colour filter chip.
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 pub struct TaskChip {
-    /// The group, `None` for All.
-    pub group: Option<Ref>,
-    /// Its name.
-    pub name: Z,
-    /// Colour class.
-    pub hue: String,
+    /// The colour (0–11), `None` for All.
+    pub colour: Option<u8>,
+    /// How many tasks it shows.
+    pub count: usize,
     /// It is on.
     pub on: bool,
 }
@@ -1590,6 +1590,8 @@ pub struct TaskForm {
     pub status: TaskStatus,
     /// The linked item.
     pub link: Option<TaskLink>,
+    /// Its colour label (0–11).
+    pub colour: Option<u8>,
     /// It is not saved yet.
     pub new: bool,
 }

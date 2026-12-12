@@ -1247,6 +1247,20 @@ html.qv-cover .qv{visibility:hidden}
 .space-btn:hover:enabled{border-color:var(--text3);color:var(--text)}
 .space-btn>.ico:first-child{color:var(--accent)}
 .space-btn>.ico:last-child{width:12px;height:12px;color:var(--text3)}
+/* Over a vault-wide page the bar is one breadcrumb, "Tasks › Trash"
+   (0016 §2.4): the space is a link back whose icon turns into an arrow. */
+.space-bar{display:flex;align-items:center}
+.space-bar.away{height:30px;padding:0 10px 0 2px;gap:3px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
+.space-bar.away .space-btn{height:24px;padding:0 7px;gap:7px;border:0;border-radius:6px;background:none}
+.space-bar.away .space-btn:hover:enabled{background:var(--raised);color:var(--text)}
+.space-btn.away>.ico{width:15px;height:15px}
+.space-btn.away>.ico:first-child{display:none;color:var(--text)}
+.space-btn.away:hover:enabled>.ico:first-child{display:block}
+.space-btn.away:hover:enabled>.ico:nth-of-type(2){display:none}
+.space-btn.away>.ico:nth-of-type(2){color:var(--accent)}
+.space-crumb{display:flex;align-items:center;gap:7px;color:var(--text);font-weight:560;white-space:nowrap;animation:fadeIn .12s ease-out}
+.space-crumb>.ico:first-child{width:12px;height:12px;margin-right:2px;color:var(--text3)}
+.space-crumb>.ico:nth-child(2){width:15px;height:15px;color:var(--text2)}
 .space-menu{min-width:230px}
 .space-menu .mi>.ico{color:var(--text2)}
 .space-menu .mi.on>.ico{color:var(--accent)}
@@ -1292,6 +1306,20 @@ html.qv-cover .qv{visibility:hidden}
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:box-shadow .15s,opacity .15s;animation:fadeIn .12s ease-out}
 @media (hover:hover){.task-card:hover{box-shadow:0 2px 12px rgba(0,0,0,.2)}}
 .task-card.lifted{opacity:.35}
+/* A colour label (0016 §3.5): a bar on the card's edge and a tint. */
+.task-card.labelled::before{content:"";position:absolute;left:-1px;top:-1px;bottom:-1px;width:4px;border-radius:11px 0 0 11px;background:hsl(var(--h),62%,55%)}
+.task-card.labelled{background:linear-gradient(90deg,hsl(var(--h) 62% 55% / .07),transparent 45%),var(--panel)}
+.task-chips .chip .n{color:var(--text3);font-size:11.5px;font-variant-numeric:tabular-nums}
+.task-chips .chip.on .n{color:inherit}
+.task-swatches{display:flex;flex-wrap:wrap;gap:6px}
+.task-menu .task-swatches{padding:4px 10px 8px;flex-wrap:nowrap;gap:5px}
+.task-menu .task-swatches .swatch{width:20px;height:20px}
+.task-swatches .swatch{width:22px;height:22px;border-radius:50%;padding:0;border:2px solid transparent;background:hsl(var(--h),62%,55%);box-shadow:inset 0 0 0 1px rgba(0,0,0,.15);display:grid;place-items:center;transition:transform .12s}
+.task-swatches .swatch:hover:enabled{transform:scale(1.12)}
+.task-swatches .swatch.on{border-color:var(--text);box-shadow:0 0 0 2px var(--panel) inset}
+.task-swatches .swatch.none{background:var(--raised);border-color:var(--line);color:var(--text3)}
+.task-swatches .swatch.none.on{border-color:var(--text);color:var(--text)}
+.task-swatches .swatch .ico{width:12px;height:12px}
 .task-card.conflict{border-color:var(--warn)}
 .task-card .check{width:20px;height:20px;margin-top:3px;flex:none;border-radius:6px;border:2px solid var(--line);background:none;display:grid;place-items:center;padding:0;color:var(--ink);transition:background .15s,border-color .15s}
 .task-card .check .ico{width:12px;height:12px;opacity:0;stroke-width:2.4;transition:opacity .15s,transform .22s cubic-bezier(.3,1.6,.5,1);transform:scale(.5)}
@@ -1359,12 +1387,13 @@ html.qv-cover .qv{visibility:hidden}
 .wb{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;outline:none;
   background-color:var(--bg);background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:22px 22px}
 .wb-svg{flex:1;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;-webkit-user-select:none;user-select:none}
-.wb.tool-select .wb-svg{cursor:default}
-.wb.tool-select .wb-svg [data-el]{cursor:move}
-.wb.tool-hand .wb-svg,.wb.pan-ready .wb-svg,.wb.pan-ready .wb-svg [data-el]{cursor:grab}
-.wb.panning .wb-svg,.wb.panning .wb-svg [data-el]{cursor:grabbing}
-/* Each drawing tool's own cursor; the hot spot is the pen tip, the eraser's
-   edge or the crosshair's centre. */
+/* Each tool's own cursor (files in cursors/, from the app's origin); the
+   hot spot is the arrow's tip, the hand's palm, the pen tip, the eraser's
+   edge or the crosshair's centre. The keyword after each is the fallback. */
+.wb.tool-select .wb-svg{cursor:url(cursors/select.svg) 6 4,default}
+.wb.tool-select .wb-svg [data-el],.wb.moving .wb-svg{cursor:url(cursors/move.svg) 6 4,move}
+.wb.tool-hand .wb-svg,.wb.pan-ready .wb-svg,.wb.pan-ready .wb-svg [data-el]{cursor:url(cursors/hand.svg) 16 16,grab}
+.wb.panning .wb-svg,.wb.panning .wb-svg [data-el]{cursor:url(cursors/grabbing.svg) 16 18,grabbing}
 .wb.tool-pen .wb-svg{cursor:url(cursors/pen.svg) 3 29,crosshair}
 .wb.tool-eraser .wb-svg{cursor:url(cursors/eraser.svg) 5 27,cell}
 .wb.tool-rect .wb-svg{cursor:url(cursors/rect.svg) 8 8,crosshair}
@@ -1372,7 +1401,7 @@ html.qv-cover .qv{visibility:hidden}
 .wb.tool-diamond .wb-svg{cursor:url(cursors/diamond.svg) 8 8,crosshair}
 .wb.tool-line .wb-svg{cursor:url(cursors/line.svg) 8 8,crosshair}
 .wb.tool-arrow .wb-svg{cursor:url(cursors/arrow.svg) 8 8,crosshair}
-.wb.tool-text .wb-svg{cursor:text}
+.wb.tool-text .wb-svg{cursor:url(cursors/text.svg) 13 16,text}
 .wb-top{position:absolute;top:10px;left:12px;right:12px;display:flex;align-items:center;gap:6px;pointer-events:none;z-index:3}
 .wb-top>*{pointer-events:auto}
 .wb-top .sp{flex:1;pointer-events:none}

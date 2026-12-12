@@ -4,6 +4,7 @@
 //! the Kanban's rows. A task is an entry hinted `task`; its status is the
 //! first field named `Status`, its link the first field named `Item`, its due
 //! date `expires_at` at 12:00 UTC. Edits change only those parts.
+use crate::controller::AppError;
 use qv_core::{
     CancelToken, CoreError, EntryDraft, EntryHandle, EntrySummary, FieldKind, FieldValue,
     GroupHandle, ItemFilter, PageLimit, RecordId, Session, Text, Timestamp,
@@ -244,6 +245,20 @@ pub fn new_task(
     Ok(draft)
 }
 
+/// A task's colour label (0016 §3.5): the entry's colour token.
+pub fn colour_of(draft: &EntryDraft) -> Option<u8> {
+    crate::editor::colour(draft.entry().icon.as_ref().map(Text::expose))
+}
+
+/// Sets or clears the colour label; any other icon value is kept on clear.
+pub fn set_colour(draft: &mut EntryDraft, colour: Option<u8>) -> Result<(), AppError> {
+    let icon = crate::editor::pick_colour(draft.entry().icon.as_ref().map(Text::expose), colour)?
+        .map(|t| Text::new(&t).map_err(|_| AppError::InvalidInput))
+        .transpose()?;
+    draft.entry_mut().icon = icon;
+    Ok(())
+}
+
 /// Sets the title (trimmed; empty is refused by the caller).
 pub fn set_title(draft: &mut EntryDraft, title: &str) -> Result<(), CoreError> {
     draft.entry_mut().title = Text::new(title).map_err(|_| CoreError::InvalidInput)?;
@@ -280,12 +295,11 @@ pub fn order(rows: &mut [TaskRow]) {
     });
 }
 
-/// The Tasks space's cards: every task (in `group` and below, when set) up
-/// to [`MAX_TASKS`], titles filtered by `query` (case-insensitive), linked
+/// The Tasks space's cards: every task, in any group, up to
+/// [`MAX_TASKS`], titles filtered by `query` (case-insensitive), linked
 /// titles resolved, in column order. `true` when tasks were left out.
 pub fn load(
     s: &Session,
-    group: Option<GroupHandle>,
     query: &str,
     cancel: &CancelToken,
 ) -> Result<(Vec<TaskRow>, bool, u64), CoreError> {
@@ -297,7 +311,6 @@ pub fn load(
     loop {
         let page = s.items_page(
             ItemFilter {
-                group,
                 kind: Some(HINT),
                 ..ItemFilter::default()
             },

@@ -235,6 +235,11 @@ fn TitleBar(palette: RwSignal<bool>) -> impl IntoView {
     let switcher = RwSignal::new(false);
     let spaces = RwSignal::new(false);
     let (space, editing) = space_memos(u);
+    // A vault-wide page (Trash, Settings…) open over the space.
+    let away = u.sel(None, |f| match &f.body {
+        Body::Unlocked(s) => s.away.clone(),
+        _ => None,
+    });
     let unlocked = u.sel(false, |f| f.title.unlocked);
     let busy = u.sel(false, |f| f.title.busy);
     let ready = u.sel(false, |f| f.title.ready);
@@ -268,15 +273,30 @@ fn TitleBar(palette: RwSignal<bool>) -> impl IntoView {
                             <VaultSwitcher open=switcher/>
                         </Show>
                     </div>
-                    // The space button (0016 §2.1).
-                    <div class="pop-anchor" on:mousedown=stop on:dblclick=stop>
-                        <button class="space-btn" id="space-switch" title="Change space (Ctrl 1, 2, 3)" disabled=move || busy.get()
-                            aria-haspopup="menu" aria-expanded=move || if spaces.get() { "true" } else { "false" }
-                            on:click=move |_| spaces.update(|s| *s = !*s)>
+                    // The space button (0016 §2.1). Over a vault-wide page the
+                    // bar is one breadcrumb, "Tasks › Trash", whose space leads
+                    // back (§2.4); its icon turns into a back arrow on hover.
+                    <div class=move || if away.with(Option::is_some) { "pop-anchor space-bar away" } else { "pop-anchor space-bar" } on:mousedown=stop on:dblclick=stop>
+                        <button class=move || if away.with(Option::is_some) { "space-btn away" } else { "space-btn" } id="space-switch" disabled=move || busy.get()
+                            title=move || if away.with(Option::is_some) { format!("Back to {}", space.get().label()) } else { "Change space (Ctrl 1, 2, 3)".to_owned() }
+                            aria-haspopup=move || if away.with(Option::is_some) { "false" } else { "menu" }
+                            aria-expanded=move || if spaces.get() { "true" } else { "false" }
+                            on:click=move |_| {
+                                if away.with_untracked(Option::is_some) {
+                                    spaces.set(false);
+                                    ui().act(Act::Space(space.get_untracked()));
+                                } else {
+                                    spaces.update(|s| *s = !*s);
+                                }
+                            }>
+                            <Show when=move || away.with(Option::is_some)><Svg icon=Icon::Back/></Show>
                             {move || view! { <Svg icon=shell::space_icon(space.get())/> }}
                             <b>{move || space.get().label()}</b>
-                            <Svg icon=Icon::ChevronDown/>
+                            <Show when=move || away.with(Option::is_none)><Svg icon=Icon::ChevronDown/></Show>
                         </button>
+                        {move || away.get().map(|(label, icon)| view! {
+                            <span class="space-crumb" aria-current="page"><Svg icon=Icon::Right/><Svg icon/><span>{label}</span></span>
+                        })}
                         <Show when=move || spaces.get() && !busy.get()>
                             <shell::SpaceMenu open=spaces current=space editing tools=true class="below"/>
                         </Show>

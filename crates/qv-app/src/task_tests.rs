@@ -9,12 +9,12 @@ use crate::workspace::{Screen, WsAction, WsField};
 use crate::workspace_tests::Env;
 use qv_core::{CancelToken, FieldKind, FieldValue, ItemFilter, ItemHandle, PageLimit};
 
-fn rows(env: &Env, group: Option<qv_core::GroupHandle>) -> Vec<TaskRow> {
-    env.read(|s| tasks::load(s, group, "", &CancelToken::new()).map(|(r, _, _)| r))
+fn rows(env: &Env) -> Vec<TaskRow> {
+    env.read(|s| tasks::load(s, "", &CancelToken::new()).map(|(r, _, _)| r))
 }
 
 fn row(env: &Env, title: &str) -> TaskRow {
-    rows(env, None)
+    rows(env)
         .into_iter()
         .find(|r| r.title.as_str() == title)
         .unwrap_or_else(|| panic!("task {title}"))
@@ -29,7 +29,7 @@ fn tasks_are_added_moved_edited_linked_filtered_and_deleted() {
     // Add: an empty line adds nothing; a title adds a To do task.
     env.put(WsField::TaskNew, "   ");
     env.act(WsAction::TaskAdd);
-    assert!(rows(&env, None).is_empty());
+    assert!(rows(&env).is_empty());
     env.put(WsField::TaskNew, "  Buy ink ");
     env.act(WsAction::TaskAdd);
     assert_eq!(env.error(), None);
@@ -169,23 +169,39 @@ fn tasks_are_added_moved_edited_linked_filtered_and_deleted() {
             .is_empty()
     );
 
-    // A group filter: new tasks go into that group, and the board shows it.
+    // Colour labels (0016 §3.5): a colour filter gives new tasks its
+    // colour; tasks are never filed in a group.
     let root = env.read(|s| s.root());
+    env.act(WsAction::TaskFilter(Some(4)));
+    env.put(WsField::TaskNew, "Water the plants");
+    env.act(WsAction::TaskAdd);
+    let water = row(&env, "Water the plants");
+    assert_eq!(water.colour, Some(4));
+    assert_eq!(env.read(|s| s.entry(water.handle)).group, Some(root));
+    env.act(WsAction::TaskFilter(None));
+    env.act(WsAction::TaskColour(water.handle, Some(2)));
+    assert_eq!(row(&env, "Water the plants").colour, Some(2));
+    env.act(WsAction::TaskColour(water.handle, None));
+    assert_eq!(row(&env, "Water the plants").colour, None);
+    env.act(WsAction::TaskOpen(water.handle));
+    env.act(WsAction::TaskSetColour(Some(7)));
+    env.act(WsAction::TaskSave);
+    assert_eq!(row(&env, "Water the plants").colour, Some(7));
+    // A colour on a non-task is refused.
+    env.act(WsAction::TaskColour(mail, Some(1)));
+    assert_eq!(env.error(), Some(AppError::InvalidInput));
+
+    // A task filed in a group (by an older version) still shows, and the
+    // group, empty in the Vault, asks before its deletion trashes the task.
     let home = env.read(|s| {
         let d = s.new_group(root, "Home")?;
         s.save_group(d)
     });
-    env.act(WsAction::TaskFilter(Some(home)));
-    env.put(WsField::TaskNew, "Water the plants");
-    env.act(WsAction::TaskAdd);
-    let in_home: Vec<String> = rows(&env, Some(home))
-        .iter()
-        .map(|r| r.title.to_string())
-        .collect();
-    assert_eq!(in_home, ["Water the plants"]);
-    env.act(WsAction::TaskFilter(None));
-    // The group looks empty in the Vault, yet deleting it would trash the
-    // task: it asks first.
+    let filed = env.read(|s| {
+        let d = tasks::new_task(s, home, "Fix the gate", None)?;
+        s.save_entry(d)
+    });
+    assert!(rows(&env).iter().any(|r| r.handle == filed));
     env.c.navigate(env.epoch(), Screen::Browse(Some(home)));
     env.act(WsAction::Delete(ItemHandle::Group(home)));
     assert_eq!(
@@ -193,14 +209,11 @@ fn tasks_are_added_moved_edited_linked_filtered_and_deleted() {
         Some(crate::workspace::ConfirmKind::DeleteRecursive)
     );
     env.act(WsAction::Answer(false));
-    assert_eq!(rows(&env, Some(home)).len(), 1);
+    env.act(WsAction::Delete(ItemHandle::Entry(filed)));
     env.c.navigate(env.epoch(), Screen::Tasks);
 
     // Ordering: due date first, undated last, then title.
-    let titles: Vec<String> = rows(&env, None)
-        .iter()
-        .map(|r| r.title.to_string())
-        .collect();
+    let titles: Vec<String> = rows(&env).iter().map(|r| r.title.to_string()).collect();
     assert_eq!(
         titles,
         [
@@ -216,7 +229,7 @@ fn tasks_are_added_moved_edited_linked_filtered_and_deleted() {
     env.act(WsAction::TaskDelete);
     assert_eq!(env.screen(), Screen::Tasks);
     assert_eq!(env.notice(), Some("Moved to the trash."));
-    assert!(rows(&env, None).iter().all(|r| r.handle != ink.handle));
+    assert!(rows(&env).iter().all(|r| r.handle != ink.handle));
     env.act(WsAction::Restore(ItemHandle::Entry(ink.handle)));
     // Delete from a card's menu stays on the board.
     env.c.navigate(env.epoch(), Screen::Tasks);

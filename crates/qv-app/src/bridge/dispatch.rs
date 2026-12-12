@@ -205,10 +205,11 @@ fn ws_back(c: &Controller, epoch: FormEpoch, refs: &Refs, a: &api::WsAct) -> Opt
         A::TaskSetStatus(s) => WsAction::TaskSetStatus(convert::task_status_back(*s)),
         A::TaskUnlink => WsAction::TaskUnlink,
         A::TaskSave => WsAction::TaskSave,
-        A::TaskFilter(g) => WsAction::TaskFilter(match g {
-            Some(g) => Some(refs.group(*g)?),
-            None => None,
-        }),
+        A::TaskFilter(h) => WsAction::TaskFilter(h.filter(|n| *n < crate::editor::HUES)),
+        A::TaskColour(t, h) => {
+            WsAction::TaskColour(refs.entry(*t)?, h.filter(|n| *n < crate::editor::HUES))
+        }
+        A::TaskSetColour(h) => WsAction::TaskSetColour(h.filter(|n| *n < crate::editor::HUES)),
         A::TaskForEntry(e) => WsAction::TaskForEntry(refs.entry(*e)?),
         A::TaskDelete => WsAction::TaskDelete,
         A::BoardNew => WsAction::BoardNew,

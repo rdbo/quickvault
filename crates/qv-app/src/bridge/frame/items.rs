@@ -621,7 +621,7 @@ fn entry_screen(ctx: &mut Ctx<'_>, view: &View, entry: EntryHandle) -> api::Deta
                 title: Z::from(t.title.clone()),
                 due: t.due.clone(),
                 link: None,
-                hue: convert::item_hue(t.colour, &t.handle.id_hex()).to_owned(),
+                colour: t.colour,
                 conflict: t.conflict,
             })
             .collect(),

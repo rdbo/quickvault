@@ -237,6 +237,7 @@ pub(super) fn shell(ctx: &mut Ctx<'_>, view: &View) -> api::Shell {
             tab_on(&Screen::Settings(Pane::Overview)),
         ],
         space: convert::space(space),
+        away: away(&screen),
         editing: screen.is_form(),
         busy_toast: view.busy_shown && !lan_shown && !view.scanning,
         lan,
@@ -250,6 +251,21 @@ pub(super) fn shell(ctx: &mut Ctx<'_>, view: &View) -> api::Shell {
         root: root.map(|g| ctx.refs.issue(super::super::refs::Target::Group(g))),
         light: c.theme() == crate::prefs::Theme::Light,
     }
+}
+
+/// The vault-wide page shown, which belongs to no space (0016 §2.4).
+fn away(screen: &Screen) -> Option<(String, Icon)> {
+    if crate::spaces::of(screen).is_some() {
+        return None;
+    }
+    let (label, icon) = match screen {
+        Screen::Generator => ("Generator", Icon::Generator),
+        Screen::Devices => ("Sync", Icon::Refresh),
+        Screen::Trash => ("Trash", Icon::Trash),
+        Screen::Conflicts | Screen::ConflictRecord(_) => ("Conflicts", Icon::Conflicts),
+        _ => ("Settings", Icon::Settings),
+    };
+    Some((label.to_owned(), icon))
 }
 
 /// The phone vault sheet's data.

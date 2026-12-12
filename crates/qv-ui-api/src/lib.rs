@@ -448,6 +448,22 @@ mod tests {
                 act: Act::Ws(WsAct::TaskMove(_, TaskStatus::Doing))
             }
         ));
+        let body = format!(
+            r#"{{"generation":1,"request":{{"act":{{"act":{{"ws":{{"task_colour":["{r}",4]}}}}}}}}}}"#
+        );
+        assert!(matches!(
+            decode(body.as_bytes()).unwrap().request,
+            Request::Act {
+                act: Act::Ws(WsAct::TaskColour(_, Some(4)))
+            }
+        ));
+        let clear = r#"{"generation":1,"request":{"act":{"act":{"ws":{"task_filter":null}}}}}"#;
+        assert!(matches!(
+            decode(clear.as_bytes()).unwrap().request,
+            Request::Act {
+                act: Act::Ws(WsAct::TaskFilter(None))
+            }
+        ));
         let add = r#"{"generation":1,"request":{"act":{"act":{"ws":{"board":{"add":{"id":7,"kind":"pen","stroke":1,"fill":0,"width":2,"geom":[0,0,0,0],"points":[1,2,3,4]}}}}}}}"#;
         match decode(add.as_bytes()).unwrap().request {
             Request::Act {
@@ -470,6 +486,8 @@ mod tests {
             r#"{"generation":1,"request":{"act":{"act":{"ws":{"board":{"add":{"id":7,"kind":"pen","stroke":300,"fill":0,"width":2,"geom":[0,0,0,0]}}}}}}}"#,
             r#"{"generation":1,"request":{"act":{"act":{"ws":{"board":{"add":{"id":7,"kind":"pen","stroke":1,"fill":0,"width":2,"geom":[0,0,0,0],"evil":1}}}}}}}"#,
             r#"{"generation":1,"request":{"act":{"act":{"ws":{"board":"explode"}}}}}"#,
+            r#"{"generation":1,"request":{"act":{"act":{"ws":{"task_filter":256}}}}}"#,
+            r#"{"generation":1,"request":{"act":{"act":{"ws":{"task_set_colour":"red"}}}}}"#,
         ] {
             assert_eq!(
                 decode(bad.as_bytes()).err(),

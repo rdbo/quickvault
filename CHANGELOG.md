@@ -10,12 +10,15 @@ Dates are ISO 8601. Newest first within each section.
 - 2026-12-12: Added (owner request, design delegated, spec 0016, plan
   0080): the app shows the vault as three spaces. **Vault** is the password
   manager as before; **Tasks** is a Kanban board (To do, Doing, Done; quick
-  add, drag between columns, due dates, group filters, a details sheet,
+  add, drag between columns, due dates, colour labels with colour
+  filters (tasks and boards are not filed in groups), a details sheet,
   tasks linked to Vault items and listed on their pages); **Canvas** holds
   whiteboards (pen, shapes, lines, arrows, text, eraser, select and move,
   pan and zoom, colours, undo/redo, and Vault item chips that show only a
   title and colour). Pen strokes are smoothed and drawn as tapered ink, and
-  each drawing tool has its own cursor. Tasks and boards are ordinary entries with the `task`
+  every whiteboard tool has its own cursor. On the desktop, a vault-wide
+  page (Trash, Settings…) shows as a breadcrumb after the space, which
+  leads back ("Tasks › Trash"). Tasks and boards are ordinary entries with the `task`
   and `board` type hints, so the 1.0 formats do not change and older
   versions show them as Other items. A board is saved 1.5 s after the last
   change, when it is left and on lock; a board changed on another device

@@ -1,0 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<g fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"><rect x="9.4" y="7" width="3.5" height="13" rx="1.75"/><rect x="13.3" y="5" width="3.5" height="15" rx="1.75"/><rect x="17.2" y="6" width="3.5" height="14" rx="1.75"/><rect x="21.1" y="9" width="3.5" height="11" rx="1.75"/><path d="M9.4 15H24.6V21.5C24.6 25.5 22 28 18 28H15.5C12.5 28 10.8 26.4 9.6 24.2L5.6 17.6C5 16.6 5.4 15.5 6.4 15.1C7.3 14.8 8.2 15.2 8.7 16L9.4 17.2Z"/></g>
+<g fill="#1f2328"><rect x="9.4" y="7" width="3.5" height="13" rx="1.75"/><rect x="13.3" y="5" width="3.5" height="15" rx="1.75"/><rect x="17.2" y="6" width="3.5" height="14" rx="1.75"/><rect x="21.1" y="9" width="3.5" height="11" rx="1.75"/><path d="M9.4 15H24.6V21.5C24.6 25.5 22 28 18 28H15.5C12.5 28 10.8 26.4 9.6 24.2L5.6 17.6C5 16.6 5.4 15.5 6.4 15.1C7.3 14.8 8.2 15.2 8.7 16L9.4 17.2Z"/></g>
+</svg>

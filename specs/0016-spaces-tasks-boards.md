@@ -40,9 +40,13 @@ every entry.
 bar searches Vault items in the Vault space, task titles in Tasks and board
 names in Canvas.
 
-1.4. Groups are shared: a task or board lives in a group like any entry. A
-new task or board goes into the group the Tasks or Canvas space is filtered
-to, else the root group.
+1.4. Tasks and boards are not filed in groups (owner, 2026-12-12: looking
+through groups for tasks is confusing). A new task or board goes into the
+root group, and the spaces offer no group filter or choice. A task or board
+found in another group (written by an earlier version or another client) is
+shown all the same. Deleting a group trashes every entry under it, tasks
+and boards included, so a group holding any of them asks first like any
+non-empty group, even when it looks empty in the Vault.
 
 ### 2. Navigation
 
@@ -66,7 +70,15 @@ are unchanged.
 the task board, or the board list. The desktop sidebar belongs to the Vault
 space; Tasks and Canvas use the full width.
 
-2.4. Every space menu entry has a visible name; the menu is reachable by
+2.4. The vault-wide pages (Generator, Sync, Trash, Conflicts, Settings and
+the pages under it) belong to no space. While one is shown over a space:
+- desktop: the space button and the page form one breadcrumb ("Tasks ›
+  Trash"); the space in it leads straight back to that space's home (a back
+  arrow shows on hover), and the space menu opens again once back;
+- phone: the tab of that page is on, and a tap on the space tab returns;
+- Escape and Back return to the screen before, as on any page.
+
+2.5. Every space menu entry has a visible name; the menu is reachable by
 keyboard (Enter or Space on the button, arrow keys, Escape) and by screen
 readers, so the hold-and-slide gesture is a shortcut, never the only way.
 
@@ -85,8 +97,9 @@ readers, so the hold-and-slide gesture is a shortcut, never the only way.
   record ID of a linked Vault entry as 32 lowercase hex digits. A malformed
   value, or one that names no live entry, links to nothing and is kept.
 
-When it changes a task, the app edits only the parts it shows and keeps
-every other field, the icon, unknown keys and conflicts' rules (0003 §2.2)
+When it changes a task, the app edits only the parts it shows (the icon
+only through its colour token, §3.5) and keeps every other field, unknown
+keys and conflicts' rules (0003 §2.2)
 as they are. The first field named `Status` (or `Item`) counts; later ones
 are kept untouched.
 
@@ -108,9 +121,19 @@ that it shows the first 2,000 by that order.
 - *Delete* moves the task to the trash with Undo (0007 §2).
 - *From an item*: an entry's page offers "Add a task", which creates a task
   linked to that entry and opens its details.
-- Filters: All, or one top-level group (as the Vault's group chips).
+- Filters: All, or one colour label (§3.5); a new task gets the colour
+  shown.
 
-3.4. Reminders appear only inside the app: there are no notifications
+3.5. **Colour labels.** A task's colour is the entry's colour token (`icon`
+`hue:<0–11>`, 0003 §5.5); no colour is "Automatic", shown as no label. The
+details form and the card's menu offer "No color" and eight labels (Red,
+Orange, Yellow, Green, Teal, Blue, Violet, Pink: hues 0, 1, 2, 4, 6, 8, 9,
+11); a task coloured with another hue elsewhere keeps it and shows it. A
+labelled card has a bar in its colour on its edge. The filter row lists
+All and each colour in use, with counts, and appears once a task has a
+colour (owner request, 2026-12-12; the label set is owner-delegated).
+
+3.6. Reminders appear only inside the app: there are no notifications
 (owner had no preference, 2026-12-12; nothing about a task reaches the lock
 screen).
 
@@ -222,9 +245,15 @@ show a password on screen.
 6. Clearing Done tasks: today they stay until deleted. Options: a "Clear
    done" action that moves them to the Trash with Undo, or moving tasks
    Done for some days to the Trash automatically.
+7. Naming colour labels (for example Red as "Work"): the names would need a
+   vault-wide place to live, which entries alone do not give.
 
 ## Changelog
 
 - 2026-12-12: Created (owner request; design owner-delegated; owner decisions
   on board conflicts and search scope; plan 0080).
 - 2026-12-12: Open Question 6 (clearing Done tasks), from owner feedback.
+- 2026-12-12: Owner feedback: §1.4 tasks and boards leave groups (root
+  group, no group filters; group deletion asks when it holds any); §3.5
+  colour labels and colour filters replace group filters; §2.4 vault-wide
+  pages show as a breadcrumb after the space, which leads back. Open Question 7.

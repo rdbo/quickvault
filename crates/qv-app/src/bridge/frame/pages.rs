@@ -78,7 +78,6 @@ fn tasks(ctx: &mut Ctx<'_>) -> api::PageBody {
         Lane::Main,
         2,
         Spec::Tasks {
-            group: filter,
             query: query.clone(),
         },
     );
@@ -87,6 +86,28 @@ fn tasks(ctx: &mut Ctx<'_>) -> api::PageBody {
         Some(Rows::Tasks { rows, more }) => (rows.clone(), *more),
         _ => (Vec::new(), false),
     };
+    // Colour labels (0016 §3.5): a chip for each colour in use, and the
+    // one shown even when no task has it any more.
+    let mut used = [0usize; 12];
+    for r in &rows {
+        if let Some(n) = r.colour {
+            used[usize::from(n) % 12] += 1;
+        }
+    }
+    let mut chips = vec![api::TaskChip {
+        colour: None,
+        count: rows.len(),
+        on: filter.is_none(),
+    }];
+    chips.extend(
+        (0..12u8)
+            .filter(|n| used[usize::from(*n)] > 0 || filter == Some(*n))
+            .map(|n| api::TaskChip {
+                colour: Some(n),
+                count: used[usize::from(n)],
+                on: filter == Some(n),
+            }),
+    );
     let columns = crate::tasks::TaskStatus::ALL
         .iter()
         .map(|status| api::TaskColumn {
@@ -94,49 +115,18 @@ fn tasks(ctx: &mut Ctx<'_>) -> api::PageBody {
             label: status.label().to_owned(),
             cards: rows
                 .iter()
-                .filter(|r| r.status == *status)
+                .filter(|r| r.status == *status && (filter.is_none() || r.colour == filter))
                 .map(|r| api::TaskCard {
                     id: ctx.refs.issue(Target::Entry(r.handle)),
                     title: Z::from(r.title.clone()),
                     due: r.due.clone(),
                     link: r.link.as_ref().map(|l| task_link(ctx.refs, l)),
-                    hue: convert::item_hue(r.colour, &r.handle.id_hex()).to_owned(),
+                    colour: r.colour,
                     conflict: r.conflict,
                 })
                 .collect(),
         })
         .collect();
-    // All, then the top-level groups (a bounded first page, by name).
-    let groups = ctx
-        .hooks
-        .last(
-            "tasks.groups",
-            c.read(epoch, |s| {
-                let root = s.root()?;
-                let page = s.groups_page(
-                    Some(root),
-                    "",
-                    None,
-                    qv_core::PageLimit::default(),
-                    &qv_core::CancelToken::new(),
-                )?;
-                Ok(page.items.iter().map(views::group_row).collect::<Vec<_>>())
-            }),
-        )
-        .and_then(Result::ok)
-        .unwrap_or_default();
-    let mut chips = vec![api::TaskChip {
-        group: None,
-        name: Z::from("All"),
-        hue: String::new(),
-        on: filter.is_none(),
-    }];
-    chips.extend(groups.iter().map(|g| api::TaskChip {
-        group: Some(ctx.refs.issue(Target::Group(g.handle))),
-        name: Z::from(g.name.clone()),
-        hue: convert::item_hue(g.colour, &g.handle.id_hex()).to_owned(),
-        on: filter == Some(g.handle),
-    }));
     let form = c
         .peek(epoch, |ws| {
             ws.task_form.as_ref().map(|f| {
@@ -147,12 +137,13 @@ fn tasks(ctx: &mut Ctx<'_>) -> api::PageBody {
                     e.expires_at.map(crate::tasks::due_date).unwrap_or_default(),
                     crate::tasks::status_of(&f.draft),
                     crate::tasks::link_of(&f.draft),
+                    crate::tasks::colour_of(&f.draft),
                     f.task.is_none(),
                 )
             })
         })
         .flatten();
-    let form = form.map(|(title, notes, due, status, link, new)| {
+    let form = form.map(|(title, notes, due, status, link, colour, new)| {
         let link = link.and_then(|id| {
             let read = c.read(epoch, |s| {
                 Ok(s.linked_entries(&[id])?
@@ -176,6 +167,7 @@ fn tasks(ctx: &mut Ctx<'_>) -> api::PageBody {
             due,
             status: convert::task_status(status),
             link,
+            colour,
             new,
         }
     });

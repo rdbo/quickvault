@@ -584,8 +584,12 @@ pub enum WsAction {
     TaskUnlink,
     /// Save the task form.
     TaskSave,
-    /// Show every task, or one group's (and below).
-    TaskFilter(Option<GroupHandle>),
+    /// Show every task, or one colour's.
+    TaskFilter(Option<u8>),
+    /// Set a task's colour (`None`: no colour).
+    TaskColour(EntryHandle, Option<u8>),
+    /// Set the form's colour.
+    TaskSetColour(Option<u8>),
     /// A new task linked to this entry, in its details form.
     TaskForEntry(EntryHandle),
     /// Move the form's task to the trash (Undo).
@@ -827,8 +831,8 @@ pub struct Workspace {
     pub(crate) totp: Option<TotpSheet>,
     /// The open capture sheet (plan 0075).
     pub(crate) capture: Option<crate::capture::Capture>,
-    /// The Tasks space's group filter (0016 §3.3).
-    pub(crate) task_filter: Option<GroupHandle>,
+    /// The Tasks space's colour filter (0016 §3.5).
+    pub(crate) task_filter: Option<u8>,
     /// The open task form.
     pub(crate) task_form: Option<TaskForm>,
     /// The open board (0016 §4.4).

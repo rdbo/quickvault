@@ -350,6 +350,8 @@ pub(crate) fn run(
         | WsAction::TaskUnlink
         | WsAction::TaskSave
         | WsAction::TaskFilter(_)
+        | WsAction::TaskColour(..)
+        | WsAction::TaskSetColour(_)
         | WsAction::TaskForEntry(_)
         | WsAction::TaskDelete => crate::task_ops::run(c, epoch, action),
         WsAction::BoardNew => {

@@ -49,9 +49,8 @@ pub(crate) enum Spec {
     Trash,
     Conflicts,
     Autofill(qv_core::platform::autofill::Requester),
-    /// Every task (in a group and below), titles filtered (0016 §3.2).
+    /// Every task, titles filtered (0016 §3.2).
     Tasks {
-        group: Option<GroupHandle>,
         query: Z,
     },
     /// Every board, names filtered (0016 §4).
@@ -522,9 +521,9 @@ impl Spec {
                     revision: page.revision,
                 }
             }
-            Self::Tasks { group, query } => {
+            Self::Tasks { query } => {
                 // All at once (bounded by MAX_TASKS): columns need every card.
-                let (rows, more, revision) = crate::tasks::load(session, *group, query, cancel)?;
+                let (rows, more, revision) = crate::tasks::load(session, query, cancel)?;
                 Page {
                     rows: Rows::Tasks { rows, more },
                     next: None,
