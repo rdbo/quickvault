@@ -13,6 +13,7 @@ mod icons;
 mod input;
 mod items;
 mod locked;
+mod notes;
 mod pages;
 mod shell;
 mod tasks;
@@ -143,6 +144,7 @@ fn space_search(space: Space) -> Option<&'static str> {
         Space::Tasks => Some("task-query"),
         Space::Canvas => Some("board-query"),
         Space::Files => Some("file-query"),
+        Space::Notes => Some("note-query"),
     }
 }
 
@@ -286,7 +288,7 @@ fn TitleBar(palette: RwSignal<bool>) -> impl IntoView {
                     // back (§2.4); its icon turns into a back arrow on hover.
                     <div class=move || if away.with(Option::is_some) { "pop-anchor space-bar away" } else { "pop-anchor space-bar" } on:mousedown=stop on:dblclick=stop>
                         <button class=move || if away.with(Option::is_some) { "space-btn away" } else { "space-btn" } id="space-switch" disabled=move || busy.get()
-                            title=move || if away.with(Option::is_some) { format!("Back to {}", space.get().label()) } else { "Change space (Ctrl 1–4)".to_owned() }
+                            title=move || if away.with(Option::is_some) { format!("Back to {}", space.get().label()) } else { "Change space (Ctrl 1–5)".to_owned() }
                             aria-haspopup=move || if away.with(Option::is_some) { "false" } else { "menu" }
                             aria-expanded=move || if spaces.get() { "true" } else { "false" }
                             on:click=move |_| {
@@ -393,10 +395,10 @@ fn Root() -> impl IntoView {
             let key = e.key();
             let ctrl = e.ctrl_key() || e.meta_key();
             let unlocked = kind.get_untracked() == Kind::Unlocked;
-            // Ctrl+1 to Ctrl+4: the spaces (0016 §2.1).
+            // Ctrl+1 to Ctrl+5: the spaces (0016 §2.1).
             if unlocked
                 && ctrl
-                && let Some(i) = ["1", "2", "3", "4"].iter().position(|k| *k == key)
+                && let Some(i) = ["1", "2", "3", "4", "5"].iter().position(|k| *k == key)
             {
                 e.prevent_default();
                 ui().act(Act::Space(Space::ALL[i]));
@@ -412,6 +414,12 @@ fn Root() -> impl IntoView {
                     "n" | "N" if space.get_untracked() == Space::Tasks => Some("task-new"),
                     _ => None,
                 };
+                // Ctrl+N in Notes starts a new note (0016 §7.3).
+                if matches!(key.as_str(), "n" | "N") && space.get_untracked() == Space::Notes {
+                    e.prevent_default();
+                    ui().act(Act::Ws(qv_ui_api::WsAct::NoteNew));
+                    return;
+                }
                 if let Some(target) = target {
                     e.prevent_default();
                     focus(target);

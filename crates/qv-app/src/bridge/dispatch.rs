@@ -85,6 +85,9 @@ fn ws_field(f: api::WsField) -> WsField {
         F::FolderName => WsField::FolderName,
         F::FileName => WsField::FileName,
         F::FileText => WsField::FileText,
+        F::NoteQuery => WsField::NoteQuery,
+        F::NoteTitle => WsField::NoteTitle,
+        F::NoteText => WsField::NoteText,
     }
 }
 
@@ -258,6 +261,15 @@ fn ws_back(c: &Controller, epoch: FormEpoch, refs: &Refs, a: &api::WsAct) -> Opt
             },
             convert::capture_kind_back(*k),
         ),
+        A::NoteNew => WsAction::NoteNew,
+        A::NotePin(n, on) => WsAction::NotePin(refs.entry(*n)?, *on),
+        A::NoteColour(n, h) => {
+            WsAction::NoteColour(refs.entry(*n)?, h.filter(|h| *h < crate::editor::HUES))
+        }
+        A::NoteEditPin(on) => WsAction::NoteEditPin(*on),
+        A::NoteEditColour(h) => WsAction::NoteEditColour(h.filter(|h| *h < crate::editor::HUES)),
+        A::NoteEditDelete => WsAction::NoteEditDelete,
+        A::NoteSaveNow => WsAction::NoteSaveNow,
     })
 }
 

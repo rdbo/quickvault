@@ -121,3 +121,4 @@ plan, or a new plan that names the one it supersedes.
 | [0080](0080-spaces-tasks-boards/PLAN.md) | Spaces: Kanban tasks and whiteboards beside the Vault (spec 0016), stored as ordinary entries | Implemented — gates pass; phone/Android/Windows checks and fresh-context review pending |
 | [0081](0081-quick-unlock-30-days/PLAN.md) | Quick unlock (fingerprint) lasts 30 days instead of seven (0002 §5.4) | Implemented — focused checks pass; dev APK built; phone install, full gates and fresh-context review pending |
 | [0082](0082-files-space/PLAN.md) | Files space: folders, files and thumbnails (0016 §6), stored as ordinary entries and attachments | Implemented — focused gates pass; phone checks and fresh-context review pending |
+| [0083](0083-notes-space/PLAN.md) | Notes space: plain-text notes that save as you type (0016 §7), stored as ordinary entries | Implemented — gates pass (focused tests); phone check and fresh-context review pending |

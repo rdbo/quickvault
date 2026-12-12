@@ -1418,6 +1418,7 @@ impl Controller {
         self.record_view();
         self.record_board_views();
         self.pump_board();
+        self.pump_note();
         self.pump_thumbs();
         #[cfg(target_os = "android")]
         self.pump_pick();
@@ -1632,6 +1633,7 @@ impl Controller {
         // Like a lock: a board's unsaved changes are saved first (0016 §4.5).
         if self.state().epoch == epoch.0 {
             self.flush_board();
+            self.flush_note();
         }
         {
             let mut s = self.state();
@@ -1755,6 +1757,7 @@ impl Controller {
     /// single worker permit until it returns; repeated cancellation cannot fan out.
     pub fn lock(&self) {
         self.flush_board();
+        self.flush_note();
         self.state().invalidate();
     }
     pub(crate) fn core(&self) -> Result<Core, AppError> {

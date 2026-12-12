@@ -106,8 +106,8 @@ readable; timestamps never identify a recursive deletion (0007 §2.1).
 show `login`, `note`, `card` and `wifi` (compared lowercased) as their own
 types and every other hint, including an empty one, as one *Other* type;
 `custom` is the hint a client stores for a new Other item. The hint itself is
-kept unchanged. The app shows entries hinted `task`, `board`, `folder` and
-`file` in their own spaces (0016 §1), not as Other; clients without spaces
+kept unchanged. The app shows entries hinted `task`, `board`, `folder`,
+`file` and `memo` in their own spaces (0016 §1), not as Other; clients without spaces
 still show them as Other.
 
 5.2. Templates (which fields a `login` has by default, etc.) are UI concerns,
@@ -301,6 +301,8 @@ searchable. Paging MUST NOT silently omit records, fields or conflicts.
 
 ## Changelog
 
+- 2026-12-12: §5.1: `memo` shows in the Notes space (owner request; 0016
+  §7, plan 0083).
 - 2026-12-12: §6.5: a capture may also be saved as a new Files file (owner
   request; 0016 §6.3, plan 0082).
 - 2026-12-12: §5.1: `folder` and `file` show in the Files space; §6.4:

@@ -1,4 +1,4 @@
-# 0016 — Spaces: Tasks, Boards and Files
+# 0016 — Spaces: Tasks, Boards, Files and Notes
 
 | Status | Created | Depends on |
 |--------|---------|------------|
@@ -6,10 +6,11 @@
 
 ## Summary
 
-The app shows one vault through four *spaces*: **Vault** (the password
+The app shows one vault through five *spaces*: **Vault** (the password
 manager as before), **Tasks** (a Kanban task tracker), **Canvas**
-(whiteboards) and **Files** (folders of encrypted files with thumbnails).
-Tasks, boards, folders and files are ordinary entries told apart by their
+(whiteboards), **Files** (folders of encrypted files with thumbnails) and
+**Notes** (plain-text notes that save as you type).
+Tasks, boards, folders, files and notes are ordinary entries told apart by their
 type hint, so the 1.0 formats do not change (0015): each is encrypted,
 synced, trashed, versioned and restored like any item, and older apps show
 it as an *Other* item.
@@ -22,7 +23,8 @@ one version, and that search covers the current space only. The owner
 asked for the Files space (2026-12-12): folders, files, thumbnails made
 once when a file is added and kept small and compressed, and a device
 setting that turns thumbnails off; its other decisions are owner-delegated
-(plan 0082).
+(plan 0082). The owner asked for the Notes space (2026-12-12: tracking many
+notes as Vault items is harder); its design is owner-delegated (plan 0083).
 
 ## Specification
 
@@ -30,13 +32,15 @@ setting that turns thumbnails off; its other decisions are owner-delegated
 
 1.1. An entry whose lowercased type hint (0003 §5.1) is `task` belongs to the
 **Tasks** space, one whose hint is `board` to the **Canvas** space, one
-whose hint is `folder` or `file` to the **Files** space, and every other
-entry to the **Vault** space. The type hint stays a UI hint: it changes
+whose hint is `folder` or `file` to the **Files** space, one whose hint is
+`memo` to the **Notes** space, and every other entry to the **Vault**
+space. Vault items hinted `note` (secure notes, which may hold protected
+fields) stay in the Vault. The type hint stays a UI hint: it changes
 nothing about encryption, storage or sync (0003 §5.1).
 
 1.2. Vault lists, the item-type counts, group counts, the vault's item
 count and Vault search show Vault-space entries only. Tasks, boards,
-folders and files appear only in their own spaces, plus the vault-wide pages: Trash,
+folders, files and notes appear only in their own spaces, plus the vault-wide pages: Trash,
 Conflicts, Recovered (entries whose group is missing, a repair list),
 history, snapshots and archives cover every space, and the lock, the
 inactivity timer and sync cover the whole vault. The CLI keeps listing
@@ -44,9 +48,10 @@ every entry.
 
 1.3. Search covers the current space only (owner, 2026-12-12): the command
 bar searches Vault items in the Vault space, task titles in Tasks, board
-names in Canvas and folder and file names in Files.
+names in Canvas, folder and file names in Files, and note titles and text
+in Notes.
 
-1.4. Tasks, boards, folders and files are not filed in groups (owner,
+1.4. Tasks, boards, folders, files and notes are not filed in groups (owner,
 2026-12-12: looking through groups for tasks is confusing; Files has its
 own folders, §6.1). A new one goes into the root group, and the spaces offer no group filter or choice. A task or board
 found in another group (written by an earlier version or another client) is
@@ -58,7 +63,7 @@ non-empty group, even when it looks empty in the Vault.
 
 2.1. Desktop: the title bar shows a **space button** next to the vault name,
 with the current space's icon and name. It opens the space menu (Vault,
-Tasks, Canvas, Files, with their shortcuts); Ctrl+1 to Ctrl+4 switch
+Tasks, Canvas, Files, Notes, with their shortcuts); Ctrl+1 to Ctrl+5 switch
 directly.
 
 2.2. Phone: the first tab of the tab bar is the **space tab**; it shows the
@@ -74,9 +79,9 @@ Settings) are unchanged.
   holding the tab no longer opens it (it did before, 0009 §1.8).
 
 2.3. Choosing a space opens its home: the Vault list the user last showed,
-the task board, the board list, or the Files folder last shown in this
-session (the top level at first). The desktop sidebar belongs to the Vault
-space; Tasks, Canvas and Files use the full width.
+the task board, the board list, the Files folder last shown in this
+session (the top level at first), or the note list. The desktop sidebar
+belongs to the Vault space; the other spaces use the full width.
 
 2.4. The vault-wide pages (Generator, Sync, Trash, Conflicts, Settings and
 the pages under it) belong to no space. While one is shown over a space:
@@ -236,9 +241,9 @@ and is still parsed under §4.2–4.3's bounds. Page operations are bounded by
 the request limit (64 KiB) and by §4.2. A task's `Status`, `Item` and title
 are bounded by the entry limits (0004 §4.1).
 
-5.2. Board text and task text are vault content shown in the page like
+5.2. Board, task and note text are vault content shown in the page like
 titles (0008 §4.4): framework and engine copies have best-effort cleanup.
-Nothing in a task or board is a protected value; the app never puts a
+Nothing in a task, board or note is a protected value; the app never puts a
 protected field's value on a board or a card.
 
 ### 6. Files
@@ -347,6 +352,59 @@ vault key can send any bytes: they are checked by §6.4's rules before the
 webview decodes them, and the webview's decoders remain hostile-input
 surface (0003 §6.4).
 
+### 7. Notes
+
+7.1. **Entry convention.** A note is an entry with type hint `memo`:
+- `title`: the note's title, which may be empty;
+- `notes`: its text, plain UTF-8 (no formatting);
+- its colour: the entry's colour token, with the labels of §3.5;
+- a field named `Pinned` (kind text, not protected) whose value is `Yes`
+  pins it. The app matches the value ignoring case and surrounding spaces,
+  writes exactly `Yes`, and removes the first `Pinned` field on unpin; any
+  other value is shown as not pinned and kept.
+
+When it changes a note, the app edits only the title, text, colour token
+and `Pinned`, and keeps every other field (a protected one included),
+unknown keys and conflicts' rules as they are. The first `Pinned` field
+counts; later ones are kept untouched.
+
+7.2. **List.** The Notes space shows the notes as cards: the title, when
+there is one, the start of the text (at most 300 bytes, cut at a
+character), the colour, a pin mark and the date of the last change; a note
+with neither title nor text shows "Untitled note". Pinned notes come first, under "Pinned",
+then the others; each part is ordered by last change (newest first), then
+title (ignoring case), then record ID. Search matches titles and text,
+ignoring case. The space reads at most 2,000 notes (by title order) and
+says so when there are more. Reading a note's text decrypts its entry
+inside the unlocked session; the text never enters the view cache's
+searchable views (0004 §7.3) and only the cards' starts are kept.
+
+7.3. **Actions.**
+- *New note* opens an empty note. Nothing is stored until it has a title or
+  text; leaving an empty new note stores nothing.
+- *Open*: a card opens the note's page: its title and text, a pin toggle,
+  the colour labels, delete, and whether it is saved.
+- *Saving*: changes are saved as an ordinary entry version (0007 §1
+  history applies) about one second after typing stops, when the note is
+  left, at once with Ctrl+S, and on lock when no other vault operation is
+  running. A save that fails keeps the change, says so and is tried again
+  on the next change or when the note is left. While a save runs, typing
+  goes on.
+- A shown note that has no unsaved change follows changes from elsewhere
+  (sync); one with unsaved changes is saved over them, and the version it
+  replaces stays in the note's history.
+- *Pin* or *Unpin*, a *colour*, and *Delete* (to the trash, with Undo), also
+  from a card's menu (the ⋯ button, a right-click or a long press).
+
+7.4. **Read-only notes.** A note whose entry has conflicting versions opens
+read-only until the conflict is resolved by keeping one version (0005
+§2.5), and one whose text is over 32 KiB opens read-only ("too long to
+edit here"); both say why. Neither is ever saved from the Notes space.
+
+7.5. **Bounds.** A title is at most 1 KiB and a text at most 32 KiB, the
+page's input limits; longer ones from elsewhere are shown, never cut by a
+save (§7.4). A note is bounded otherwise by the entry limits (0004 §4.1).
+
 ## Security Considerations
 
 Tasks and boards are encrypted entries: nothing new leaves the vault, and
@@ -363,7 +421,9 @@ reveal nothing beyond what the vault already holds. The scene parser is new
 hostile-input surface (a synced scene from a compromised peer that knows the
 vault key): §4.3's bounds, the read-only fallback and the tests in plan 0080
 cover it. Chips never display linked fields, so a board cannot be used to
-show a password on screen.
+show a password on screen. Notes are encrypted entries too; their text is
+decrypted for the note list and its search only while the vault is
+unlocked, and it is not kept in the searchable view cache (§7.2).
 
 ## Open Questions
 
@@ -380,6 +440,12 @@ show a password on screen.
    vault-wide place to live, which entries alone do not give.
 8. Files: previewing PDFs (not rendered today, 0003 §6.4; the owner sees it
    as a feature of its own).
+9. Notes: moving a Vault secure note (`note`) into Notes, and back. The
+   Notes page shows only the title and text, so a protected field would be
+   out of sight; a recommendation is to offer the move only for secure
+   notes without protected fields.
+10. Notes: checklists or light formatting (Markdown) in the text, and
+    sorting the list by title.
 
 ## Changelog
 
@@ -401,3 +467,7 @@ show a password on screen.
   folder restored from the Trash with its contents, and Android's Save a
   copy through the document picker. Open Questions 8 and 9 resolved; PDF
   previews stay open (now 8).
+- 2026-12-12: The Notes space (owner request; design owner-delegated; plan
+  0083): §1 and §2 name five spaces (Ctrl+5), §5.2 covers note text, new §7
+  (notes hinted `memo`, cards, autosave, read-only notes, bounds), Open
+  Questions 9–10.

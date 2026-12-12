@@ -87,6 +87,8 @@ enum Which {
     Boards,
     Board,
     Files,
+    Notes,
+    Note,
 }
 
 #[component]
@@ -108,6 +110,8 @@ fn PageBodyView(body: Memo<Option<PageBody>>, busy: Memo<bool>) -> impl IntoView
             Some(PageBody::Boards(_)) => Which::Boards,
             Some(PageBody::Board(_)) => Which::Board,
             Some(PageBody::Files(_)) => Which::Files,
+            Some(PageBody::Notes(_)) => Which::Notes,
+            Some(PageBody::Note(_)) => Which::Note,
         })
     });
     move || match which.get() {
@@ -130,6 +134,8 @@ fn PageBodyView(body: Memo<Option<PageBody>>, busy: Memo<bool>) -> impl IntoView
         Which::Boards => crate::board::boards(body, busy).into_any(),
         Which::Board => crate::board::board(body).into_any(),
         Which::Files => crate::files::files(body, busy).into_any(),
+        Which::Notes => crate::notes::notes(body, busy).into_any(),
+        Which::Note => crate::notes::note(body).into_any(),
     }
 }
 

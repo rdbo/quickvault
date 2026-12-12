@@ -240,10 +240,10 @@ fn text(ctx: &Ctx<'_>, value: Zeroizing<String>) -> Result<BudgetText, CoreError
 }
 /// The type buckets, in order. Every lowercased type hint outside the named
 /// ones, including an empty one, is `other` (0003 §5.1); `task`, `board`,
-/// `folder` and `file` belong to the app's Tasks, Canvas and Files spaces
-/// (0016 §1.1), so `kinds_page` returns only the first five.
-pub const TYPE_BUCKETS: [&str; 9] = [
-    "login", "note", "card", "wifi", "other", "task", "board", "folder", "file",
+/// `folder`, `file` and `memo` belong to the app's Tasks, Canvas, Files and
+/// Notes spaces (0016 §1.1), so `kinds_page` returns only the first five.
+pub const TYPE_BUCKETS: [&str; 10] = [
+    "login", "note", "card", "wifi", "other", "task", "board", "folder", "file", "memo",
 ];
 /// The [`TYPE_BUCKETS`] entry of a lowercased type hint.
 pub fn type_bucket(kind: &str) -> &'static str {
@@ -264,6 +264,8 @@ pub enum Space {
     Canvas,
     /// Entries hinted `folder` or `file` (0016 §6).
     Files,
+    /// Entries hinted `memo` (0016 §7).
+    Notes,
 }
 /// The space of a lowercased type hint.
 pub fn space_of(kind: &str) -> Space {
@@ -271,6 +273,7 @@ pub fn space_of(kind: &str) -> Space {
         "task" => Space::Tasks,
         "board" => Space::Canvas,
         "folder" | "file" => Space::Files,
+        "memo" => Space::Notes,
         _ => Space::Vault,
     }
 }

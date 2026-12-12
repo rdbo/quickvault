@@ -62,6 +62,10 @@ pub(crate) enum Spec {
         folder: Option<qv_core::EntryHandle>,
         query: Z,
     },
+    /// Every note, titles and text matched (0016 §7.2).
+    Notes {
+        query: Z,
+    },
 }
 
 #[derive(Clone, PartialEq)]
@@ -96,6 +100,11 @@ pub(crate) enum Rows {
     },
     /// A Files folder or search.
     Files(Box<crate::files::Listing>),
+    /// The note cards, in list order; `more` when some were left out.
+    Notes {
+        rows: Vec<crate::notes::NoteRow>,
+        more: bool,
+    },
 }
 
 pub(crate) struct Page {
@@ -551,6 +560,15 @@ impl Spec {
                 let (listing, revision) = crate::files::load(session, *folder, query, cancel)?;
                 Page {
                     rows: Rows::Files(Box::new(listing)),
+                    next: None,
+                    previous: None,
+                    revision,
+                }
+            }
+            Self::Notes { query } => {
+                let (rows, more, revision) = crate::notes::load(session, query, cancel)?;
+                Page {
+                    rows: Rows::Notes { rows, more },
                     next: None,
                     previous: None,
                     revision,

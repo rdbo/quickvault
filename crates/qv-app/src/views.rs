@@ -213,7 +213,8 @@ pub fn overview(s: &Session) -> Result<OverviewView, CoreError> {
             .entries
             .saturating_sub(o.tasks)
             .saturating_sub(o.boards)
-            .saturating_sub(o.files),
+            .saturating_sub(o.files)
+            .saturating_sub(o.notes),
         groups: o.groups,
         trash: o.in_trash,
         conflicts: o.conflicts,

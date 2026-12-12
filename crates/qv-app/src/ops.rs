@@ -324,6 +324,7 @@ pub(crate) fn on_enter(ws: &mut Workspace, session: &Session) {
         }
         Screen::Board(_) => crate::boards::on_enter(ws, session),
         Screen::Files(folder) => ws.files_home = Some(folder).flatten(),
+        Screen::Note(_) => crate::notes::on_enter(ws, session),
         _ => {}
     }
 }
@@ -367,6 +368,13 @@ pub(crate) fn run(
         | WsAction::FileTextSave
         | WsAction::FileCapture(..)
         | WsAction::FileAddPaths(..) => crate::file_ops::run(c, epoch, action),
+        WsAction::NoteNew
+        | WsAction::NotePin(..)
+        | WsAction::NoteColour(..)
+        | WsAction::NoteEditPin(_)
+        | WsAction::NoteEditColour(_)
+        | WsAction::NoteEditDelete
+        | WsAction::NoteSaveNow => crate::note_ops::run(c, epoch, action),
         WsAction::BoardNew => {
             let name = c
                 .with_ws(epoch, |ws, _| crate::boards::new_name(ws))
@@ -1058,10 +1066,14 @@ pub(crate) fn run(
                 {
                     ws.board = None;
                 }
+                if let qv_core::ItemHandle::Entry(e) = item {
+                    ws.drop_note(e);
+                }
                 ws.screen = match ws.screen {
                     Screen::Tasks => Screen::Tasks,
                     Screen::Boards | Screen::Board(_) => Screen::Boards,
                     Screen::Files(f) => Screen::Files(f),
+                    Screen::Notes | Screen::Note(_) => Screen::Notes,
                     _ => ws.list_context(),
                 };
                 ws.notice = Some("Moved to the trash.");

@@ -22,7 +22,9 @@ use crate::preview::{Kind, RANGE_MAX, image_dimensions, sniff};
 pub const THUMB_MAX: usize = 32 * 1024;
 /// The largest thumbnail side accepted, in pixels.
 pub const EDGE_MAX: u32 = 512;
-/// The longest side the page draws a new thumbnail at.
+/// The longest side the page draws a new thumbnail at. Read by the page
+/// bridge (`ui` feature) only, like the items below so marked.
+#[cfg_attr(not(feature = "ui"), allow(dead_code))]
 pub const MAKE_EDGE: u32 = 320;
 /// The largest image a thumbnail is made from, in bytes (the viewer's
 /// in-memory image limit).
@@ -30,6 +32,7 @@ pub const IMAGE_BYTES_MAX: u64 = 64 * 1024 * 1024;
 /// The largest decoded image (RGBA) a thumbnail is made from.
 pub const DECODED_MAX: u64 = 256 * 1024 * 1024;
 /// The most stored thumbnails with a live route at once.
+#[cfg_attr(not(feature = "ui"), allow(dead_code))]
 pub const MAX_ROUTES: usize = crate::files::MAX_FILES;
 
 /// A stored or new thumbnail's type, when it passes 0016 §6.4: JPEG, PNG
@@ -119,6 +122,7 @@ fn url(prefix: &str, token: &SecretBytes) -> Zeroizing<String> {
 
 /// The route of a stored thumbnail, the same one for as long as it lives,
 /// so tiles do not reload. `None` when [`MAX_ROUTES`] are live.
+#[cfg_attr(not(feature = "ui"), allow(dead_code))]
 pub(crate) fn thumb_url(
     owner: u64,
     session: &Weak<Session>,

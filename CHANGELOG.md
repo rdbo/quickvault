@@ -7,6 +7,20 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-12-12: Added (owner request, design delegated, spec 0016 §7, plan
+  0083): a fifth space, **Notes**. Notes show as cards (title, the start
+  of the text, color, pin, date), pinned first, newest change first;
+  search matches titles and text. A note opens on its own page and saves
+  itself about a second after typing stops, when it is left, on Ctrl+S
+  and on lock; typing goes on while a save runs, and a clean open note
+  follows changes synced from elsewhere. Pin, color and Move to the trash
+  (with Undo) from the note or a card's menu. Notes over 32 KB or with
+  conflicting versions open read-only. Notes are ordinary entries (the
+  `memo` type hint, text in the entry's notes), so the 1.0 formats do not
+  change; Vault secure notes stay in the Vault. Ctrl+5 opens Notes. Core:
+  `Session::visit_notes` reads several entries' notes without caching
+  them, and the overview counts notes.
+
 - 2026-12-12: Changed (owner feedback, spec 0016 §6.3, plan 0082): Files
   adds several files at once (the desktop picker, Android's document
   picker) or by dropping them onto the window; writes new text files and

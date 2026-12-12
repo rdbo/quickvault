@@ -625,10 +625,11 @@ pub(crate) fn space_icon(s: Space) -> Icon {
         Space::Tasks => Icon::Tasks,
         Space::Canvas => Icon::Canvas,
         Space::Files => Icon::Folder,
+        Space::Notes => Icon::Note,
     }
 }
 
-/// The space menu (0016 §2): the four spaces, and on the desktop the
+/// The space menu (0016 §2): the five spaces, and on the desktop the
 /// vault-wide tools the Vault sidebar holds. `hover` is the item under a
 /// sliding finger (phone).
 #[component]
@@ -740,6 +741,7 @@ fn space_at(x: i32, y: i32) -> Option<Space> {
         "tasks" => Some(Space::Tasks),
         "canvas" => Some(Space::Canvas),
         "files" => Some(Space::Files),
+        "notes" => Some(Space::Notes),
         _ => None,
     }
 }
@@ -884,9 +886,9 @@ pub(crate) fn Shell() -> impl IntoView {
         <Show when=move || anchor.get()><p class="banner inset" role="status">"The rollback record may be copied or rolled back with this vault. Keep it in independent private device storage."</p></Show>
         <div class=move || match (vault_screen.get(), space.get()) {
             (true, _) => "shell",
-            // Tasks and Canvas use the full width; the sidebar is the
+            // The other spaces use the full width; the sidebar is the
             // Vault's (0016 §2.3).
-            (false, Space::Tasks | Space::Canvas | Space::Files) => "shell nolist bare",
+            (false, Space::Tasks | Space::Canvas | Space::Files | Space::Notes) => "shell nolist bare",
             (false, Space::Vault) => "shell nolist",
         } inert=move || inert.get().then_some("true")>
             <nav class="side" aria-label="Vault">{sidebar}</nav>

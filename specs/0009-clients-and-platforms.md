@@ -304,9 +304,9 @@ release, but no longer gates the feature.
     (for example "123 456"), with a ring for its own period; a click copies
     it. The setup key and URI never show in the view.
   - Tiles show the colour token of 0003 §5.5.
-- **Spaces** (owner request, 2026-12-12; plans 0080, 0082). The app shows
-  the vault as four spaces, Vault, Tasks, Canvas and Files, under 0016: a
-  space button in the desktop title bar (Ctrl+1 to Ctrl+4), and on phones a space tab first in
+- **Spaces** (owner request, 2026-12-12; plans 0080, 0082, 0083). The app shows
+  the vault as five spaces, Vault, Tasks, Canvas, Files and Notes, under 0016: a
+  space button in the desktop title bar (Ctrl+1 to Ctrl+5), and on phones a space tab first in
   the tab bar (tap, hold, or hold and slide to switch). Holding that tab
   opens the space menu, no longer the vault switcher, which stays on the
   vault tile. Generator, Sync and Settings keep their tabs.
@@ -766,6 +766,8 @@ does not establish input cleanup, keystore enforcement or autofill-origin trust.
 
 ## Changelog
 
+- 2026-12-12: §1.8: a fifth space, Notes (0016 §7; owner request, plan
+  0083), with Ctrl+5.
 - 2026-12-12: §1.8: a fourth space, Files (0016 §6; owner request, plan
   0082), with Ctrl+4.
 - 2026-12-12: §1.8: boards' last views are kept per device like the last

@@ -85,9 +85,10 @@ Other details:
   `assets/app.css`.
 - Shortcuts trigger only existing actions: Ctrl K command bar, Ctrl N new
   item, Ctrl L lock, Ctrl S save, Esc cancel or back. Esc never confirms.
-  Ctrl 1 to Ctrl 4 switch spaces (0016); in Tasks, Canvas and Files,
-  Ctrl K focuses the page's own search, and in Tasks Ctrl N the quick-add
-  line. The whiteboard has its
+  Ctrl 1 to Ctrl 5 switch spaces (0016); in Tasks, Canvas, Files and
+  Notes, Ctrl K focuses the page's own search, in Tasks Ctrl N the
+  quick-add line, and in Notes Ctrl N starts a note (Ctrl S saves it at
+  once). The whiteboard has its
   own keys (V, H, P, R, O, D, L, A, T, E tools; Del; Ctrl Z/Y).
 - Spaces (plan 0080): Tasks (`src/tasks.rs`, `src/task_ops.rs`, page
   `crates/qv-ui/src/tasks.rs`) and Canvas (`src/board.rs` scene model,
@@ -95,6 +96,9 @@ Other details:
 - Files (plan 0082): `src/files.rs` (folder tree, listing), `src/file_ops.rs`
   (actions), `src/thumbs.rs` (thumbnail checks and `qvmedia` routes), page
   `crates/qv-ui/src/files.rs`; thumbnails are drawn by `assets/player.js`.
+- Notes (plan 0083): `src/notes.rs` (convention, cards, the open note),
+  `src/note_ops.rs` (actions, the pump's autosave, saving on lock), page
+  `crates/qv-ui/src/notes.rs`.
 - Validation builds accept `QV_UI_SIZE=WxH` for layout screenshots
   ([examples](../../plans/0040-app-design/screenshots/)).
 

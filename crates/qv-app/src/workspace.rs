@@ -117,6 +117,10 @@ pub enum Screen {
     Board(EntryHandle),
     /// The Files space: a folder's contents, `None` the top level (0016 §6).
     Files(Option<EntryHandle>),
+    /// The Notes space's cards (0016 §7).
+    Notes,
+    /// One note, open for editing; `None` a new one not stored yet.
+    Note(Option<EntryHandle>),
 }
 /// Desktop keyboard shortcuts; each runs an action the screens already offer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,6 +208,8 @@ impl std::fmt::Debug for Screen {
             Self::Boards => "Boards",
             Self::Board(_) => "Board",
             Self::Files(_) => "FilesSpace",
+            Self::Notes => "Notes",
+            Self::Note(_) => "Note",
         })
     }
 }
@@ -315,16 +321,27 @@ pub enum WsField {
     FileName,
     /// A Files text file's text (0016 §6.3).
     FileText,
+    /// The Notes space's search (0016 §7.2).
+    NoteQuery,
+    /// The open note's title (0016 §7.3).
+    NoteTitle,
+    /// The open note's text.
+    NoteText,
 }
 impl WsField {
     fn limit(self, multiline: bool) -> usize {
         match self {
-            Self::Query | Self::Command | Self::TaskQuery | Self::BoardQuery | Self::FileQuery => {
-                QUERY_MAX
-            }
+            Self::Query
+            | Self::Command
+            | Self::TaskQuery
+            | Self::BoardQuery
+            | Self::FileQuery
+            | Self::NoteQuery => QUERY_MAX,
             Self::Path => PATH_MAX,
             Self::Notes | Self::Replacement(_) | Self::TotpInput | Self::TaskNotes => MULTI_MAX,
             Self::FileText => crate::files::TEXT_MAX,
+            Self::NoteText => crate::notes::TEXT_MAX,
+            Self::NoteTitle => crate::notes::TITLE_MAX,
             Self::FieldValue(_) if multiline => MULTI_MAX,
             _ => LINE_MAX,
         }
@@ -643,6 +660,20 @@ pub enum WsAction {
     /// Add several local files to a folder: chosen together, or dropped on
     /// the window (desktop; at most [`crate::files::MAX_ADD`]).
     FileAddPaths(Option<EntryHandle>, Vec<std::path::PathBuf>),
+    /// Open a new, empty note (0016 §7.3).
+    NoteNew,
+    /// Pin or unpin a note from its card.
+    NotePin(EntryHandle, bool),
+    /// Set a note's colour from its card (`None`: no colour).
+    NoteColour(EntryHandle, Option<u8>),
+    /// Pin or unpin the open note.
+    NoteEditPin(bool),
+    /// Set the open note's colour.
+    NoteEditColour(Option<u8>),
+    /// Move the open note to the trash (Undo), or discard a new one.
+    NoteEditDelete,
+    /// Save the open note now (Ctrl+S).
+    NoteSaveNow,
 }
 /// A Files dialog (0016 §6.3).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -656,7 +687,9 @@ pub enum FileDialog {
     /// Write a new text file, or edit this one.
     Text(Option<EntryHandle>),
 }
-/// The thumbnail being made on the page (0016 §6.4).
+/// The thumbnail being made on the page (0016 §6.4). The page bridge (`ui`
+/// feature) reads what the page is given.
+#[cfg_attr(not(feature = "ui"), allow(dead_code))]
 pub(crate) struct ThumbJob {
     /// The file.
     pub(crate) file: EntryHandle,
@@ -860,7 +893,7 @@ struct Clip {
 /// State of the unlocked screens; dropped on every lock.
 pub struct Workspace {
     pub(crate) screen: Screen,
-    back: Vec<Screen>,
+    pub(crate) back: Vec<Screen>,
     pub(crate) inputs: BTreeMap<WsField, SecretBytes>,
     /// The form's LAN code came from a scan (never rendered, 0014 §6.5).
     pub(crate) lan_scanned: bool,
@@ -932,6 +965,12 @@ pub struct Workspace {
     pub(crate) thumb_ready: Option<(EntryHandle, Zeroizing<Vec<u8>>)>,
     /// This workspace's thumbnail routes' owner.
     pub(crate) thumb_owner: u64,
+    /// The open note (0016 §7.3).
+    pub(crate) note: Option<crate::notes::NoteEdit>,
+    /// Left notes with unsaved changes, saved by the pump, oldest first.
+    pub(crate) note_closing: Vec<crate::notes::NoteClosing>,
+    /// Openings of the note page so far, to match saves to them.
+    pub(crate) note_ids: u64,
     clip: Option<Clip>,
 }
 impl Drop for Workspace {
@@ -1067,6 +1106,9 @@ impl Workspace {
             file_drag: false,
             after_pick: None,
             thumb_owner: crate::thumbs::owner(),
+            note: None,
+            note_closing: Vec::new(),
+            note_ids: 0,
             clip: None,
         };
         if recovered_with_phrase {
@@ -1083,6 +1125,7 @@ impl Workspace {
     }
     fn clear_transient(&mut self) {
         self.close_board();
+        self.close_note();
         self.selection = None;
         // An open preview's plaintext never outlives its screen (plan 0044).
         if self.preview.take().is_some() {
@@ -1090,7 +1133,10 @@ impl Workspace {
         }
         // An unsaved capture never outlives its screen either (plan 0075).
         self.capture = None;
-        self.inputs.clear();
+        // A note still shown keeps its title and text (0016 §7.3).
+        let note = self.note.is_some();
+        self.inputs
+            .retain(|f, _| note && matches!(f, WsField::NoteTitle | WsField::NoteText));
         self.rating.clear();
         self.totp = None;
         self.lan_scanned = false;
@@ -1151,10 +1197,15 @@ impl Workspace {
     pub(crate) fn go(&mut self, to: Screen) {
         if self.screen != to {
             let from = std::mem::replace(&mut self.screen, to);
+            // A note opened from a note replaces it: Back leads to the
+            // list (0016 §7.3).
+            let note_to_note = matches!((&from, &self.screen), (Screen::Note(_), Screen::Note(_)));
             if self.back.len() == BACK_MAX {
                 self.back.remove(0);
             }
-            self.back.push(from);
+            if !note_to_note {
+                self.back.push(from);
+            }
         }
         self.clear_transient();
         self.notice = None;
@@ -1295,7 +1346,9 @@ impl Controller {
         s.revision = s.revision.wrapping_add(1);
         Some(out)
     }
-    /// The unlocked session, weakly, for routes that must end with it.
+    /// The unlocked session, weakly, for routes that must end with it (the
+    /// page bridge's, `ui` feature).
+    #[cfg_attr(not(feature = "ui"), allow(dead_code))]
     pub(crate) fn session_weak(&self, epoch: FormEpoch) -> Option<std::sync::Weak<Session>> {
         let s = self.state();
         if s.epoch != epoch.0 || s.phase != Phase::Unlocked {
@@ -1473,6 +1526,7 @@ impl Controller {
                         crate::spaces::Space::Tasks
                             | crate::spaces::Space::Canvas
                             | crate::spaces::Space::Files
+                            | crate::spaces::Space::Notes
                     )
                 ) =>
             {
@@ -1506,6 +1560,10 @@ impl Controller {
                     self.act(epoch, WsAction::TaskSave);
                     true
                 }
+                Screen::Note(_) => {
+                    self.act(epoch, WsAction::NoteSaveNow);
+                    true
+                }
                 _ => false,
             },
             Shortcut::Escape => {
@@ -1532,7 +1590,10 @@ impl Controller {
     /// Transfer one bounded framework value into protected state, clearing the
     /// framework string even when the input is stale or refused.
     pub fn ws_input(&self, epoch: FormEpoch, field: WsField, value: &mut String) {
-        let busy = self.0.working.load(Ordering::SeqCst);
+        // Typing in a note goes on while its save runs (0016 §7.3): it only
+        // changes the workspace, and the note counts its changes.
+        let busy = self.0.working.load(Ordering::SeqCst)
+            && !matches!(field, WsField::NoteTitle | WsField::NoteText);
         let mut s = self.state();
         let current = s.epoch == epoch.0 && s.phase == Phase::Unlocked && !busy;
         if current && let Some(ws) = s.workspace.as_mut() {
@@ -1580,7 +1641,11 @@ impl Controller {
             match result {
                 Ok(()) => ws.error = None,
                 Err(e) => {
-                    ws.inputs.remove(&field);
+                    // A refused note value keeps the last good one: the note
+                    // must never be saved emptied.
+                    if !matches!(field, WsField::NoteTitle | WsField::NoteText) {
+                        ws.inputs.remove(&field);
+                    }
                     ws.error = Some(e);
                 }
             }
@@ -1645,6 +1710,14 @@ impl Controller {
             WsAction::FileThumb(..) | WsAction::FileThumbFailed(_)
         ) {
             return crate::file_ops::run(self, epoch, action);
+        }
+        // The open note's pin, colour and Ctrl+S change only the workspace:
+        // they never wait for its save (0016 §7.3).
+        if matches!(
+            action,
+            WsAction::NoteEditPin(_) | WsAction::NoteEditColour(_) | WsAction::NoteSaveNow
+        ) {
+            return crate::note_ops::run(self, epoch, action);
         }
         if self.0.working.load(Ordering::SeqCst) {
             return Err(AppError::Busy);
@@ -2166,6 +2239,22 @@ fn apply_input(ws: &mut Workspace, field: WsField, value: &str) -> Result<(), Ap
                 Some(v) => form.replacements.insert(i, v),
                 None => form.replacements.remove(&i),
             };
+            Ok(())
+        }
+        WsField::NoteTitle | WsField::NoteText => {
+            let shown = matches!(
+                (&ws.screen, &ws.note),
+                (Screen::Note(h), Some(n)) if *h == n.entry && n.read_only.is_none()
+            );
+            if !shown {
+                return Err(AppError::InvalidInput);
+            }
+            if ws.input(field) != value.as_bytes() {
+                ws.inputs.insert(field, protect(value.as_bytes())?);
+                if let Some(n) = ws.note.as_mut() {
+                    n.changed();
+                }
+            }
             Ok(())
         }
         WsField::GroupName => {

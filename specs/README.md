@@ -169,7 +169,7 @@ phase 2.4 implementation; neither spec's overall status is promoted.
 | [0013](0013-lan-sync-protocol.md) | Direct LAN Sync Protocol | Accepted |
 | [0014](0014-lan-one-scan-sync.md) | One-Scan LAN Sync (no device links) | Accepted |
 | [0015](0015-format-registry.md) | Format Registry (frozen at 1.0) | Accepted |
-| [0016](0016-spaces-tasks-boards.md) | Spaces: Tasks, Boards and Files | Accepted |
+| [0016](0016-spaces-tasks-boards.md) | Spaces: Tasks, Boards, Files and Notes | Accepted |
 
 0004 §6.2 and 0011 §4 specify the delegated archive merge/export contracts and
 explicit self-contained backup slots (2026-10-31, plan 0028).

@@ -411,10 +411,14 @@ fn other_spaces_stay_out_of_vault_scopes_and_counts() {
         ("board", "shared word board"),
         ("folder", "shared word folder"),
         ("File", "shared word file"),
+        ("Memo", "shared word memo"),
         ("custom", "shared word other"),
     ] {
         for g in [root, group] {
-            let draft = session.new_entry(g, hint, title).unwrap();
+            let mut draft = session.new_entry(g, hint, title).unwrap();
+            if hint == "Memo" {
+                draft.entry_mut().notes = Some(Text::new("shared word in the text").unwrap());
+            }
             session.save_entry(draft).unwrap();
         }
     }
@@ -469,6 +473,38 @@ fn other_spaces_stay_out_of_vault_scopes_and_counts() {
             .iter()
             .all(|e| space_of(e.type_key.as_str()) == Space::Files)
     );
+    let memos = items(ItemFilter {
+        kind: Some("memo"),
+        ..ItemFilter::default()
+    });
+    assert_eq!(memos.len(), 2);
+    assert!(
+        memos
+            .iter()
+            .all(|e| space_of(e.type_key.as_str()) == Space::Notes)
+    );
+    // 0016 §7.2: the notes' text is read in order, nothing else.
+    let handles: Vec<crate::EntryHandle> = memos.iter().map(|e| e.handle).collect();
+    let mut seen = Vec::new();
+    session
+        .visit_notes(&handles, |i, text| seen.push((i, text.to_owned())))
+        .unwrap();
+    assert_eq!(
+        seen,
+        [
+            (0, "shared word in the text".to_owned()),
+            (1, "shared word in the text".to_owned())
+        ]
+    );
+    let mut empty = Vec::new();
+    session
+        .visit_notes(&[all[0].handle], |_, text| empty.push(text.to_owned()))
+        .unwrap();
+    assert_eq!(empty, [""]);
+    assert_eq!(
+        err(session.visit_notes(&vec![handles[0]; crate::MAX_NOTE_READS + 1], |_, _| {})),
+        CoreError::LimitExceeded
+    );
     let kinds: Vec<String> = session
         .kinds_page(None, PageLimit::default(), &cancel)
         .unwrap()
@@ -495,7 +531,10 @@ fn other_spaces_stay_out_of_vault_scopes_and_counts() {
         .unwrap();
     assert_eq!(groups.items[0].entries, 2);
     let o = session.overview().unwrap();
-    assert_eq!((o.entries, o.tasks, o.boards, o.files), (14, 4, 2, 4));
+    assert_eq!(
+        (o.entries, o.tasks, o.boards, o.files, o.notes),
+        (16, 4, 2, 4, 2)
+    );
     // Links resolve by ID without a scan; unknown IDs are `None`.
     let some = all[0].handle.id_hex();
     let mut id = [0u8; 16];
@@ -521,6 +560,9 @@ fn other_spaces_stay_out_of_vault_scopes_and_counts() {
     assert_eq!(space_of("file"), Space::Files);
     assert_eq!(type_bucket("file"), "file");
     assert_eq!(space_of("files"), Space::Vault);
+    assert_eq!(space_of("memo"), Space::Notes);
+    assert_eq!(type_bucket("memo"), "memo");
+    assert_eq!(space_of("note"), Space::Vault);
     assert_eq!(space_of(""), Space::Vault);
 }
 

@@ -212,6 +212,8 @@ pub struct Overview {
     pub boards: usize,
     /// Live entries of the Files space, folders and files (0016 §6).
     pub files: usize,
+    /// Live entries of the Notes space (0016 §7).
+    pub notes: usize,
     /// Live groups, the root excluded.
     pub groups: usize,
     /// Entries and groups in the trash.
@@ -228,6 +230,8 @@ pub struct Overview {
 
 /// The most IDs [`Session::linked_entries`] looks up at once.
 pub const MAX_LINKS: usize = 4096;
+/// The most entries [`Session::visit_notes`] reads at once.
+pub const MAX_NOTE_READS: usize = 8192;
 
 /// One field of an entry version. A protected value is not included; use
 /// [`Session::reveal`].
@@ -601,6 +605,7 @@ impl Session {
                 tasks: 0,
                 boards: 0,
                 files: 0,
+                notes: 0,
                 groups: 0,
                 in_trash: 0,
                 conflicts: 0,
@@ -621,6 +626,9 @@ impl Session {
                             }
                             Data::Entry(e) if e.space == crate::paging::Space::Files => {
                                 o.files += 1
+                            }
+                            Data::Entry(e) if e.space == crate::paging::Space::Notes => {
+                                o.notes += 1
                             }
                             _ => {}
                         }
@@ -925,6 +933,33 @@ impl Session {
             let v = r.shown.ok_or(CoreError::NotFound)?;
             let e = as_entry(decrypt(ctx, entry.record, v)?).ok_or(CoreError::NotFound)?;
             entry_detail(ctx, entry, v, e)
+        })
+    }
+
+    /// Passes the notes of several entries' representative versions to
+    /// `visit`, in the given order, with their index (`""` for none): the
+    /// Notes space's card starts and text search (0016 §7.2). Nothing is
+    /// kept, and notes never enter the view cache. At most
+    /// [`MAX_NOTE_READS`] entries ([`CoreError::LimitExceeded`]); each must
+    /// be this session's.
+    pub fn visit_notes(
+        &self,
+        entries: &[EntryHandle],
+        mut visit: impl FnMut(usize, &str),
+    ) -> Result<(), CoreError> {
+        if entries.len() > MAX_NOTE_READS {
+            return Err(CoreError::LimitExceeded);
+        }
+        self.read(|ctx| {
+            for (i, entry) in entries.iter().enumerate() {
+                ctx.check_cancel()?;
+                ctx.own(entry.session)?;
+                let r = record(&ctx.open.index, entry.record, RecordKind::Entry)?;
+                let v = r.shown.ok_or(CoreError::NotFound)?;
+                let e = as_entry(decrypt(ctx, entry.record, v)?).ok_or(CoreError::NotFound)?;
+                visit(i, e.notes.as_ref().map_or("", Text::expose));
+            }
+            Ok(())
         })
     }
 

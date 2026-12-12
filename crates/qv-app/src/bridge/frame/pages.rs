@@ -41,6 +41,8 @@ pub(super) fn page(
         Screen::Boards => boards(ctx),
         Screen::Board(h) => board(ctx, *h),
         Screen::Files(f) => files(ctx, *f),
+        Screen::Notes => notes(ctx),
+        Screen::Note(_) => note(ctx),
         _ => api::PageBody::Empty,
     };
     api::Page {
@@ -184,6 +186,113 @@ fn tasks(ctx: &mut Ctx<'_>) -> api::PageBody {
             .and_then(|r| r.error)
             .map(|e| e.message().to_owned()),
         form,
+    }))
+}
+
+/// The Notes space's cards (0016 §7.2).
+fn notes(ctx: &mut Ctx<'_>) -> api::PageBody {
+    let c = ctx.c;
+    let epoch = ctx.epoch;
+    let Some(query) = c.peek(epoch, |ws| {
+        Zeroizing::new(String::from_utf8_lossy(ws.input(WsField::NoteQuery)).into_owned())
+    }) else {
+        return unreadable(None);
+    };
+    let (_, read) = ctx.hooks.page(
+        c,
+        epoch,
+        "notes",
+        Lane::Main,
+        2,
+        Spec::Notes {
+            query: query.clone(),
+        },
+    );
+    let page = read.as_ref().and_then(|r| r.page.clone());
+    let (rows, more) = match page.as_deref().map(|p| &p.rows) {
+        Some(Rows::Notes { rows, more }) => (rows.clone(), *more),
+        _ => (Vec::new(), false),
+    };
+    let mut out = api::Notes {
+        pinned: Vec::new(),
+        others: Vec::new(),
+        query: Z::from(query),
+        more,
+        loading: page.is_none() && read.as_ref().is_some_and(|r| r.loading),
+        error: read
+            .as_ref()
+            .and_then(|r| r.error)
+            .map(|e| e.message().to_owned()),
+    };
+    for r in &rows {
+        let card = api::NoteCard {
+            id: ctx.refs.issue(Target::Entry(r.handle)),
+            title: Z::from(r.title.clone()),
+            start: Z::from(r.start.clone()),
+            colour: r.colour,
+            pinned: r.pinned,
+            modified: crate::tasks::due_date(r.modified),
+            conflict: r.conflict,
+        };
+        if r.pinned {
+            out.pinned.push(card);
+        } else {
+            out.others.push(card);
+        }
+    }
+    api::PageBody::Notes(Box::new(out))
+}
+
+/// The open note (0016 §7.3): its inputs, or a read-only note's text.
+fn note(ctx: &mut Ctx<'_>) -> api::PageBody {
+    let c = ctx.c;
+    let epoch = ctx.epoch;
+    let text = |b: &[u8]| Zeroizing::new(String::from_utf8_lossy(b).into_owned());
+    let read = c
+        .peek(epoch, |ws| {
+            ws.note.as_ref().map(|n| {
+                let (title, body) = match &n.shown {
+                    Some((t, b)) => (t.clone(), b.clone()),
+                    None => (
+                        text(ws.input(WsField::NoteTitle)),
+                        text(ws.input(WsField::NoteText)),
+                    ),
+                };
+                let state = if n.failed {
+                    api::NoteState::Failed
+                } else if n.dirty() || n.saving.is_some() {
+                    api::NoteState::Saving
+                } else if n.entry.is_none() {
+                    api::NoteState::Empty
+                } else {
+                    api::NoteState::Saved
+                };
+                (
+                    n.entry,
+                    n.id,
+                    title,
+                    body,
+                    n.colour,
+                    n.pinned,
+                    state,
+                    n.read_only.map(|r| r.message().to_owned()),
+                )
+            })
+        })
+        .flatten();
+    let Some((entry, opening, title, body, colour, pinned, state, read_only)) = read else {
+        return unreadable(None);
+    };
+    api::PageBody::Note(Box::new(api::Note {
+        id: entry.map(|e| ctx.refs.issue(Target::Entry(e))),
+        opening,
+        title: Z::from(title),
+        text: Z::from(body),
+        colour,
+        pinned,
+        state,
+        read_only,
+        max: crate::notes::TEXT_MAX,
     }))
 }
 

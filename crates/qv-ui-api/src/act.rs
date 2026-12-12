@@ -85,6 +85,9 @@ pub enum WsField {
     FolderName,
     FileName,
     FileText,
+    NoteQuery,
+    NoteTitle,
+    NoteText,
 }
 
 impl WsField {
@@ -133,18 +136,24 @@ impl WsField {
             Self::FolderName => "folder-name".into(),
             Self::FileName => "file-name".into(),
             Self::FileText => "file-text".into(),
+            Self::NoteQuery => "note-query".into(),
+            Self::NoteTitle => "note-title".into(),
+            Self::NoteText => "note-text".into(),
         }
     }
 
     /// Its length bound in characters (`maxlength`).
     pub fn limit(self, multiline: bool) -> usize {
         match self {
-            Self::Query | Self::Command | Self::TaskQuery | Self::BoardQuery | Self::FileQuery => {
-                QUERY_MAX
-            }
+            Self::Query
+            | Self::Command
+            | Self::TaskQuery
+            | Self::BoardQuery
+            | Self::FileQuery
+            | Self::NoteQuery => QUERY_MAX,
             Self::Path => PATH_MAX,
             Self::Notes | Self::Replacement(_) | Self::TotpInput | Self::TaskNotes => MULTI_MAX,
-            Self::FileText => FILE_TEXT_MAX,
+            Self::FileText | Self::NoteText => FILE_TEXT_MAX,
             Self::FieldValue(_) if multiline => MULTI_MAX,
             _ => LINE_MAX,
         }
@@ -154,6 +163,8 @@ impl WsField {
 /// A Files text file's bound in bytes (files::TEXT_MAX): the request's
 /// secret bound.
 pub const FILE_TEXT_MAX: usize = crate::MAX_SECRET;
+/// A note's text bound in bytes (notes::TEXT_MAX, 0016 §7.5).
+pub const NOTE_TEXT_MAX: usize = crate::MAX_SECRET;
 /// Query bound (workspace::QUERY_MAX).
 pub const QUERY_MAX: usize = 256;
 /// Path bound (workspace::PATH_MAX).
@@ -253,6 +264,10 @@ pub enum Screen {
     Board(Ref),
     /// The Files space: a folder, `None` the top level (0016 §6).
     Files(Option<Ref>),
+    /// The Notes space's cards (0016 §7).
+    Notes,
+    /// One note; `None` a new one.
+    Note(Option<Ref>),
 }
 
 /// A board element's kind (0016 §4.2).
@@ -352,11 +367,19 @@ pub enum Space {
     Canvas,
     /// Folders and files.
     Files,
+    /// Plain-text notes.
+    Notes,
 }
 
 impl Space {
     /// Every space, in menu order.
-    pub const ALL: [Self; 4] = [Self::Vault, Self::Tasks, Self::Canvas, Self::Files];
+    pub const ALL: [Self; 5] = [
+        Self::Vault,
+        Self::Tasks,
+        Self::Canvas,
+        Self::Files,
+        Self::Notes,
+    ];
     /// Its name.
     pub fn label(self) -> &'static str {
         match self {
@@ -364,6 +387,7 @@ impl Space {
             Self::Tasks => "Tasks",
             Self::Canvas => "Canvas",
             Self::Files => "Files",
+            Self::Notes => "Notes",
         }
     }
 }
@@ -603,6 +627,20 @@ pub enum WsAct {
     /// Take a photo or record into a new file in a folder (`None`: the top
     /// level).
     FileCapture(Option<Ref>, CaptureKind),
+    /// Open a new note (0016 §7.3).
+    NoteNew,
+    /// Pin or unpin a note from its card.
+    NotePin(Ref, bool),
+    /// Set a note's colour from its card.
+    NoteColour(Ref, Option<u8>),
+    /// Pin or unpin the open note.
+    NoteEditPin(bool),
+    /// Set the open note's colour.
+    NoteEditColour(Option<u8>),
+    /// Move the open note to the trash, or discard a new one.
+    NoteEditDelete,
+    /// Save the open note now.
+    NoteSaveNow,
 }
 
 /// A Files dialog (0016 §6.3).

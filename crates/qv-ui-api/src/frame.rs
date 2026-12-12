@@ -89,6 +89,7 @@ pub enum Icon {
     Redo,
     Calendar,
     Link,
+    Pin,
 }
 
 /// The platform the backend runs on.
@@ -1448,6 +1449,81 @@ pub enum PageBody {
     Boards(Boards),
     Board(Box<Board>),
     Files(Box<Files>),
+    Notes(Box<Notes>),
+    Note(Box<Note>),
+}
+
+/// The Notes space's cards (0016 §7.2).
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct Notes {
+    /// Pinned notes, in list order.
+    pub pinned: Vec<NoteCard>,
+    /// The others, in list order.
+    pub others: Vec<NoteCard>,
+    /// The search's value.
+    pub query: Z,
+    /// More notes exist than were read.
+    pub more: bool,
+    /// The first read is still loading.
+    pub loading: bool,
+    /// The read failed.
+    pub error: Option<String>,
+}
+
+/// One note card.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct NoteCard {
+    /// The note.
+    pub id: Ref,
+    /// Its title; empty when it has none (the card shows its text).
+    pub title: Z,
+    /// The start of its text.
+    pub start: Z,
+    /// Its colour label.
+    pub colour: Option<u8>,
+    /// Pinned.
+    pub pinned: bool,
+    /// Its last change, `YYYY-MM-DD`.
+    pub modified: String,
+    /// It has conflicting versions.
+    pub conflict: bool,
+}
+
+/// Whether the open note is stored (0016 §7.3).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum NoteState {
+    /// A new note with nothing in it yet.
+    Empty,
+    /// Every change is stored.
+    Saved,
+    /// Changes wait for their save, or it runs.
+    Saving,
+    /// The last save failed.
+    Failed,
+}
+
+/// The open note (0016 §7.3).
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct Note {
+    /// The note; `None` until a new one is stored.
+    pub id: Option<Ref>,
+    /// This opening: the page's fields start over when it changes.
+    pub opening: u64,
+    /// Its title.
+    pub title: Z,
+    /// Its text.
+    pub text: Z,
+    /// Its colour label.
+    pub colour: Option<u8>,
+    /// Pinned.
+    pub pinned: bool,
+    /// Whether it is stored.
+    pub state: NoteState,
+    /// Why it cannot be edited here, if so.
+    pub read_only: Option<String>,
+    /// The text's bound in bytes.
+    pub max: usize,
 }
 
 /// The Files space (0016 §6).

@@ -26,6 +26,8 @@ mod last_view;
 mod meter;
 #[cfg_attr(not(feature = "desktop"), allow(dead_code))]
 mod mp4;
+mod note_ops;
+pub mod notes;
 mod ops;
 mod task_ops;
 // Native UI read workers are exercised headlessly in tests, but unused in the headless library.

@@ -22,12 +22,12 @@ const COLOUR_NAMES: [&str; 12] = [
 /// The colours offered as labels: well apart, so they read at a glance.
 const LABELS: [u8; 8] = [0, 1, 2, 4, 6, 8, 9, 11];
 
-fn colour_name(n: u8) -> &'static str {
+pub(crate) fn colour_name(n: u8) -> &'static str {
     COLOUR_NAMES[usize::from(n) % 12]
 }
 
 /// "No color" and the label colours; `pick` gets the choice.
-fn swatch_row(
+pub(crate) fn swatch_row(
     current: impl Fn() -> Option<u8> + Copy + Send + Sync + 'static,
     busy: Memo<bool>,
     pick: impl Fn(Option<u8>) + Copy + Send + Sync + 'static,
@@ -81,7 +81,7 @@ const MONTHS: [&str; 12] = [
 ];
 
 /// "Dec 20" (with the year when it is not this year's).
-fn short_date(date: &str) -> String {
+pub(crate) fn short_date(date: &str) -> String {
     let (y, rest) = date.split_at(4.min(date.len()));
     let mut parts = rest.trim_start_matches('-').split('-');
     let m = parts.next().and_then(|m| m.parse::<usize>().ok());
