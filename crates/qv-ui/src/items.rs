@@ -1287,9 +1287,12 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
             let entry = p.entry;
             let name = p.name.to_string();
             let direct = p.direct_save;
+            let pick_save = p.pick_save;
             let save = move |e: web_sys::MouseEvent| {
                 e.stop_propagation();
-                if direct {
+                if pick_save {
+                    ui().act(Act::AndroidPick(qv_ui_api::AndroidPick::SaveCopy(id)));
+                } else if direct {
                     ui().act(Act::Pick(qv_ui_api::Pick::SaveAttachment(id)));
                 } else {
                     // Android and portal-less desktops save from the files screen.

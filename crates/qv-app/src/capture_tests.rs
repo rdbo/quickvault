@@ -153,6 +153,53 @@ fn jpeg(len: usize) -> Vec<u8> {
     b
 }
 
+#[test]
+fn a_capture_in_files_becomes_a_new_file_in_that_folder() {
+    let _k = KDF.lock().unwrap_or_else(|p| p.into_inner());
+    let env = Env::unlocked();
+    env.c.navigate(env.epoch(), Screen::Files(None));
+    env.act(WsAction::FileDialog(Some(
+        crate::workspace::FileDialog::NewFolder,
+    )));
+    env.put(WsField::FolderName, "Scans");
+    env.act(WsAction::FolderNew);
+    let folder =
+        env.read(|s| crate::files::load(s, None, "", &qv_core::CancelToken::new()).map(|(l, _)| l));
+    let folder = folder.folders[0].handle;
+    // Only from that folder's own screen.
+    env.act(WsAction::FileCapture(Some(folder), Kind::Photo));
+    assert_eq!(env.error(), Some(AppError::InvalidInput));
+    env.act(WsAction::Dismiss);
+    env.c.navigate(env.epoch(), Screen::Files(Some(folder)));
+    env.act(WsAction::FileCapture(Some(folder), Kind::Photo));
+    assert_eq!((phase(&env), armed()), (Some(Phase::Starting), CAMERA));
+    let mut page = Page::of(&env);
+    page.op(Op::Live).unwrap();
+    page.begin(1).unwrap();
+    let photo = jpeg(70_000);
+    for piece in photo.chunks(40_000) {
+        page.send(Op::Bytes, 0, 0, 0, 0, 0, 0, piece).unwrap();
+    }
+    page.op(Op::End).unwrap();
+    env.put(WsField::CaptureName, "Receipt.jpg");
+    env.act(WsAction::CaptureSave);
+    assert_eq!((env.error(), env.notice()), (None, Some("File added.")));
+    assert_eq!((phase(&env), armed()), (None, 0));
+    let listing = env.read(|s| {
+        crate::files::load(s, Some(folder), "", &qv_core::CancelToken::new()).map(|(l, _)| l)
+    });
+    assert_eq!(listing.files.len(), 1);
+    let file = &listing.files[0];
+    assert_eq!(file.title.as_str(), "Receipt.jpg");
+    assert_eq!(saved(&env, file.handle, "Receipt.jpg"), photo);
+    // Its thumbnail is queued for the page.
+    let queued = env
+        .c
+        .peek(env.epoch(), |ws| ws.thumb_queue.contains(&file.handle))
+        .unwrap();
+    assert!(queued);
+}
+
 // 0012 §1: Webview exposure
 #[test]
 fn captures_become_attachments_and_stay_bound_to_their_sheet() {

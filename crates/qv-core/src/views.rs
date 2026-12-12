@@ -210,6 +210,8 @@ pub struct Overview {
     pub tasks: usize,
     /// Live entries of the Canvas space (0016 §1).
     pub boards: usize,
+    /// Live entries of the Files space, folders and files (0016 §6).
+    pub files: usize,
     /// Live groups, the root excluded.
     pub groups: usize,
     /// Entries and groups in the trash.
@@ -598,6 +600,7 @@ impl Session {
                 entries: 0,
                 tasks: 0,
                 boards: 0,
+                files: 0,
                 groups: 0,
                 in_trash: 0,
                 conflicts: 0,
@@ -615,6 +618,9 @@ impl Session {
                             }
                             Data::Entry(e) if e.space == crate::paging::Space::Canvas => {
                                 o.boards += 1
+                            }
+                            Data::Entry(e) if e.space == crate::paging::Space::Files => {
+                                o.files += 1
                             }
                             _ => {}
                         }

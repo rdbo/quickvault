@@ -40,6 +40,7 @@ pub(super) fn page(
         Screen::Tasks | Screen::TaskEdit => tasks(ctx),
         Screen::Boards => boards(ctx),
         Screen::Board(h) => board(ctx, *h),
+        Screen::Files(f) => files(ctx, *f),
         _ => api::PageBody::Empty,
     };
     api::Page {
@@ -234,6 +235,185 @@ fn boards(ctx: &mut Ctx<'_>) -> api::PageBody {
             .and_then(|r| r.error)
             .map(|e| e.message().to_owned()),
     })
+}
+
+/// The Files space (0016 §6): a folder's tiles or a search's matches, the
+/// open dialog and the thumbnail the page is asked to make.
+fn files(ctx: &mut Ctx<'_>, folder: Option<qv_core::EntryHandle>) -> api::PageBody {
+    use crate::workspace::FileDialog;
+    let c = ctx.c;
+    let epoch = ctx.epoch;
+    let text = |b: &[u8]| Zeroizing::new(String::from_utf8_lossy(b).into_owned());
+    let Some((query, folder_name, file_name, file_text, dialog, job, making, owner)) =
+        c.peek(epoch, |ws| {
+            (
+                text(ws.input(WsField::FileQuery)),
+                text(ws.input(WsField::FolderName)),
+                text(ws.input(WsField::FileName)),
+                text(ws.input(WsField::FileText)),
+                ws.file_dialog,
+                ws.thumb_job
+                    .as_ref()
+                    .map(|j| (j.file, j.kind, j.mime, j.size, j.src.clone())),
+                ws.thumb_job.is_some() || !ws.thumb_queue.is_empty(),
+                (ws.thumb_owner, ws.file_drag),
+            )
+        })
+    else {
+        return unreadable(None);
+    };
+    let (_, read) = ctx.hooks.page(
+        c,
+        epoch,
+        "files",
+        Lane::Main,
+        2,
+        Spec::Files {
+            folder,
+            query: query.clone(),
+        },
+    );
+    let page = read.as_ref().and_then(|r| r.page.clone());
+    let listing = match page.as_deref().map(|p| &p.rows) {
+        Some(Rows::Files(l)) => Some(l.clone()),
+        _ => None,
+    };
+    let thumbnails = c.thumbnails();
+    let weak = thumbnails.then(|| c.session_weak(epoch)).flatten();
+    let refs = &mut *ctx.refs;
+    let mut out = api::Files {
+        folder: folder.map(|f| refs.issue(Target::Entry(f))),
+        path: Vec::new(),
+        folders: Vec::new(),
+        files: Vec::new(),
+        query: Z::from(query),
+        more: false,
+        loading: listing.is_none() && read.as_ref().is_some_and(|r| r.loading),
+        error: read
+            .as_ref()
+            .and_then(|r| r.error)
+            .map(|e| e.message().to_owned()),
+        thumbnails,
+        making,
+        dialog: None,
+        make: None,
+        picker: items::picker(),
+        dragging: owner.1,
+    };
+    let title_of = |listing: &Option<Box<crate::files::Listing>>, e: qv_core::EntryHandle| {
+        listing.as_ref().and_then(|l| {
+            l.folders
+                .iter()
+                .find(|f| f.handle == e)
+                .map(|f| f.title.clone())
+                .or_else(|| {
+                    l.files
+                        .iter()
+                        .find(|f| f.handle == e)
+                        .map(|f| f.title.clone())
+                })
+        })
+    };
+    if let Some(l) = &listing {
+        out.more = l.more;
+        out.path = l
+            .path
+            .iter()
+            .map(|(h, t)| api::FileCrumb {
+                id: refs.issue(Target::Entry(*h)),
+                title: Z::from(t.clone()),
+            })
+            .collect();
+        out.folders = l
+            .folders
+            .iter()
+            .map(|f| api::SpaceFolder {
+                id: refs.issue(Target::Entry(f.handle)),
+                title: Z::from(f.title.clone()),
+                items: f.items,
+                place: f.place.clone().map(Z::from),
+                conflict: f.conflict,
+            })
+            .collect();
+        out.files = l
+            .files
+            .iter()
+            .map(|f| api::SpaceFile {
+                id: refs.issue(Target::Entry(f.handle)),
+                title: Z::from(f.title.clone()),
+                content: f.content.map(|a| refs.issue(Target::Attachment(a))),
+                size: if f.content.is_some() {
+                    views::human_size(f.size)
+                } else {
+                    "Empty".to_owned()
+                },
+                kind: match f.kind {
+                    crate::files::FileKind::Image => api::FileKind::Image,
+                    crate::files::FileKind::Video => api::FileKind::Video,
+                    crate::files::FileKind::Audio => api::FileKind::Audio,
+                    crate::files::FileKind::Text => api::FileKind::Text,
+                    crate::files::FileKind::Other => api::FileKind::Other,
+                },
+                // Only one the checks could pass gets a route (0016 §6.4).
+                thumb: weak
+                    .as_ref()
+                    .zip(f.thumb)
+                    .filter(|_| (1..=crate::thumbs::THUMB_MAX as u64).contains(&f.thumb_size))
+                    .and_then(|(w, t)| {
+                        crate::thumbs::thumb_url(owner.0, w, t).map(|u| (Z::from(u), f.thumb_size))
+                    }),
+                editable: f.editable(),
+                place: f.place.clone().map(Z::from),
+                conflict: f.conflict,
+            })
+            .collect();
+    }
+    out.dialog = match dialog {
+        None => None,
+        Some(FileDialog::Text(e)) => Some(api::FilesDialog::Text {
+            id: e.map(|e| refs.issue(Target::Entry(e))),
+            name: Z::from(file_name),
+            text: Z::from(file_text),
+            max: crate::files::TEXT_MAX,
+        }),
+        Some(FileDialog::NewFolder) => Some(api::FilesDialog::NewFolder {
+            name: Z::from(folder_name),
+        }),
+        Some(FileDialog::Rename(e)) => Some(api::FilesDialog::Rename {
+            id: refs.issue(Target::Entry(e)),
+            title: Z::from(title_of(&listing, e).unwrap_or_default()),
+            name: Z::from(file_name),
+        }),
+        Some(FileDialog::Move(e)) => {
+            let to = c
+                .read(epoch, |s| {
+                    crate::files::destinations(s, Some(e), &qv_core::CancelToken::new())
+                })
+                .and_then(Result::ok)
+                .unwrap_or_default();
+            Some(api::FilesDialog::Move {
+                id: refs.issue(Target::Entry(e)),
+                title: Z::from(title_of(&listing, e).unwrap_or_default()),
+                to: to
+                    .into_iter()
+                    .map(|(h, t)| api::FileCrumb {
+                        id: refs.issue(Target::Entry(h)),
+                        title: Z::from(t),
+                    })
+                    .collect(),
+            })
+        }
+    };
+    out.make = job.map(|(file, kind, mime, size, src)| api::ThumbMake {
+        file: refs.issue(Target::Entry(file)),
+        video: kind == crate::preview::Kind::Video,
+        src: Z::from(src),
+        mime: mime.to_owned(),
+        size,
+        edge: crate::thumbs::MAKE_EDGE,
+        max: crate::thumbs::THUMB_MAX,
+    });
+    api::PageBody::Files(Box::new(out))
 }
 
 /// The open board (0016 §4.4): its elements, with chips' titles resolved.
@@ -688,6 +868,7 @@ fn settings(ctx: &mut Ctx<'_>, view: &View, pane: Pane) -> api::PageBody {
                 folder: Z::from(views::z(&crate::vaults::shown_place(&c.default_folder()))),
                 folder_change: cfg!(any(target_os = "linux", windows))
                     && !crate::documents::picker_missing(),
+                thumbnails: c.thumbnails(),
             }))
         }
         Pane::General => api::SettingsBody::General(c.settings_form(epoch).map(|f| api::General {

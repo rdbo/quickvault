@@ -424,6 +424,20 @@ fn start_app(title: &'static str, script: Option<&'static str>, webview: Option<
             Ok(())
         })
         .on_window_event(|_, event| {
+            // Files dropped on the window go to the shown Files folder
+            // (0016 §6.3).
+            #[cfg(not(target_os = "android"))]
+            if let tauri::WindowEvent::DragDrop(drop) = event
+                && let Some(Ok(c)) = ACTIVE.get()
+            {
+                match drop {
+                    tauri::DragDropEvent::Enter { .. } | tauri::DragDropEvent::Over { .. } => {
+                        c.file_drag(true)
+                    }
+                    tauri::DragDropEvent::Drop { paths, .. } => c.file_drop(paths.clone()),
+                    _ => c.file_drag(false),
+                }
+            }
             if matches!(
                 event,
                 tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed

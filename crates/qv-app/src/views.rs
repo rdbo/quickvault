@@ -209,7 +209,11 @@ pub fn overview(s: &Session) -> Result<OverviewView, CoreError> {
         anchor_warning: s.warnings()?.anchor_independence,
         name: z(o.name.expose()),
         // The Vault space's items (0016 §1.2).
-        entries: o.entries.saturating_sub(o.tasks).saturating_sub(o.boards),
+        entries: o
+            .entries
+            .saturating_sub(o.tasks)
+            .saturating_sub(o.boards)
+            .saturating_sub(o.files),
         groups: o.groups,
         trash: o.in_trash,
         conflicts: o.conflicts,

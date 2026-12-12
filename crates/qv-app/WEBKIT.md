@@ -296,6 +296,24 @@ Whenever a new WebKitGTK bug, workaround or limit is found, add an entry here
 - **On change:** recheck the date field's typing on each engine; (1) and
   (2) are standard behaviour, kept on every engine.
 
+### W18. A video draws into a canvas only once it played, on screen
+
+- **Symptom:** under Xvfb, a Files thumbnail drawn from a hidden video
+  (`drawImage` after `loadeddata` or `seeked`) came out all black. With the
+  element off screen or at opacity 0, playback did not advance either
+  (`currentTime` stayed 0 after `play()`).
+- **Response:** the thumbnail maker stays in the viewport, nearly
+  transparent and under the page, plays muted for about half a second,
+  pauses and is drawn then. A frame that is still all black counts as a
+  failure: the tile keeps its video icon (no black thumbnail is stored).
+  Not a workaround of a bug: engines may skip painting media nobody sees
+  (plan 0082).
+- **Code:** `crates/qv-app/assets/player.js` (`watchMaker`, `drawThumb`),
+  `crates/qv-app/assets/app.css` (`.thumb-maker`).
+- **Docs:** 0016 §6.4, plan 0082.
+- **On change:** check a video thumbnail on each engine; Android and
+  Windows load the content with `crossorigin` so the canvas stays readable.
+
 ## Testing method
 
 Real-engine checks run on a private X server, with a private D-Bus and

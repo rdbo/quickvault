@@ -86,6 +86,7 @@ enum Which {
     Tasks,
     Boards,
     Board,
+    Files,
 }
 
 #[component]
@@ -106,6 +107,7 @@ fn PageBodyView(body: Memo<Option<PageBody>>, busy: Memo<bool>) -> impl IntoView
             Some(PageBody::Tasks(_)) => Which::Tasks,
             Some(PageBody::Boards(_)) => Which::Boards,
             Some(PageBody::Board(_)) => Which::Board,
+            Some(PageBody::Files(_)) => Which::Files,
         })
     });
     move || match which.get() {
@@ -127,6 +129,7 @@ fn PageBodyView(body: Memo<Option<PageBody>>, busy: Memo<bool>) -> impl IntoView
         Which::Tasks => crate::tasks::tasks(body, busy).into_any(),
         Which::Boards => crate::board::boards(body, busy).into_any(),
         Which::Board => crate::board::board(body).into_any(),
+        Which::Files => crate::files::files(body, busy).into_any(),
     }
 }
 
@@ -672,6 +675,7 @@ fn settings(body: Memo<Option<PageBody>>, pane: Pane) -> impl IntoView {
             {move || match s.get() {
                 Some(SettingsBody::Overview(o)) => {
                     let theme = o.theme.clone();
+                    let thumbs = o.thumbnails;
                     view! {
                         <div class="group-t">"APPEARANCE"</div>
                         <div class="card">
@@ -681,6 +685,12 @@ fn settings(body: Memo<Option<PageBody>>, pane: Pane) -> impl IntoView {
                                         <button class=if theme == t { "on" } else { "" } id=format!("theme-{t}") on:click=move |_| ui().act(Act::Theme(t.to_owned()))>{label}</button>
                                     }).collect_view()}
                                 </div>
+                            </div>
+                            // 0016 §6.5: a device choice, for slow devices.
+                            <div class="set-row" id="settings-thumbnails"><span class="si"><Svg icon=Icon::Image/></span>
+                                <span class="l"><b>"Show thumbnails"</b><span>"Small previews of photos and videos in Files, on this device. Turn off on a slow device."</span></span>
+                                <button class="sw" role="switch" id="thumbnails-switch" aria-label="Show thumbnails" aria-checked=if thumbs { "true" } else { "false" }
+                                    on:click=move |_| ui().act(Act::Thumbnails(!thumbs))></button>
                             </div>
                         </div>
                         <div class="group-t">"SECURITY"</div>

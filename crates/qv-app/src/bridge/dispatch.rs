@@ -81,6 +81,10 @@ fn ws_field(f: api::WsField) -> WsField {
         F::TaskDue => WsField::TaskDue,
         F::BoardName => WsField::BoardName,
         F::BoardQuery => WsField::BoardQuery,
+        F::FileQuery => WsField::FileQuery,
+        F::FolderName => WsField::FolderName,
+        F::FileName => WsField::FileName,
+        F::FileText => WsField::FileText,
     }
 }
 
@@ -216,6 +220,44 @@ fn ws_back(c: &Controller, epoch: FormEpoch, refs: &Refs, a: &api::WsAct) -> Opt
         A::BoardRename => WsAction::BoardRename,
         A::Board(op) => WsAction::Board(convert::board_op_back(refs, op)?),
         A::BoardView([x, y, z]) => WsAction::BoardView(crate::board_views::View::new(*x, *y, *z)?),
+        A::FolderNew => WsAction::FolderNew,
+        A::FileAdd(f) => WsAction::FileAdd(match f {
+            Some(f) => Some(refs.entry(*f)?),
+            None => None,
+        }),
+        A::FileRename(e) => WsAction::FileRename(refs.entry(*e)?),
+        A::FileMove(e, to) => WsAction::FileMove(
+            refs.entry(*e)?,
+            match to {
+                Some(t) => Some(refs.entry(*t)?),
+                None => None,
+            },
+        ),
+        A::FileDelete(e) => WsAction::FileDelete(refs.entry(*e)?),
+        A::FileDialog(d) => WsAction::FileDialog(match d {
+            None => None,
+            Some(api::FileDialog::NewFolder) => Some(crate::workspace::FileDialog::NewFolder),
+            Some(api::FileDialog::Rename(e)) => {
+                Some(crate::workspace::FileDialog::Rename(refs.entry(*e)?))
+            }
+            Some(api::FileDialog::Move(e)) => {
+                Some(crate::workspace::FileDialog::Move(refs.entry(*e)?))
+            }
+            Some(api::FileDialog::Text(e)) => Some(crate::workspace::FileDialog::Text(match e {
+                Some(e) => Some(refs.entry(*e)?),
+                None => None,
+            })),
+        }),
+        A::FileThumbs => WsAction::FileThumbs,
+        A::FileThumbFailed(e) => WsAction::FileThumbFailed(refs.entry(*e)?),
+        A::FileTextSave => WsAction::FileTextSave,
+        A::FileCapture(f, k) => WsAction::FileCapture(
+            match f {
+                Some(f) => Some(refs.entry(*f)?),
+                None => None,
+            },
+            convert::capture_kind_back(*k),
+        ),
     })
 }
 
@@ -270,6 +312,14 @@ fn pick(c: &Controller, epoch: FormEpoch, refs: &Refs, p: &api::Pick) -> Result<
                 Pick::Save("vault.qvault".into()),
                 "Save the new vault",
                 None,
+            ),
+            api::Pick::AddFile(f) => crate::documents::pick_files(
+                c,
+                epoch,
+                match f {
+                    Some(f) => Some(refs.entry(*f).ok_or(UiError::NotFound)?),
+                    None => None,
+                },
             ),
             api::Pick::AddAttachment(e) => ws(
                 Pick::Open,
@@ -443,6 +493,12 @@ pub(crate) fn handle(
             Ok(())
         }
         Request::Act { act } => handle_act(c, refs, ui, epoch, act),
+        Request::Thumbnail { file, bytes } => {
+            let file = refs.entry(file).ok_or(UiError::NotFound)?;
+            let bytes = zeroize::Zeroizing::new(bytes.expose().to_vec());
+            c.act(epoch, WsAction::FileThumb(file, bytes));
+            Ok(())
+        }
     }
 }
 
@@ -467,6 +523,11 @@ fn handle_act(
                 c.report(epoch, e);
             }
             c.touch();
+        }
+        Act::Thumbnails(on) => {
+            if let Err(e) = c.set_thumbnails(on) {
+                c.report(epoch, e);
+            }
         }
         Act::Perform(action, consent) => {
             let consent = match consent {
@@ -510,13 +571,43 @@ fn handle_act(
             #[cfg(target_os = "android")]
             {
                 use crate::documents::PickKind;
+                let mut title = None;
                 let (kind, create) = match k {
                     api::AndroidPick::Open => (PickKind::Any, false),
                     api::AndroidPick::Create => (PickKind::Any, true),
                     api::AndroidPick::ArchiveOpen => (PickKind::Archive, false),
                     api::AndroidPick::ArchiveCreate => (PickKind::Archive, true),
+                    api::AndroidPick::OpenMany => (PickKind::Many, false),
+                    api::AndroidPick::SaveCopy(a) => {
+                        let h = refs.attachment(a).ok_or(missing)?;
+                        title = c
+                            .read(epoch, |s| {
+                                Ok(s.attachments(h.entry())?
+                                    .into_iter()
+                                    .find(|r| r.handle == h)
+                                    .map(|r| r.name.expose().to_owned()))
+                            })
+                            .and_then(Result::ok)
+                            .flatten();
+                        (PickKind::Any, true)
+                    }
                 };
-                crate::android::request_pick(c, epoch, kind, create);
+                // Files acts once the choice arrives (0016 §6.3).
+                let after = match k {
+                    api::AndroidPick::OpenMany => match c.screen(epoch) {
+                        Some(Screen::Files(folder)) => Some((WsAction::FileAdd(folder), false)),
+                        _ => None,
+                    },
+                    api::AndroidPick::SaveCopy(a) => refs
+                        .attachment(a)
+                        .map(|h| (WsAction::SaveAttachment(h), true)),
+                    _ => None,
+                };
+                // Only a choice asked now may run it, never an older one.
+                c.with_ws(epoch, |ws, _| ws.after_pick = None);
+                if crate::android::request_pick(c, epoch, kind, create, title.as_deref()) {
+                    c.with_ws(epoch, |ws, _| ws.after_pick = after);
+                }
             }
             #[cfg(not(target_os = "android"))]
             let _ = k;

@@ -375,6 +375,8 @@ fn confirm(kind: ConfirmKind, seconds: u64, keep: bool) -> api::Confirm {
     };
     let message = match kind {
         ConfirmKind::DeleteRecursive => "Move this group and everything in it to the trash?".to_owned(),
+        ConfirmKind::DeleteFolder(1) => "Move this folder and the 1 item in it to the trash? You can undo this.".to_owned(),
+        ConfirmKind::DeleteFolder(n) => format!("Move this folder and the {n} items in it to the trash? You can undo this."),
         ConfirmKind::EmptyTrash(_) => format!("Permanently delete every non-conflicted item in the trash?{snapshots} Independent copies may remain."),
         ConfirmKind::PurgeExpired(false, _) => format!("Permanently delete the trash items past their retention period?{snapshots}"),
         ConfirmKind::PurgeExpired(true, _) => format!("Vault dates are ahead of this device's clock, so expiry may be wrong. Check the clock first. Permanently delete the expired items anyway?{snapshots}"),
@@ -396,6 +398,7 @@ fn confirm(kind: ConfirmKind, seconds: u64, keep: bool) -> api::Confirm {
     };
     let (heading, yes) = match kind {
         ConfirmKind::RemoveAttachment(_) => ("Remove this file?", "Remove"),
+        ConfirmKind::DeleteFolder(_) => ("Delete this folder?", "Move to trash"),
         _ => ("", ""),
     };
     api::Confirm {

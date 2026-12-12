@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The app's non-secret preferences file (0009 §1.8, plan 0040 R2): the theme,
-//! the protection status the user last acknowledged and whether quick unlock
-//! was turned off (plan 0045). Bounded, parsed
+//! the protection status the user last acknowledged, whether quick unlock
+//! was turned off (plan 0045) and whether Files thumbnails are off (0016
+//! §6.5). Bounded, parsed
 //! strictly, never read through a link, written to a 0600 temporary file and
 //! renamed into place. Every failure falls back to the defaults.
 use qv_core::platform::{Evidence, ProtectionStatus};
@@ -53,6 +54,8 @@ pub struct Prefs {
     pub theme: Theme,
     /// The reduced-protection status the user acknowledged, if any.
     pub protection: Option<String>,
+    /// Files thumbnails are turned off on this device (0016 §6.5).
+    pub thumbnails_off: bool,
 }
 impl Prefs {
     /// Parse bounded bytes; unknown keys and malformed lines are ignored.
@@ -74,6 +77,7 @@ impl Prefs {
                 Some(("protection", v)) if valid_fingerprint(v) => {
                     prefs.protection = Some(v.to_owned());
                 }
+                Some(("thumbnails", "off")) => prefs.thumbnails_off = true,
                 _ => {}
             }
         }
@@ -86,6 +90,9 @@ impl Prefs {
             out.push_str("protection=");
             out.push_str(p);
             out.push('\n');
+        }
+        if self.thumbnails_off {
+            out.push_str("thumbnails=off\n");
         }
         out
     }
@@ -258,6 +265,11 @@ mod tests {
         assert_eq!(p.theme, Theme::Light);
         assert_eq!(p.protection.as_deref(), Some("svwvhvl0c1p0"));
         assert_eq!(Prefs::parse(p.encode().as_bytes()), p);
+        assert!(!p.thumbnails_off);
+        let off = Prefs::parse(b"thumbnails=off\n");
+        assert!(off.thumbnails_off);
+        assert_eq!(Prefs::parse(off.encode().as_bytes()), off);
+        assert!(!Prefs::parse(b"thumbnails=no\n").thumbnails_off);
         // Malformed values are ignored, not partially applied.
         let bad = Prefs::parse(b"theme=neon\nprotection=a b\nprotection=../x\n");
         assert_eq!(bad, Prefs::default());
@@ -272,6 +284,7 @@ mod tests {
         let full = Prefs {
             theme: Theme::System,
             protection: Some("a".repeat(MAX_FINGERPRINT)),
+            thumbnails_off: true,
         };
         assert!(full.encode().len() <= MAX_PREFS);
         assert_eq!(Prefs::parse(full.encode().as_bytes()), full);
@@ -341,6 +354,7 @@ mod tests {
         let p = Prefs {
             theme: Theme::System,
             protection: Some("suwuhul1c1p0".into()),
+            thumbnails_off: true,
         };
         p.save(&dir).unwrap();
         assert_eq!(Prefs::load(&dir), p);

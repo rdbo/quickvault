@@ -1643,6 +1643,7 @@ fn protection_acknowledgement_is_explicit_remembered_and_status_bound() {
     Prefs {
         theme: Theme::Light,
         protection: Some("svwvhvl1c1p0".into()),
+        thumbnails_off: false,
     }
     .save(&env.dir)
     .unwrap();

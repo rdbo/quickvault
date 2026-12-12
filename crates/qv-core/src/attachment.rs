@@ -2,14 +2,30 @@
 
 //! Session-bound attachment operations. Stream callbacks must not reenter Session.
 use crate::{
-    CancelToken, CoreError, EntryHandle, Session,
-    edit::{Change, commit_with},
+    CancelToken, CoreError, EntryDraft, EntryHandle, Session,
+    edit::{Change, commit_with, entry_draft_change},
     error::{data, input},
     session::{Ctx, SessionTag},
     views::{decrypt, record},
 };
 use qv_crypto::RecordId;
 use qv_model::{Extensions, Payload, RandomId, RecordBody, RecordKind, Text, VersionId};
+
+/// What [`Session::add_attachment_saving`] stores: the new attachment's
+/// untrusted name and type, and the attachment of the same entry it
+/// replaces, if any.
+#[derive(Clone, Copy)]
+pub struct NewAttachment<'a> {
+    /// File name.
+    pub name: &'a str,
+    /// MIME type.
+    pub mime: &'a str,
+    /// Removed in the same transaction.
+    pub replaces: Option<AttachmentHandle>,
+}
+
+/// The most entries [`Session::attachments_of`] takes at once.
+pub const MAX_ATTACHMENT_OWNERS: usize = 8192;
 
 /// An attachment head, scoped to its owning entry and unlocked session.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -32,6 +48,10 @@ impl AttachmentHandle {
     /// Version ID as lowercase hex (metadata).
     pub fn version_hex(&self) -> String {
         crate::setup::hex(&self.version.to_bytes())
+    }
+    /// The entry it belongs to.
+    pub fn entry(&self) -> EntryHandle {
+        self.entry
     }
 }
 /// One live metadata head; conflicts are emitted as separate summaries.
@@ -119,6 +139,149 @@ impl Session {
             }
             out.sort_by_key(|a| (a.handle.record, a.handle.version));
             Ok(out)
+        })
+    }
+    /// Lists the live attachment heads of several entries in one pass over
+    /// the vault's attachments (a Files folder, 0016 §6.2), as
+    /// [`Session::attachments`] would for each, ordered by entry then
+    /// attachment. At most [`MAX_ATTACHMENT_OWNERS`] entries
+    /// ([`CoreError::LimitExceeded`]); each must be this session's, live.
+    pub fn attachments_of(
+        &self,
+        entries: &[EntryHandle],
+    ) -> Result<Vec<(EntryHandle, AttachmentSummary)>, CoreError> {
+        if entries.len() > MAX_ATTACHMENT_OWNERS {
+            return Err(CoreError::LimitExceeded);
+        }
+        self.read(|ctx| {
+            let mut owners = std::collections::BTreeMap::new();
+            for &e in entries {
+                owner(ctx, e, false)?;
+                owners.insert(e.record, e);
+            }
+            let mut out = Vec::new();
+            let mut budget = 0usize;
+            if owners.is_empty() {
+                return Ok(out);
+            }
+            for (id, r) in &ctx.open.index.records {
+                ctx.check_cancel()?;
+                if r.kind != RecordKind::AttachmentMeta || r.status.finally_deleted {
+                    continue;
+                }
+                for v in &r.heads {
+                    if let RecordBody::Live(Payload::AttachmentMeta(a)) =
+                        decrypt(ctx, *id, *v)?.body
+                        && let Some(&entry) = owners.get(&a.entry)
+                    {
+                        budget = budget
+                            .checked_add(
+                                a.name.expose().len()
+                                    + a.mime.expose().len()
+                                    + std::mem::size_of::<(EntryHandle, AttachmentSummary)>(),
+                            )
+                            .ok_or(CoreError::LimitExceeded)?;
+                        if budget > crate::index::MAX_VIEW_BYTES {
+                            return Err(CoreError::LimitExceeded);
+                        }
+                        out.push((
+                            entry,
+                            AttachmentSummary {
+                                handle: AttachmentHandle {
+                                    session: ctx.tag(),
+                                    entry,
+                                    record: *id,
+                                    version: *v,
+                                },
+                                name: Text::new(a.name.expose()).map_err(data)?,
+                                mime: Text::new(a.mime.expose()).map_err(data)?,
+                                size: a.size,
+                                conflicted: r.status.conflict,
+                            },
+                        ));
+                    }
+                }
+            }
+            out.sort_by_key(|(e, a)| (e.record, a.handle.record, a.handle.version));
+            Ok(out)
+        })
+    }
+    /// Imports bounded content as a new attachment of `draft`'s entry and
+    /// saves the draft in the same transaction (a new Files file with its
+    /// content, edited content, or a thumbnail named in a field; 0016 §6).
+    /// `link` first edits the draft with the new attachment's record ID (32
+    /// lowercase hex digits). An attachment it `replaces` is removed in the
+    /// same transaction (as [`Session::remove_attachment`] keeping
+    /// snapshots). The draft is checked as [`Session::save_entry`] checks it;
+    /// any failure or cancellation commits nothing. Callbacks must not
+    /// reenter Session.
+    pub fn add_attachment_saving(
+        &self,
+        mut draft: EntryDraft,
+        new: NewAttachment<'_>,
+        source: &mut impl std::io::Read,
+        cancel: Option<&CancelToken>,
+        link: impl FnOnce(&mut EntryDraft, &str) -> Result<(), CoreError>,
+    ) -> Result<(EntryHandle, AttachmentHandle), CoreError> {
+        let name = Text::new(new.name).map_err(input)?;
+        let mime = Text::new(new.mime).map_err(input)?;
+        let record = RecordId::generate().map_err(data)?;
+        link(&mut draft, &crate::setup::hex(&record.0))?;
+        let entry = draft.record();
+        self.mutate(|ctx| {
+            // The replaced attachment must be this entry's current one.
+            let replaced = match new.replaces {
+                Some(old) if old.entry.record != entry => return Err(CoreError::InvalidInput),
+                Some(old) => {
+                    validate(ctx, old)?;
+                    Some(Change {
+                        record: old.record,
+                        kind: RecordKind::AttachmentMeta,
+                        body: RecordBody::Tombstone(RecordKind::AttachmentMeta),
+                        ext: Extensions::new(),
+                    })
+                }
+                None => None,
+            };
+            let (_, change) = entry_draft_change(ctx, draft)?;
+            let canceller = ctx.canceller();
+            let cancelled =
+                || canceller.check().is_err() || cancel.is_some_and(CancelToken::is_cancelled);
+            if cancelled() {
+                return Err(CoreError::Cancelled);
+            }
+            commit_with(
+                ctx,
+                |w| {
+                    let staged = w.stage_attachment(record, source, &cancelled);
+                    if cancelled() {
+                        return Err(CoreError::Cancelled);
+                    }
+                    let meta = staged?.into_meta(entry, name, mime);
+                    let mut changes = vec![
+                        change,
+                        Change {
+                            record,
+                            kind: RecordKind::AttachmentMeta,
+                            body: RecordBody::Live(Payload::AttachmentMeta(meta)),
+                            ext: Extensions::new(),
+                        },
+                    ];
+                    changes.extend(replaced);
+                    Ok(changes)
+                },
+                &cancelled,
+            )?;
+            let entry = ctx.entry_handle(entry);
+            Ok((
+                entry,
+                AttachmentHandle {
+                    session: ctx.tag(),
+                    entry,
+                    record,
+                    version: record_head(ctx, record)?,
+                },
+            ))
         })
     }
     /// Imports bounded content in one transaction; callbacks must not reenter Session.
@@ -571,5 +734,215 @@ mod tests {
             Ok(())
         })
         .unwrap();
+    }
+
+    #[test]
+    fn attachments_of_lists_in_one_pass_and_add_saving_is_one_transaction() {
+        use crate::{FieldKind, FieldValue};
+        let env = Env::new();
+        let s = env.unlock();
+        let root = s.root().unwrap();
+        let field = |e: EntryHandle| -> Option<String> {
+            s.edit_entry(e)
+                .unwrap()
+                .entry()
+                .fields
+                .iter()
+                .find(|f| f.name.expose() == "Thumbnail")
+                .and_then(|f| match &f.value {
+                    FieldValue::Text(t) => Some(t.expose_secret().to_owned()),
+                    FieldValue::Bytes(_) => None,
+                })
+        };
+        // A new entry and its content in one commit; the link names it.
+        let before = s.view_revision().unwrap();
+        let draft = s.new_entry(root, "file", "a.txt").unwrap();
+        let (e, a) = s
+            .add_attachment_saving(
+                draft,
+                NewAttachment {
+                    name: "a.txt",
+                    mime: "text/plain",
+                    replaces: None,
+                },
+                &mut &b"hello"[..],
+                None,
+                |d, id| {
+                    d.add_field(
+                        "Thumbnail",
+                        FieldKind::Text,
+                        FieldValue::text(id).map_err(|_| CoreError::InvalidInput)?,
+                    )?;
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert_eq!(s.view_revision().unwrap(), before + 1, "one commit");
+        assert_eq!(field(e).as_deref(), Some(a.id_hex().as_str()));
+        let mut out = Vec::new();
+        s.save_attachment(a, &mut out, None).unwrap();
+        assert_eq!(out, b"hello");
+        // An existing entry: the attachment and the edit together.
+        let stale = s.edit_entry(e).unwrap();
+        let draft = s.edit_entry(e).unwrap();
+        let (e, t) = s
+            .add_attachment_saving(
+                draft,
+                NewAttachment {
+                    name: "thumbnail.jpg",
+                    mime: "image/jpeg",
+                    replaces: None,
+                },
+                &mut &[1u8; 10][..],
+                None,
+                |d, id| {
+                    d.entry_mut().fields.clear();
+                    d.add_field(
+                        "Thumbnail",
+                        FieldKind::Text,
+                        FieldValue::text(id).map_err(|_| CoreError::InvalidInput)?,
+                    )?;
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert_eq!(field(e).as_deref(), Some(t.id_hex().as_str()));
+        assert_eq!(s.attachments(e).unwrap().len(), 2);
+        // A failing link, a cancellation or a stale draft commits nothing.
+        let before = s.view_revision().unwrap();
+        let draft = s.new_entry(root, "file", "b").unwrap();
+        assert_eq!(
+            err(s.add_attachment_saving(
+                draft,
+                NewAttachment {
+                    name: "b",
+                    mime: "x",
+                    replaces: None
+                },
+                &mut &b"x"[..],
+                None,
+                |_, _| Err(CoreError::InvalidInput)
+            )),
+            CoreError::InvalidInput
+        );
+        let token = CancelToken::new();
+        token.cancel();
+        let draft = s.new_entry(root, "file", "c").unwrap();
+        assert_eq!(
+            err(s.add_attachment_saving(
+                draft,
+                NewAttachment {
+                    name: "c",
+                    mime: "x",
+                    replaces: None
+                },
+                &mut &b"x"[..],
+                Some(&token),
+                |_, _| Ok(())
+            )),
+            CoreError::Cancelled
+        );
+        assert!(
+            s.add_attachment_saving(
+                stale,
+                NewAttachment {
+                    name: "d",
+                    mime: "x",
+                    replaces: None
+                },
+                &mut &b"x"[..],
+                None,
+                |_, _| Ok(())
+            )
+            .is_err()
+        );
+        assert_eq!(s.view_revision().unwrap(), before);
+        assert_eq!(s.attachments(e).unwrap().len(), 2);
+        // Replacing: the new content goes in and the old one out together.
+        let draft = s.edit_entry(e).unwrap();
+        let (e, a2) = s
+            .add_attachment_saving(
+                draft,
+                NewAttachment {
+                    name: "a.txt",
+                    mime: "text/plain",
+                    replaces: Some(a),
+                },
+                &mut &b"edited"[..],
+                None,
+                |_, _| Ok(()),
+            )
+            .unwrap();
+        let left: Vec<_> = s.attachments(e).unwrap().iter().map(|r| r.handle).collect();
+        assert_eq!(left.len(), 2);
+        assert!(left.contains(&a2) && left.contains(&t) && !left.contains(&a));
+        // A stale or another entry's attachment is refused; nothing commits.
+        let before = s.view_revision().unwrap();
+        let draft = s.edit_entry(e).unwrap();
+        assert!(
+            s.add_attachment_saving(
+                draft,
+                NewAttachment {
+                    name: "x",
+                    mime: "x",
+                    replaces: Some(a)
+                },
+                &mut &b"x"[..],
+                None,
+                |_, _| Ok(())
+            )
+            .is_err()
+        );
+        assert_eq!(s.view_revision().unwrap(), before);
+        let foreign = entry(&s);
+        let theirs = s
+            .add_attachment(foreign, "o", "x", &mut &b"o"[..], None)
+            .unwrap();
+        let before = s.view_revision().unwrap();
+        let draft = s.edit_entry(e).unwrap();
+        assert_eq!(
+            err(s.add_attachment_saving(
+                draft,
+                NewAttachment {
+                    name: "x",
+                    mime: "x",
+                    replaces: Some(theirs)
+                },
+                &mut &b"x"[..],
+                None,
+                |_, _| Ok(())
+            )),
+            CoreError::InvalidInput
+        );
+        assert_eq!(s.view_revision().unwrap(), before);
+        // One pass over several entries matches each entry's own list.
+        let other = entry(&s);
+        s.add_attachment(other, "o", "x", &mut &b"o"[..], None)
+            .unwrap();
+        let empty = entry(&s);
+        let all = s.attachments_of(&[e, other, empty]).unwrap();
+        assert_eq!(all.len(), 3);
+        for owner in [e, other, empty] {
+            let mine: Vec<_> = all
+                .iter()
+                .filter(|(o, _)| *o == owner)
+                .map(|(_, a)| a.handle)
+                .collect();
+            let own: Vec<_> = s
+                .attachments(owner)
+                .unwrap()
+                .iter()
+                .map(|a| a.handle)
+                .collect();
+            assert_eq!(mine, own);
+        }
+        assert!(s.attachments_of(&[]).unwrap().is_empty());
+        assert_eq!(
+            err(s.attachments_of(&vec![e; MAX_ATTACHMENT_OWNERS + 1])),
+            CoreError::LimitExceeded
+        );
+        // A trashed owner is refused.
+        s.delete_entries(&[empty]).unwrap();
+        assert_eq!(err(s.attachments_of(&[e, empty])), CoreError::NotFound);
     }
 }

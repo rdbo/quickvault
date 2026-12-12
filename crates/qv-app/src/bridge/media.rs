@@ -92,13 +92,16 @@ pub(crate) trait Source {
     fn read(&self, path: &str, offset: u64, length: usize) -> Option<qv_core::SecretBytes>;
 }
 
-/// The app's open preview (`preview.rs`) or the recording under review in
-/// the capture sheet (`capture.rs`, plan 0075).
+/// The app's open preview (`preview.rs`), the recording under review in
+/// the capture sheet (`capture.rs`, plan 0075), or Files thumbnails
+/// (`thumbs.rs`, plan 0082).
 pub(crate) struct Preview;
 impl Source for Preview {
     fn describe(&self, path: &str) -> Option<(&'static str, u64)> {
         if path.starts_with("/capture/") {
             crate::capture::describe(path)
+        } else if path.starts_with("/thumb/") || path.starts_with("/make/") {
+            crate::thumbs::describe(path)
         } else {
             crate::preview::describe(path)
         }
@@ -106,6 +109,8 @@ impl Source for Preview {
     fn read(&self, path: &str, offset: u64, length: usize) -> Option<qv_core::SecretBytes> {
         if path.starts_with("/capture/") {
             crate::capture::read(path, offset, length)
+        } else if path.starts_with("/thumb/") || path.starts_with("/make/") {
+            crate::thumbs::read(path, offset, length)
         } else {
             crate::preview::read(path, offset, length)
         }
@@ -128,7 +133,11 @@ pub(crate) fn serve(request: &Request<Vec<u8>>, source: &dyn Source) -> Response
         Some(_) => return refused(StatusCode::FORBIDDEN, None),
     };
     let path = request.uri().path();
-    if !(path.starts_with("/preview/") || path.starts_with("/capture/")) || path.len() > 64 {
+    if !["/preview/", "/capture/", "/thumb/", "/make/"]
+        .iter()
+        .any(|p| path.starts_with(p))
+        || path.len() > 64
+    {
         return refused(StatusCode::NOT_FOUND, None);
     }
     let Some((mime, total)) = source.describe(path) else {

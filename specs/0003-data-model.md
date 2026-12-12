@@ -106,9 +106,9 @@ readable; timestamps never identify a recursive deletion (0007 §2.1).
 show `login`, `note`, `card` and `wifi` (compared lowercased) as their own
 types and every other hint, including an empty one, as one *Other* type;
 `custom` is the hint a client stores for a new Other item. The hint itself is
-kept unchanged. The app shows entries hinted `task` and `board` in their own
-spaces (0016 §1), not as Other; clients without spaces still show them as
-Other.
+kept unchanged. The app shows entries hinted `task`, `board`, `folder` and
+`file` in their own spaces (0016 §1), not as Other; clients without spaces
+still show them as Other.
 
 5.2. Templates (which fields a `login` has by default, etc.) are UI concerns,
 defined in client code, not in the data.
@@ -213,6 +213,13 @@ video preview may load before play (owner request, 2026-11-14) so its first
 frame and duration show: opening it is the explicit action, and the content is
 already verified and bounded by §6.3.
 
+Files thumbnails (0016 §6.4, owner request, 2026-12-12) are the exceptions
+to the explicit action and the whole-hash-first rule above: a stored
+thumbnail (at most 32 KiB, JPEG/PNG/WebP by content, at most 512 pixels each
+way) is verified whole and shown when its folder is opened, and the device
+that adds an image or video file makes its thumbnail from authenticated
+ranges without a whole-file pass first. A device setting turns both off.
+
 Before automatic image decoding, inspect bounded PNG/JPEG/GIF/WebP dimension
 headers. If the RGBA lower-bound size exceeds64 MiB or the dimensions cannot be
 established within64 KiB, show size/dimensions where known and require explicit
@@ -224,7 +231,8 @@ best-effort cleanup limits.
 6.5. **In-app capture** (owner request, 2026-11-29; plan 0075). On the
 user's explicit action, a client may take a photo or record video or audio
 inside the app and add it to an existing entry as an ordinary attachment
-(§6.1–§6.3). The content never touches a file before it is encrypted into
+(§6.1–§6.3), or save it as a new file in a Files folder (0016 §6.3; owner
+request, 2026-12-12). The content never touches a file before it is encrypted into
 the vault: no camera app, gallery, temporary, cache or staging file, and no
 engine path that stores media or blobs on disk (0008 §4, 0009 §1.9).
 - Formats: a photo is JPEG; a video is MP4 with H.264 video and AAC or Opus
@@ -293,6 +301,11 @@ searchable. Paging MUST NOT silently omit records, fields or conflicts.
 
 ## Changelog
 
+- 2026-12-12: §6.5: a capture may also be saved as a new Files file (owner
+  request; 0016 §6.3, plan 0082).
+- 2026-12-12: §5.1: `folder` and `file` show in the Files space; §6.4:
+  Files thumbnails are shown without a per-file action and made from
+  authenticated ranges (owner request; 0016 §6.4, plan 0082).
 - 2026-12-12: §5.1: `task` and `board` hints belong to the app's Tasks and
   Canvas spaces (0016), not to Other; no format change (owner request,
   plan 0080).

@@ -1489,3 +1489,63 @@ html.qv-cover .qv{visibility:hidden}
 .entry-task .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .entry-task small{color:var(--text3);font-size:12px}
 .wb-picker-empty{padding:18px 16px;margin:0;text-align:center}
+
+/* The Files space: path, grid of folders and files, dialogs (0016 §6). */
+.page-inner:has(>.fspace){max-width:1100px}
+.fspace{display:flex;flex-direction:column;gap:12px}
+.files-bar{display:flex;align-items:center;gap:8px;min-width:0}
+.files-bar .sp{flex:1}
+.files-path{display:flex;align-items:center;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.files-path .crumb{display:inline-flex;align-items:center;gap:6px;flex:none;max-width:220px;border:0;background:none;color:var(--text2);font:inherit;font-weight:550;padding:6px 8px;border-radius:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.files-path .crumb .ico{width:15px;height:15px;color:var(--accent)}
+@media (hover:hover){.files-path .crumb:not(:disabled):hover{background:var(--bg2);color:var(--text)}}
+.files-path .crumb.on{color:var(--text);opacity:1}
+.files-path .sep{color:var(--text3);flex:none}
+.files-making .ico{width:15px;height:15px;color:var(--accent)}
+.file-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;align-items:start;align-content:start}
+.file-tile{position:relative;border:1px solid var(--line);border-radius:14px;background:var(--panel);transition:box-shadow .15s,border-color .15s;animation:fadeIn .12s ease-out}
+.file-tile:has(.fspace-menu){z-index:5}
+@media (hover:hover){.file-tile:hover{border-color:var(--text3);box-shadow:var(--pop)}}
+.file-open{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;border:0;background:none;padding:0 0 10px;text-align:left;color:inherit;font:inherit}
+.file-thumb{position:relative;width:100%;aspect-ratio:4/3;display:grid;place-items:center;margin-bottom:6px;background:var(--bg2);color:var(--text3);overflow:hidden;border-radius:13px 13px 0 0}
+.file-thumb .ico{width:34px;height:34px}
+.file-tile.folder .file-thumb{color:var(--accent)}
+.file-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .15s}
+.file-img[src]{opacity:1}
+.file-open b{padding:0 12px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-open small{padding:0 12px;color:var(--text3);font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-tile>.pop-anchor{position:absolute;top:8px;right:8px}
+.file-tile .task-more{background:var(--panel);opacity:1}
+.fspace-menu{min-width:190px}
+.files-dialog form{display:flex;flex-direction:column;gap:12px}
+.files-dialog:has(.text-form){width:min(720px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow-y:auto}
+.text-form .file-text-area{height:clamp(120px,calc(100dvh - 330px),420px);resize:vertical;font-family:ui-monospace,"JetBrains Mono","Cascadia Mono",monospace;font-size:13px;line-height:1.5}
+.text-form .text-size{margin:-4px 0 0;color:var(--text3);font-size:12px;text-align:right}
+.text-form .text-size.warn{color:var(--danger)}
+.files-add>.menu.pop{left:auto;right:0}
+.fspace{position:relative}
+.files-drop{position:fixed;inset:12px;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border:2px dashed var(--accent);border-radius:18px;background:color-mix(in srgb,var(--bg) 82%,transparent);color:var(--text);pointer-events:none}
+.files-drop .ico{width:40px;height:40px;color:var(--accent)}
+.files-dialog .move-list{display:flex;flex-direction:column;gap:2px;max-height:min(50vh,360px);overflow-y:auto;margin:4px 0 8px}
+.move-to{display:flex;align-items:center;gap:10px;width:100%;min-height:38px;padding:8px 10px;border:0;border-radius:8px;background:none;color:var(--text);font:inherit;text-align:left}
+.move-to .ico{width:16px;height:16px;flex:none;color:var(--accent)}
+.move-to span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (hover:hover){.move-to:not(:disabled):hover{background:var(--bg2)}}
+/* The element a thumbnail is made from. Engines skip painting media that is
+   off screen or fully transparent (WEBKIT.md), so it stays in view, nearly
+   invisible, under the page. */
+.thumb-maker{position:fixed;right:0;bottom:0;width:64px;height:36px;opacity:.01;pointer-events:none;z-index:-1}
+@container app (max-width: 640px){
+  .page-inner:has(>.fspace){padding:10px 14px 24px}
+  .fspace .tasks-head h1{font-size:28px;font-weight:700;letter-spacing:-.02em}
+  .fspace .tasks-head h1 .ico{display:none}
+  .file-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .files-bar{flex-wrap:wrap;row-gap:6px}
+  .files-path{flex:1 0 100%}
+  .files-bar .sp{display:none}
+  .files-bar .btn,.files-bar .files-add{flex:1;justify-content:center}
+  .files-add{display:flex}
+  .files-add>.btn{width:100%}
+  .files-bar .btn .wide{display:none}
+  .file-tile .task-more{width:34px;height:34px}
+}

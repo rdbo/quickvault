@@ -68,6 +68,7 @@ that only ever sees ciphertext) but is not planned for now.
 |---|---|
 | 🔐 **Encrypted vault** | One SQLite file of encrypted objects. Argon2id key derivation, XChaCha20-Poly1305, an authenticated manifest and rollback anchors. |
 | 🗂️ **Organize** | Nested groups; logins, secure notes, cards, Wi-Fi networks and custom items; custom fields; colors; fast full search over non-secret fields. |
+| 🧭 **Spaces** | Beside the Vault, the same encrypted vault holds a **Tasks** Kanban board, **Canvas** whiteboards and **Files**: folders of files with small thumbnails, made when a photo or video is added. They sync, version and trash like any item. |
 | 📎 **Attachments** | Files up to 2 GiB, stored in encrypted, padded 64 KiB chunks, with in-memory previews for images and media. |
 | ⏱️ **Two-factor codes** | Set up from a scanned QR code, a typed setup key or a pasted `otpauth://` link. The current code shows at a glance and copies from the list; the setup key never shows. |
 | 🎲 **Generator** | Random passwords and word passphrases with strength estimates. |
@@ -113,6 +114,26 @@ that only ever sees ciphertext) but is not planned for now.
   <img src="docs/images/phone-generator.png" alt="Phone layout: passphrase generator" width="200">
   <br>
   <em>The same UI at phone width, with bottom tabs. Wi-Fi items show a QR code other phones can scan to join.</em>
+</p>
+
+### Tasks, Canvas and Files
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/desktop-tasks.png" alt="Tasks space: a Kanban board with To do, Doing and Done columns, color labels and a task linked to a Vault item"></td>
+    <td width="50%"><img src="docs/images/desktop-canvas.png" alt="Canvas space: a whiteboard with a home network diagram and a Vault item placed on it"></td>
+  </tr>
+  <tr>
+    <td align="center"><em>Tasks: a Kanban board; a task can link to a Vault item</em></td>
+    <td align="center"><em>Canvas: whiteboards, with Vault items as chips</em></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/images/desktop-files.png" alt="Files space: folders and files with photo and video thumbnails" width="660">
+  <img src="docs/images/phone-files.png" alt="Phone layout: the Files space" width="200">
+  <br>
+  <em>Files: folders of encrypted files with thumbnails, previewed in memory. Add several at once or drop them on the window, write text files, or take a photo or recording straight into a folder. Switch spaces with the button next to the vault name, Ctrl+1 to Ctrl+4, or the first tab on a phone.</em>
 </p>
 
 All screenshots show a throwaway demo vault filled with made-up data.

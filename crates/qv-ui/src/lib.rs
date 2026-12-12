@@ -8,6 +8,7 @@ mod board;
 mod bridge;
 mod capture;
 mod editor;
+mod files;
 mod icons;
 mod input;
 mod items;
@@ -42,6 +43,12 @@ impl Ui {
     pub(crate) fn input(self, field: Field, value: &str) {
         if let Ok(value) = Secret::new(value.as_bytes()) {
             bridge::enqueue(self.epoch(), Request::Input { field, value });
+        }
+    }
+    /// A Files thumbnail made here (0016 §6.4), as the page's base64.
+    pub(crate) fn thumbnail(self, file: qv_ui_api::Ref, base64: &str) {
+        if let Some(bytes) = Secret::decode(base64) {
+            bridge::enqueue(self.epoch(), Request::Thumbnail { file, bytes });
         }
     }
     /// A key the page did not handle.
@@ -135,6 +142,7 @@ fn space_search(space: Space) -> Option<&'static str> {
         Space::Vault => None,
         Space::Tasks => Some("task-query"),
         Space::Canvas => Some("board-query"),
+        Space::Files => Some("file-query"),
     }
 }
 
@@ -278,7 +286,7 @@ fn TitleBar(palette: RwSignal<bool>) -> impl IntoView {
                     // back (§2.4); its icon turns into a back arrow on hover.
                     <div class=move || if away.with(Option::is_some) { "pop-anchor space-bar away" } else { "pop-anchor space-bar" } on:mousedown=stop on:dblclick=stop>
                         <button class=move || if away.with(Option::is_some) { "space-btn away" } else { "space-btn" } id="space-switch" disabled=move || busy.get()
-                            title=move || if away.with(Option::is_some) { format!("Back to {}", space.get().label()) } else { "Change space (Ctrl 1, 2, 3)".to_owned() }
+                            title=move || if away.with(Option::is_some) { format!("Back to {}", space.get().label()) } else { "Change space (Ctrl 1–4)".to_owned() }
                             aria-haspopup=move || if away.with(Option::is_some) { "false" } else { "menu" }
                             aria-expanded=move || if spaces.get() { "true" } else { "false" }
                             on:click=move |_| {
@@ -385,10 +393,10 @@ fn Root() -> impl IntoView {
             let key = e.key();
             let ctrl = e.ctrl_key() || e.meta_key();
             let unlocked = kind.get_untracked() == Kind::Unlocked;
-            // Ctrl+1/2/3: the spaces (0016 §2.1).
+            // Ctrl+1 to Ctrl+4: the spaces (0016 §2.1).
             if unlocked
                 && ctrl
-                && let Some(i) = ["1", "2", "3"].iter().position(|k| *k == key)
+                && let Some(i) = ["1", "2", "3", "4"].iter().position(|k| *k == key)
             {
                 e.prevent_default();
                 ui().act(Act::Space(Space::ALL[i]));

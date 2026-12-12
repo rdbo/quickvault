@@ -196,7 +196,7 @@ pub use qv_store::{
     SnapshotDir, SnapshotKind, StoreError, VAULT_EXTENSION,
 };
 
-pub use attachment::{AttachmentHandle, AttachmentSummary};
+pub use attachment::{AttachmentHandle, AttachmentSummary, MAX_ATTACHMENT_OWNERS, NewAttachment};
 pub use history::{HistoryHandle, HistorySummary};
 
 mod exchange;

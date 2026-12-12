@@ -555,7 +555,7 @@ pub(crate) fn read(path: &str, offset: u64, length: usize) -> Option<SecretBytes
     Some(bytes)
 }
 
-fn image_dimensions(bytes: &[u8], mime: &str) -> Option<(u32, u32)> {
+pub(crate) fn image_dimensions(bytes: &[u8], mime: &str) -> Option<(u32, u32)> {
     let be = |at| Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
     let le16 = |at| {
         Some(u32::from(u16::from_le_bytes(

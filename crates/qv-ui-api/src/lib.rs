@@ -354,6 +354,14 @@ pub enum Request {
         /// The operation.
         op: WindowOp,
     },
+    /// A Files thumbnail the page made (0016 §6.4): JPEG bytes, at most
+    /// [`MAX_SECRET`], checked again by the backend.
+    Thumbnail {
+        /// The file it was made for.
+        file: Ref,
+        /// The image.
+        bytes: Secret,
+    },
 }
 
 /// What the backend answers.

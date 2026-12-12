@@ -13,14 +13,16 @@ pub fn of(screen: &Screen) -> Option<Space> {
     match screen {
         Screen::Tasks | Screen::TaskEdit => Some(Space::Tasks),
         Screen::Boards | Screen::Board(_) => Some(Space::Canvas),
+        Screen::Files(_) => Some(Space::Files),
         s if s.is_list() || s.is_vault_detail() => Some(Space::Vault),
         _ => None,
     }
 }
 
 impl Controller {
-    /// Go to a space's home: the Vault list shown last, the task board or
-    /// the board list. Refused while a form holds input (it would be lost).
+    /// Go to a space's home: the Vault list shown last, the task board, the
+    /// board list or the Files folder shown last. Refused while a form holds
+    /// input (it would be lost).
     pub fn switch_space(&self, epoch: FormEpoch, space: Space) {
         let Some(to) = self
             .peek(epoch, |ws| {
@@ -28,6 +30,7 @@ impl Controller {
                     Space::Vault => ws.list_context(),
                     Space::Tasks => Screen::Tasks,
                     Space::Canvas => Screen::Boards,
+                    Space::Files => Screen::Files(ws.files_home),
                 })
             })
             .flatten()

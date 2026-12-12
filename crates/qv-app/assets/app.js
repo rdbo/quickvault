@@ -16,7 +16,8 @@ function clearControls(){
 function stopMedia(root){
     const nodes=[];
     if(root instanceof Element&&root.matches("audio,video,img"))nodes.push(root);
-    if(root.querySelectorAll)nodes.push(...root.querySelectorAll("audio,video,.viewer img"));
+    // Files tiles' thumbnails (0016 §6.4) go with their tiles.
+    if(root.querySelectorAll)nodes.push(...root.querySelectorAll(root===document?"audio,video,.viewer img":"audio,video,.viewer img,img[data-qv-src]"));
     for(const node of nodes){
         if(node instanceof HTMLMediaElement){
             dropBlob(node);node.pause();node.removeAttribute("src");node.load();

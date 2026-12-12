@@ -167,6 +167,8 @@ pub enum AppError {
     PreviewTooLarge,
     /// An item needs a title and every field a name before it is saved.
     NameRequired,
+    /// A folder cannot move into itself or a folder inside it (0016 §6.3).
+    FolderLoop,
     /// A vault name that cannot be a file name (0009 §1.8).
     VaultName,
     /// A vault with this file name is already in the folder.
@@ -284,6 +286,7 @@ impl AppError {
                 "The autofill request expired or was cancelled. Start it again from the other app."
             }
             Self::NameRequired => "Give the item a title, and every field a name, before saving.",
+            Self::FolderLoop => "A folder can't move into itself or into a folder inside it.",
             Self::VaultName if cfg!(windows) => {
                 "Use a name of 1 to 64 characters, without / \\ < > : \" | ? * or a device name such as CON, that does not start or end with a dot."
             }
@@ -608,6 +611,10 @@ impl State {
         self.import_ack = false;
         self.pages.clear();
         crate::preview::close();
+        if let Some(ws) = self.workspace.as_ref() {
+            crate::thumbs::revoke(ws.thumb_owner);
+        }
+        crate::thumbs::prune();
         if let Some(scan) = self.scan.take() {
             scan.cancel.cancel();
         }
@@ -1261,6 +1268,138 @@ impl Controller {
         let session = self.state().session.clone();
         session.is_some_and(|s| s.quick_enrolled())
     }
+    /// Files thumbnail work (0016 §6.4): stores a made thumbnail, frees a
+    /// job the page never answered, and hands the page the next queued
+    /// file. None of it counts as activity.
+    fn pump_thumbs(&self) {
+        enum Next {
+            Store(qv_core::EntryHandle, zeroize::Zeroizing<Vec<u8>>),
+            Plan(qv_core::EntryHandle),
+        }
+        let (epoch, next) = {
+            let mut s = self.state();
+            if s.phase != Phase::Unlocked || self.0.working.load(Ordering::SeqCst) {
+                return;
+            }
+            let epoch = FormEpoch(s.epoch);
+            let Some(ws) = s.workspace.as_mut() else {
+                return;
+            };
+            let mut changed = false;
+            if ws
+                .thumb_job
+                .as_ref()
+                .is_some_and(|j| j.since.elapsed() >= crate::file_ops::THUMB_TIMEOUT)
+            {
+                ws.thumb_job = None;
+                crate::thumbs::end_make(ws.thumb_owner);
+                changed = true;
+            }
+            let next = if let Some((file, bytes)) = ws.thumb_ready.take() {
+                Some(Next::Store(file, bytes))
+            } else if ws.thumb_job.is_none()
+                && matches!(ws.screen, crate::workspace::Screen::Files(_))
+            {
+                ws.thumb_queue.pop_front().map(Next::Plan)
+            } else {
+                None
+            };
+            if changed {
+                s.revision = s.revision.wrapping_add(1);
+            }
+            (epoch, next)
+        };
+        match next {
+            Some(Next::Store(file, bytes)) => {
+                crate::file_ops::store_thumb(self, epoch, file, bytes)
+            }
+            Some(Next::Plan(file)) => {
+                if !self.thumbnails() {
+                    return;
+                }
+                let planned = self
+                    .read(epoch, |s| Ok(crate::file_ops::plan(s, file)))
+                    .and_then(Result::ok)
+                    .and_then(Result::ok)
+                    .flatten();
+                let Some(planned) = planned else {
+                    return;
+                };
+                let mut s = self.state();
+                if s.epoch != epoch.0 {
+                    return;
+                }
+                let Some(weak) = s.session.as_ref().map(Arc::downgrade) else {
+                    return;
+                };
+                let Some(ws) = s.workspace.as_mut() else {
+                    return;
+                };
+                if ws.thumb_job.is_none() && matches!(ws.screen, crate::workspace::Screen::Files(_))
+                {
+                    ws.thumb_job = crate::file_ops::job(ws.thumb_owner, &weak, file, planned);
+                    s.revision = s.revision.wrapping_add(1);
+                }
+            }
+            None => {}
+        }
+    }
+    /// Runs the action waiting for an Android document choice once it has
+    /// arrived (Files: add the chosen documents, or save a copy).
+    #[cfg(target_os = "android")]
+    fn pump_pick(&self) {
+        let (epoch, create) = {
+            let s = self.state();
+            if s.phase != Phase::Unlocked {
+                return;
+            }
+            let Some(create) = s
+                .workspace
+                .as_ref()
+                .and_then(|ws| ws.after_pick.as_ref().map(|a| a.1))
+            else {
+                return;
+            };
+            (FormEpoch(s.epoch), create)
+        };
+        // The platform is asked without the state lock.
+        if crate::android::picked_for(create).is_none() {
+            return;
+        }
+        let action = {
+            let mut s = self.state();
+            if s.epoch != epoch.0 {
+                return;
+            }
+            s.workspace
+                .as_mut()
+                .and_then(|ws| ws.after_pick.take())
+                .map(|a| a.0)
+        };
+        if let Some(action) = action {
+            self.act(epoch, action);
+        }
+    }
+    /// Whether Files thumbnails are on for this device (0016 §6.5).
+    pub fn thumbnails(&self) -> bool {
+        !self.prefs().thumbnails_off
+    }
+    /// Turn Files thumbnails on or off and store the choice; off also ends
+    /// thumbnail work and drops every thumbnail route. A storage failure
+    /// keeps the choice for this run.
+    pub fn set_thumbnails(&self, on: bool) -> Result<(), AppError> {
+        let saved = {
+            let mut prefs = self.prefs();
+            prefs.thumbnails_off = !on;
+            prefs.save(&self.0.base)
+        };
+        let mut s = self.state();
+        if !on && let Some(ws) = s.workspace.as_mut() {
+            ws.stop_thumbs();
+        }
+        s.revision = s.revision.wrapping_add(1);
+        saved.map_err(|_| AppError::Unavailable)
+    }
     /// Background work the polled UI drives (plan 0045): run the pending
     /// quick-unlock offer once the vault is open.
     pub fn pump(&self) {
@@ -1279,6 +1418,9 @@ impl Controller {
         self.record_view();
         self.record_board_views();
         self.pump_board();
+        self.pump_thumbs();
+        #[cfg(target_os = "android")]
+        self.pump_pick();
         let (offer, epoch) = {
             let mut s = self.state();
             let offer = if s.phase == Phase::Unlocked {

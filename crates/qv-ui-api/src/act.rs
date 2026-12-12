@@ -81,6 +81,10 @@ pub enum WsField {
     TaskDue,
     BoardName,
     BoardQuery,
+    FileQuery,
+    FolderName,
+    FileName,
+    FileText,
 }
 
 impl WsField {
@@ -125,21 +129,31 @@ impl WsField {
             Self::TaskDue => "task-due".into(),
             Self::BoardName => "board-name".into(),
             Self::BoardQuery => "board-query".into(),
+            Self::FileQuery => "file-query".into(),
+            Self::FolderName => "folder-name".into(),
+            Self::FileName => "file-name".into(),
+            Self::FileText => "file-text".into(),
         }
     }
 
     /// Its length bound in characters (`maxlength`).
     pub fn limit(self, multiline: bool) -> usize {
         match self {
-            Self::Query | Self::Command | Self::TaskQuery | Self::BoardQuery => QUERY_MAX,
+            Self::Query | Self::Command | Self::TaskQuery | Self::BoardQuery | Self::FileQuery => {
+                QUERY_MAX
+            }
             Self::Path => PATH_MAX,
             Self::Notes | Self::Replacement(_) | Self::TotpInput | Self::TaskNotes => MULTI_MAX,
+            Self::FileText => FILE_TEXT_MAX,
             Self::FieldValue(_) if multiline => MULTI_MAX,
             _ => LINE_MAX,
         }
     }
 }
 
+/// A Files text file's bound in bytes (files::TEXT_MAX): the request's
+/// secret bound.
+pub const FILE_TEXT_MAX: usize = crate::MAX_SECRET;
 /// Query bound (workspace::QUERY_MAX).
 pub const QUERY_MAX: usize = 256;
 /// Path bound (workspace::PATH_MAX).
@@ -237,6 +251,8 @@ pub enum Screen {
     Boards,
     /// One board.
     Board(Ref),
+    /// The Files space: a folder, `None` the top level (0016 §6).
+    Files(Option<Ref>),
 }
 
 /// A board element's kind (0016 §4.2).
@@ -334,17 +350,20 @@ pub enum Space {
     Tasks,
     /// Whiteboards.
     Canvas,
+    /// Folders and files.
+    Files,
 }
 
 impl Space {
     /// Every space, in menu order.
-    pub const ALL: [Self; 3] = [Self::Vault, Self::Tasks, Self::Canvas];
+    pub const ALL: [Self; 4] = [Self::Vault, Self::Tasks, Self::Canvas, Self::Files];
     /// Its name.
     pub fn label(self) -> &'static str {
         match self {
             Self::Vault => "Vault",
             Self::Tasks => "Tasks",
             Self::Canvas => "Canvas",
+            Self::Files => "Files",
         }
     }
 }
@@ -566,6 +585,38 @@ pub enum WsAct {
     /// The open board's view once it stays still (0016 §4.8): x and y in
     /// pixels, zoom in thousandths.
     BoardView([i32; 3]),
+    /// A new folder in the shown folder (0016 §6.3).
+    FolderNew,
+    /// Add the chosen file (Android, a typed path) to a folder.
+    FileAdd(Option<Ref>),
+    FileRename(Ref),
+    /// Move a folder or file into a folder, `None` the top level.
+    FileMove(Ref, Option<Ref>),
+    FileDelete(Ref),
+    FileDialog(Option<FileDialog>),
+    /// Make the shown folder's missing thumbnails (0016 §6.4).
+    FileThumbs,
+    /// The page could not make this file's thumbnail.
+    FileThumbFailed(Ref),
+    /// Save the text dialog.
+    FileTextSave,
+    /// Take a photo or record into a new file in a folder (`None`: the top
+    /// level).
+    FileCapture(Option<Ref>, CaptureKind),
+}
+
+/// A Files dialog (0016 §6.3).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum FileDialog {
+    /// Name a new folder.
+    NewFolder,
+    /// Rename a folder or file.
+    Rename(Ref),
+    /// Choose where a folder or file goes.
+    Move(Ref),
+    /// Write a new text file, or edit this one.
+    Text(Option<Ref>),
 }
 
 /// What an in-app capture takes (0009 §1.9, plan 0075).
@@ -689,6 +740,8 @@ pub enum Pick {
     ExportArchive(bool),
     /// An archive to merge.
     MergeArchive,
+    /// A file to add to a Files folder (`None`: the top level), then add it.
+    AddFile(Option<Ref>),
 }
 
 /// Android document choices.
@@ -703,6 +756,10 @@ pub enum AndroidPick {
     ArchiveOpen,
     /// Where to write an archive.
     ArchiveCreate,
+    /// Several files to read (Files).
+    OpenMany,
+    /// Where to save a copy of this attachment, named as it is.
+    SaveCopy(Ref),
 }
 
 /// Popovers whose content the backend reads, so their open state lives in
@@ -816,4 +873,6 @@ pub enum Act {
     Fixture(String),
     /// Switch to a space's home (0016 §2).
     Space(Space),
+    /// Turn Files thumbnails on or off on this device (0016 §6.5).
+    Thumbnails(bool),
 }

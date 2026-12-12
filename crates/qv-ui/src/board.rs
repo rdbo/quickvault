@@ -1342,14 +1342,14 @@ pub(crate) fn board(body: Memo<Option<PageBody>>) -> impl IntoView {
                 </button>
                 <span class="wb-sep"></span>
                 <div class="pop-anchor wb-style-anchor">
-                    <button class="wb-style" aria-label="Colour and line" title="Colour and line" aria-haspopup="true"
+                    <button class="wb-style" aria-label="Color and line" title="Color and line" aria-haspopup="true"
                         aria-expanded=move || if style_open.get() { "true" } else { "false" }
                         on:click=move |_| style_open.update(|o| *o = !*o)>
                         <span class=move || format!("wb-swatch s{}", stroke.get())></span>
                     </button>
                     <Show when=move || style_open.get()>
-                        <div class="menu pop wb-style-pop" role="dialog" aria-label="Colour and line">
-                            <div class="label">"COLOUR"</div>
+                        <div class="menu pop wb-style-pop" role="dialog" aria-label="Color and line">
+                            <div class="label">"COLOR"</div>
                             <div class="wb-colours">
                                 {(0u8..8).map(|i| view! {
                                     <button class=move || format!("wb-swatch s{i}{}", if stroke.get() == i { " on" } else { "" })
@@ -1428,7 +1428,7 @@ pub(crate) fn board(body: Memo<Option<PageBody>>) -> impl IntoView {
                                     }).collect_view().into_any()
                                 }}
                             </div>
-                            <div class="foot2"><span>"Only the item's title and colour show on the board."</span><span>"Esc to close"</span></div>
+                            <div class="foot2"><span>"Only the item's title and color show on the board."</span><span>"Esc to close"</span></div>
                         </div>
                     </div>
                 }

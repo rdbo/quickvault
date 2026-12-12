@@ -1297,6 +1297,8 @@ pub struct Viewer {
     pub icon: Icon,
     /// Save through the system picker.
     pub direct_save: bool,
+    /// Android, in Files: choose where, then the copy is saved (0016 §6.3).
+    pub pick_save: bool,
 }
 
 /// A confirmation.
@@ -1445,6 +1447,158 @@ pub enum PageBody {
     Tasks(Box<Tasks>),
     Boards(Boards),
     Board(Box<Board>),
+    Files(Box<Files>),
+}
+
+/// The Files space (0016 §6).
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct Files {
+    /// The shown folder; `None` the top level.
+    pub folder: Option<Ref>,
+    /// The folder's path from the top level, itself last.
+    pub path: Vec<FileCrumb>,
+    /// Folders, by name.
+    pub folders: Vec<SpaceFolder>,
+    /// Files, by name.
+    pub files: Vec<SpaceFile>,
+    /// The search's value; matches come from every folder.
+    pub query: Z,
+    /// More folders or files exist than were read.
+    pub more: bool,
+    /// The first read is still loading.
+    pub loading: bool,
+    /// The read failed.
+    pub error: Option<String>,
+    /// Thumbnails are on for this device (0016 §6.5).
+    pub thumbnails: bool,
+    /// Making thumbnails is waiting or running.
+    pub making: bool,
+    /// The open dialog.
+    pub dialog: Option<FilesDialog>,
+    /// The thumbnail the page is asked to make.
+    pub make: Option<ThumbMake>,
+    /// How files are chosen here.
+    pub picker: Picker,
+    /// Files are being dragged over the window.
+    pub dragging: bool,
+}
+
+/// One part of the Files path.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct FileCrumb {
+    /// The folder.
+    pub id: Ref,
+    /// Its name.
+    pub title: Z,
+}
+
+/// One folder tile.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct SpaceFolder {
+    /// The folder.
+    pub id: Ref,
+    /// Its name.
+    pub title: Z,
+    /// Folders and files directly inside.
+    pub items: usize,
+    /// The folder it is in, in search results.
+    pub place: Option<Z>,
+    /// It has conflicting versions.
+    pub conflict: bool,
+}
+
+/// What a file's name says it holds: the tile's icon only.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+#[allow(missing_docs)]
+pub enum FileKind {
+    Image,
+    Video,
+    Audio,
+    Text,
+    Other,
+}
+
+/// One file tile.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct SpaceFile {
+    /// The file.
+    pub id: Ref,
+    /// Its name.
+    pub title: Z,
+    /// Its content, to open or save; `None` when it has none.
+    pub content: Option<Ref>,
+    /// The content's size, for people.
+    pub size: String,
+    /// Its icon kind.
+    pub kind: FileKind,
+    /// Its stored thumbnail's route and size.
+    pub thumb: Option<(Z, u64)>,
+    /// It can be edited as text in the app.
+    pub editable: bool,
+    /// The folder it is in, in search results.
+    pub place: Option<Z>,
+    /// It has conflicting versions.
+    pub conflict: bool,
+}
+
+/// A Files dialog.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum FilesDialog {
+    /// Name a new folder.
+    NewFolder {
+        /// The name input's value.
+        name: Z,
+    },
+    /// Rename a folder or file.
+    Rename {
+        /// The folder or file.
+        id: Ref,
+        /// Its name now.
+        title: Z,
+        /// The name input's value.
+        name: Z,
+    },
+    /// Choose where a folder or file goes.
+    Move {
+        /// The folder or file.
+        id: Ref,
+        /// Its name.
+        title: Z,
+        /// The folders it can go to, by path; the top level is offered too.
+        to: Vec<FileCrumb>,
+    },
+    /// Write a new text file, or edit one.
+    Text {
+        /// The file being edited; `None` for a new one.
+        id: Option<Ref>,
+        /// The name input's value.
+        name: Z,
+        /// The text's value.
+        text: Z,
+        /// The largest text, in bytes.
+        max: usize,
+    },
+}
+
+/// A thumbnail for the page to make (0016 §6.4).
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct ThumbMake {
+    /// The file.
+    pub file: Ref,
+    /// A video (else an image).
+    pub video: bool,
+    /// The content's route; read in ranges.
+    pub src: Z,
+    /// The content's type.
+    pub mime: String,
+    /// The content's size.
+    pub size: u64,
+    /// The longest side to draw, in pixels.
+    pub edge: u32,
+    /// The largest thumbnail accepted, in bytes.
+    pub max: usize,
 }
 
 /// The Canvas space's board list (0016 §4).
@@ -1826,6 +1980,8 @@ pub struct Overview {
     pub folder: Z,
     /// The folder can be changed through the picker.
     pub folder_change: bool,
+    /// Files thumbnails are on for this device (0016 §6.5).
+    pub thumbnails: bool,
 }
 
 /// Name and retention.

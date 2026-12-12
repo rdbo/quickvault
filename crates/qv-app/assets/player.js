@@ -94,8 +94,107 @@ function loadBlobs(records){
             if(!(node instanceof Element))continue;
             if(node.matches("audio[data-qv-src],video[data-qv-src],img[data-qv-src]"))loadSource(node);
             for(const media of node.querySelectorAll("audio[data-qv-src],video[data-qv-src],img[data-qv-src]"))loadSource(media);
+            if(node.matches("img[data-qv-lazy]"))lazy.observe(node);
+            for(const img of node.querySelectorAll("img[data-qv-lazy]"))lazy.observe(img);
+            if(node.matches(".thumb-maker"))watchMaker(node);
+            for(const m of node.querySelectorAll(".thumb-maker"))watchMaker(m);
         }
     }
+}
+
+// Files thumbnails (0016 §6.4). A tile's stored thumbnail loads, like a
+// preview image, once the tile comes near the view; the page drops it when
+// hidden and loads it again on return.
+const lazy=new IntersectionObserver(entries=>{
+    for(const entry of entries){
+        if(!entry.isIntersecting)continue;
+        const img=entry.target;
+        lazy.unobserve(img);
+        const src=img.getAttribute("data-qv-lazy");
+        if(src)img.setAttribute("data-qv-src",src);
+    }
+},{rootMargin:"400px"});
+document.addEventListener("visibilitychange",()=>{
+    for(const img of document.querySelectorAll("img.file-img[data-qv-src]")){
+        if(document.hidden){dropBlob(img);img.removeAttribute("src");}
+        else if(!img.hasAttribute("src"))loadImage(img);
+    }
+});
+// A new thumbnail: the hidden maker element loads the content as the viewer
+// would (in renderer memory), the image or the video's first frame is drawn
+// at most `data-qv-edge` pixels on its longest side and encoded as JPEG,
+// smaller until it fits `data-qv-max` bytes. The page gets the base64 in
+// `data-qv-thumb` with a `change` event (empty: failed); the canvas and the
+// loaded content are dropped at once.
+const makers=new WeakSet();
+function watchMaker(node){
+    if(makers.has(node))return;
+    makers.add(node);
+    if(node instanceof HTMLImageElement){
+        node.addEventListener("load",()=>requestAnimationFrame(()=>drawThumb(node)),{once:true});
+    }else{
+        // A frame a moment in: engines may not paint the very first one
+        // into a canvas, and many videos open on black.
+        // Some engines paint only frames that played, so the muted, unseen
+        // element plays briefly and pauses there.
+        node.addEventListener("loadeddata",()=>{
+            const d=node.duration;
+            const at=Number.isFinite(d)&&d>0?Math.min(0.5,d/4):0;
+            let drawn=false;
+            const draw=()=>{
+                if(drawn)return;
+                drawn=true;node.pause();
+                requestAnimationFrame(()=>requestAnimationFrame(()=>drawThumb(node)));
+            };
+            const tick=()=>{if(node.currentTime>=at)draw();else if(!drawn)node.requestVideoFrameCallback?.(tick);};
+            node.addEventListener("timeupdate",()=>{if(node.currentTime>=at)draw();});
+            setTimeout(draw,5000);
+            node.muted=true;
+            node.play().then(()=>node.requestVideoFrameCallback?.(tick),draw);
+        },{once:true});
+    }
+    node.addEventListener("error",()=>thumbDone(node,""),{once:true});
+    // A load that never finishes (refused, too large, unsupported) fails.
+    setTimeout(()=>thumbDone(node,""),25000);
+}
+function drawThumb(node){
+    const w=node.naturalWidth||node.videoWidth,h=node.naturalHeight||node.videoHeight;
+    const edge=Number(node.getAttribute("data-qv-edge")||320),max=Number(node.getAttribute("data-qv-max")||32768);
+    if(!w||!h){thumbDone(node,"");return;}
+    const scale=Math.min(1,edge/Math.max(w,h));
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+    let out="";
+    try{
+        const g=canvas.getContext("2d");
+        g.drawImage(node,0,0,canvas.width,canvas.height);
+        // A video frame the engine could not draw comes out all black.
+        if(node instanceof HTMLVideoElement){
+            const px=g.getImageData(0,0,canvas.width,canvas.height).data;
+            let lit=false;
+            for(let i=0;i<px.length&&!lit;i+=4*61)lit=px[i]>8||px[i+1]>8||px[i+2]>8;
+            px.fill(0);
+            if(!lit)throw new Error("blank");
+        }
+        for(const quality of [0.72,0.55,0.4]){
+            const url=canvas.toDataURL("image/jpeg",quality);
+            const comma=url.indexOf(",");
+            const b64=url.slice(comma+1);
+            if(/^data:image\/(jpeg|png);base64$/.test(url.slice(0,comma))&&Math.floor(b64.length*3/4)<=max){out=b64;break;}
+        }
+        g.clearRect(0,0,canvas.width,canvas.height);
+    }catch{out="";}
+    canvas.width=0;canvas.height=0;
+    thumbDone(node,out);
+}
+function thumbDone(node,out){
+    if(!node.isConnected||node.hasAttribute("data-qv-done"))return;
+    node.setAttribute("data-qv-done","true");
+    dropBlob(node);
+    if(node instanceof HTMLMediaElement){node.pause();node.removeAttribute("src");node.load();}
+    else node.removeAttribute("src");
+    node.setAttribute("data-qv-thumb",out);
+    node.dispatchEvent(new Event("change"));
 }
 function playBlob(media,held,bytes,type){
     media.removeAttribute("data-qv-ranges");

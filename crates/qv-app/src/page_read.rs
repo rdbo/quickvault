@@ -57,6 +57,11 @@ pub(crate) enum Spec {
     Boards {
         query: Z,
     },
+    /// A Files folder's contents, or names matched in every folder (0016 §6.2).
+    Files {
+        folder: Option<qv_core::EntryHandle>,
+        query: Z,
+    },
 }
 
 #[derive(Clone, PartialEq)]
@@ -89,6 +94,8 @@ pub(crate) enum Rows {
         rows: Vec<crate::boards::BoardRow>,
         more: bool,
     },
+    /// A Files folder or search.
+    Files(Box<crate::files::Listing>),
 }
 
 pub(crate) struct Page {
@@ -535,6 +542,15 @@ impl Spec {
                 let (rows, more, revision) = crate::boards::load_list(session, query, cancel)?;
                 Page {
                     rows: Rows::Boards { rows, more },
+                    next: None,
+                    previous: None,
+                    revision,
+                }
+            }
+            Self::Files { folder, query } => {
+                let (listing, revision) = crate::files::load(session, *folder, query, cancel)?;
+                Page {
+                    rows: Rows::Files(Box::new(listing)),
                     next: None,
                     previous: None,
                     revision,

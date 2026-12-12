@@ -854,6 +854,10 @@ pub(super) fn viewer(ctx: &mut Ctx<'_>) -> Option<Box<api::Viewer>> {
         Kind::Unsupported => ("file", "File"),
     };
     let direct = direct_files();
+    let in_files = matches!(
+        ctx.c.screen(ctx.epoch),
+        Some(crate::workspace::Screen::Files(_))
+    );
     Some(Box::new(api::Viewer {
         key: p.handle.version_hex(),
         id: ctx.refs.issue(Target::Attachment(p.handle)),
@@ -874,5 +878,6 @@ pub(super) fn viewer(ctx: &mut Ctx<'_>) -> Option<Box<api::Viewer>> {
         tone: convert::file_tone(&p.name, p.mime).to_owned(),
         icon: convert::file_icon(&p.name, p.mime),
         direct_save: direct,
+        pick_save: !direct && in_files && cfg!(target_os = "android"),
     }))
 }

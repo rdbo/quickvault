@@ -323,6 +323,7 @@ pub(crate) fn on_enter(ws: &mut Workspace, session: &Session) {
             }
         }
         Screen::Board(_) => crate::boards::on_enter(ws, session),
+        Screen::Files(folder) => ws.files_home = Some(folder).flatten(),
         _ => {}
     }
 }
@@ -354,6 +355,18 @@ pub(crate) fn run(
         | WsAction::TaskSetColour(_)
         | WsAction::TaskForEntry(_)
         | WsAction::TaskDelete => crate::task_ops::run(c, epoch, action),
+        WsAction::FolderNew
+        | WsAction::FileAdd(_)
+        | WsAction::FileRename(_)
+        | WsAction::FileMove(..)
+        | WsAction::FileDelete(_)
+        | WsAction::FileDialog(_)
+        | WsAction::FileThumbs
+        | WsAction::FileThumb(..)
+        | WsAction::FileThumbFailed(_)
+        | WsAction::FileTextSave
+        | WsAction::FileCapture(..)
+        | WsAction::FileAddPaths(..) => crate::file_ops::run(c, epoch, action),
         WsAction::BoardNew => {
             let name = c
                 .with_ws(epoch, |ws, _| crate::boards::new_name(ws))
@@ -547,7 +560,11 @@ pub(crate) fn run(
                     crate::preview::close();
                 }
                 ws.inputs.remove(&WsField::CaptureName);
-                ws.capture = Some(crate::capture::Capture::open(kind, entry, title)?);
+                ws.capture = Some(crate::capture::Capture::open(
+                    kind,
+                    crate::capture::CaptureTo::Entry(entry),
+                    title,
+                )?);
                 Ok(())
             })
             .ok_or(AppError::InvalidInput)?
@@ -573,7 +590,7 @@ pub(crate) fn run(
             })
             .ok_or(AppError::InvalidInput),
         WsAction::CaptureSave => {
-            let (ready, entry, kind, token, name) = c
+            let (ready, to, kind, token, name) = c
                 .with_ws(epoch, |ws, _| -> Result<_, AppError> {
                     let typed = ws.text(WsField::CaptureName)?.trim().to_owned();
                     let capture = ws.capture.as_mut().ok_or(AppError::InvalidInput)?;
@@ -585,7 +602,7 @@ pub(crate) fn run(
                     let ready = capture.take_ready().ok_or(AppError::InvalidInput)?;
                     Ok((
                         ready,
-                        capture.entry,
+                        capture.to,
                         capture.kind,
                         capture.token,
                         zeroize::Zeroizing::new(name),
@@ -596,27 +613,51 @@ pub(crate) fn run(
             // drops it with the operation.
             let back = std::sync::Arc::new(std::sync::Mutex::new(Some(ready)));
             let mine = back.clone();
-            let started = c.run_op(epoch, None, move |s, token_c, _| {
+            let started = c.run_op(epoch, None, move |s, token_c, ctl| {
                 let ready = mine
                     .lock()
                     .ok()
                     .and_then(|mut r| r.take())
                     .ok_or(AppError::InvalidInput)?;
                 let mut source = ready.source();
-                let result = if s.entry_version_count(entry)? > 1 {
-                    Err(AppError::Conflict)
-                } else {
-                    s.add_attachment(entry, &name, kind.mime(), &mut source, Some(token_c))
-                        .map(|_| ())
-                        .map_err(AppError::from)
+                let result = match to {
+                    crate::capture::CaptureTo::Entry(entry) => {
+                        if s.entry_version_count(entry)? > 1 {
+                            Err(AppError::Conflict)
+                        } else {
+                            s.add_attachment(entry, &name, kind.mime(), &mut source, Some(token_c))
+                                .map(|_| None)
+                                .map_err(AppError::from)
+                        }
+                    }
+                    // A new file in a Files folder (0016 §6.3).
+                    crate::capture::CaptureTo::Files(folder) => crate::file_ops::create_file(
+                        s,
+                        folder,
+                        &name,
+                        kind.mime(),
+                        &mut source,
+                        token_c,
+                    )
+                    .map(Some),
                 };
+                let thumbs = ctl.thumbnails() && kind != crate::capture::Kind::Audio;
                 match result {
-                    Ok(()) => Ok(on_ws(move |ws| {
+                    Ok(file) => Ok(on_ws(move |ws| {
                         if ws.capture.as_ref().is_some_and(|c| c.is(&token)) {
                             ws.capture = None;
                             ws.inputs.remove(&WsField::CaptureName);
                         }
-                        ws.notice = Some(kind.added());
+                        if let Some(file) = file.filter(|_| thumbs)
+                            && matches!(ws.screen, Screen::Files(_))
+                        {
+                            ws.thumb_queue.push_back(file);
+                        }
+                        ws.notice = Some(if file.is_some() {
+                            "File added."
+                        } else {
+                            kind.added()
+                        });
                     })),
                     Err(e) => {
                         let ready = source.into_ready();
@@ -1020,6 +1061,7 @@ pub(crate) fn run(
                 ws.screen = match ws.screen {
                     Screen::Tasks => Screen::Tasks,
                     Screen::Boards | Screen::Board(_) => Screen::Boards,
+                    Screen::Files(f) => Screen::Files(f),
                     _ => ws.list_context(),
                 };
                 ws.notice = Some("Moved to the trash.");
@@ -1043,15 +1085,20 @@ pub(crate) fn run(
             }))
         }),
         WsAction::Preview(handle) => {
-            let entry = c
+            // A Files file previews its content alone (0016 §6.3).
+            let (entry, alone) = c
                 .peek(epoch, |ws| match ws.screen {
-                    Screen::Entry(e) | Screen::Attachments(e) => Some(e),
+                    Screen::Entry(e) | Screen::Attachments(e) => Some((e, false)),
+                    Screen::Files(_) => Some((handle.entry(), true)),
                     _ => None,
                 })
                 .flatten()
                 .ok_or(AppError::InvalidInput)?;
             c.run_op(epoch, None, move |s, token, _| {
-                let rows = crate::views::attachments(s, entry)?;
+                let mut rows = crate::views::attachments(s, entry)?;
+                if alone {
+                    rows.retain(|r| r.handle == handle);
+                }
                 let index = rows
                     .iter()
                     .position(|r| r.handle == handle)
@@ -1107,7 +1154,12 @@ pub(crate) fn run(
             .ok_or(AppError::InvalidInput)?,
         WsAction::PreviewStep(step) => {
             let (entry, index) = c
-                .peek(epoch, |ws| ws.preview.as_ref().map(|p| (p.entry, p.index)))
+                .peek(epoch, |ws| {
+                    ws.preview
+                        .as_ref()
+                        .filter(|_| !matches!(ws.screen, Screen::Files(_)))
+                        .map(|p| (p.entry, p.index))
+                })
                 .flatten()
                 .ok_or(AppError::InvalidInput)?;
             let rows = c
@@ -1163,7 +1215,22 @@ pub(crate) fn run(
             Ok(on_ws(|_| {}))
         }),
         WsAction::Restore(item) => c.run_op(epoch, None, move |s, _, _| {
-            s.restore(item)?;
+            // A Files folder comes back with what was trashed below it
+            // (0016 §6.3).
+            let folder = match item {
+                qv_core::ItemHandle::Entry(h) => {
+                    let hint = s.entry(h)?.type_hint;
+                    zeroize::Zeroizing::new(hint.expose().to_lowercase()).as_str()
+                        == crate::files::FOLDER
+                }
+                qv_core::ItemHandle::Group(_) => false,
+            };
+            match item {
+                qv_core::ItemHandle::Entry(h) if folder => {
+                    s.restore_with_operation(h)?;
+                }
+                _ => s.restore(item)?,
+            }
             Ok(on_ws(|ws| {
                 ws.undo = None;
                 ws.notice = Some("Restored from the trash.");

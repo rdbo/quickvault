@@ -44,6 +44,8 @@ fn file_error(e: qv_core::platform::PlatformError) -> AppError {
 pub enum PickKind {
     /// Attachment input or plaintext output.
     Any,
+    /// Several files' input (Files, 0016 §6.3).
+    Many,
     /// Archive input or export destination.
     Archive,
     /// A vault to authenticate and import as an independent private copy.
@@ -98,7 +100,7 @@ pub(crate) fn pick_vault(c: &Controller, epoch: crate::controller::FormEpoch) {
         None,
     );
     #[cfg(target_os = "android")]
-    crate::android::request_pick(c, epoch, PickKind::Vault, false);
+    let _ = crate::android::request_pick(c, epoch, PickKind::Vault, false, None);
     #[cfg(not(any(target_os = "linux", target_os = "android", windows)))]
     let _ = (c, epoch);
 }
@@ -167,7 +169,45 @@ pub(crate) fn pick_path(
             c.touch();
         });
 }
+/// Files for a Files folder (0016 §6.3): several at once through the
+/// desktop portal; Windows' dialog chooses one. They are added as chosen.
+#[cfg(all(feature = "ui", any(target_os = "linux", windows)))]
+pub(crate) fn pick_files(
+    c: &Controller,
+    epoch: crate::controller::FormEpoch,
+    folder: Option<qv_core::EntryHandle>,
+) {
+    let c = c.clone();
+    let _ = std::thread::Builder::new()
+        .name("qv-picker".into())
+        .spawn(move || {
+            let _wake = crate::controller::WakeOnDrop;
+            let open = c.picker_open();
+            #[cfg(target_os = "linux")]
+            let chosen = crate::picker::pick_all("Add files", &Pick::OpenMany);
+            #[cfg(windows)]
+            let chosen =
+                qv_core::platform::pick("Add a file", &Pick::Open).map(|p| p.map(|p| vec![p]));
+            drop(open);
+            match chosen {
+                Ok(Some(mut paths)) => {
+                    paths.truncate(crate::files::MAX_ADD);
+                    c.act(
+                        epoch,
+                        crate::workspace::WsAction::FileAddPaths(folder, paths),
+                    );
+                }
+                Ok(None) => {}
+                Err(_) => {
+                    NO_PICKER.store(true, std::sync::atomic::Ordering::SeqCst);
+                    c.report(epoch, AppError::NoFilePicker);
+                }
+            }
+            c.touch();
+        });
+}
 /// A chosen input document.
+#[derive(Clone)]
 pub(crate) enum Source {
     /// An absolute local path (Linux).
     #[cfg_attr(target_os = "android", allow(dead_code))]

@@ -624,10 +624,11 @@ pub(crate) fn space_icon(s: Space) -> Icon {
         Space::Vault => Icon::Key,
         Space::Tasks => Icon::Tasks,
         Space::Canvas => Icon::Canvas,
+        Space::Files => Icon::Folder,
     }
 }
 
-/// The space menu (0016 §2): the three spaces, and on the desktop the
+/// The space menu (0016 §2): the four spaces, and on the desktop the
 /// vault-wide tools the Vault sidebar holds. `hover` is the item under a
 /// sliding finger (phone).
 #[component]
@@ -738,6 +739,7 @@ fn space_at(x: i32, y: i32) -> Option<Space> {
         "vault" => Some(Space::Vault),
         "tasks" => Some(Space::Tasks),
         "canvas" => Some(Space::Canvas),
+        "files" => Some(Space::Files),
         _ => None,
     }
 }
@@ -884,7 +886,7 @@ pub(crate) fn Shell() -> impl IntoView {
             (true, _) => "shell",
             // Tasks and Canvas use the full width; the sidebar is the
             // Vault's (0016 §2.3).
-            (false, Space::Tasks | Space::Canvas) => "shell nolist bare",
+            (false, Space::Tasks | Space::Canvas | Space::Files) => "shell nolist bare",
             (false, Space::Vault) => "shell nolist",
         } inert=move || inert.get().then_some("true")>
             <nav class="side" aria-label="Vault">{sidebar}</nav>

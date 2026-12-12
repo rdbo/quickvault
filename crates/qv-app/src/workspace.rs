@@ -115,6 +115,8 @@ pub enum Screen {
     Boards,
     /// One board, open for drawing.
     Board(EntryHandle),
+    /// The Files space: a folder's contents, `None` the top level (0016 §6).
+    Files(Option<EntryHandle>),
 }
 /// Desktop keyboard shortcuts; each runs an action the screens already offer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -201,6 +203,7 @@ impl std::fmt::Debug for Screen {
             Self::TaskEdit => "TaskEdit",
             Self::Boards => "Boards",
             Self::Board(_) => "Board",
+            Self::Files(_) => "FilesSpace",
         })
     }
 }
@@ -304,13 +307,24 @@ pub enum WsField {
     BoardName,
     /// The board list's name filter (0016 §1.3).
     BoardQuery,
+    /// The Files space's name search (0016 §6.2).
+    FileQuery,
+    /// A new folder's name.
+    FolderName,
+    /// A folder's or file's new name.
+    FileName,
+    /// A Files text file's text (0016 §6.3).
+    FileText,
 }
 impl WsField {
     fn limit(self, multiline: bool) -> usize {
         match self {
-            Self::Query | Self::Command | Self::TaskQuery | Self::BoardQuery => QUERY_MAX,
+            Self::Query | Self::Command | Self::TaskQuery | Self::BoardQuery | Self::FileQuery => {
+                QUERY_MAX
+            }
             Self::Path => PATH_MAX,
             Self::Notes | Self::Replacement(_) | Self::TotpInput | Self::TaskNotes => MULTI_MAX,
+            Self::FileText => crate::files::TEXT_MAX,
             Self::FieldValue(_) if multiline => MULTI_MAX,
             _ => LINE_MAX,
         }
@@ -602,6 +616,60 @@ pub enum WsAction {
     Board(crate::board::Op),
     /// The open board's view on the page (0016 §4.8).
     BoardView(crate::board_views::View),
+    /// A new folder in the shown folder, named by its input (0016 §6.3).
+    FolderNew,
+    /// Add the picked file to a folder (`None`: the top level).
+    FileAdd(Option<EntryHandle>),
+    /// Rename a folder or file from the name input.
+    FileRename(EntryHandle),
+    /// Move a folder or file into a folder (`None`: the top level).
+    FileMove(EntryHandle, Option<EntryHandle>),
+    /// Move a file, or a folder with everything below it, to the trash.
+    FileDelete(EntryHandle),
+    /// Open or close a Files dialog.
+    FileDialog(Option<FileDialog>),
+    /// Make the shown folder's missing thumbnails (0016 §6.4).
+    FileThumbs,
+    /// A thumbnail the page made for a file.
+    FileThumb(EntryHandle, Zeroizing<Vec<u8>>),
+    /// The page could not make the file's thumbnail.
+    FileThumbFailed(EntryHandle),
+    /// Save the text dialog: a new text file in the shown folder, or the
+    /// edited one.
+    FileTextSave,
+    /// Open the capture sheet for a new file in a folder (`None`: the top
+    /// level).
+    FileCapture(Option<EntryHandle>, crate::capture::Kind),
+    /// Add several local files to a folder: chosen together, or dropped on
+    /// the window (desktop; at most [`crate::files::MAX_ADD`]).
+    FileAddPaths(Option<EntryHandle>, Vec<std::path::PathBuf>),
+}
+/// A Files dialog (0016 §6.3).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FileDialog {
+    /// Name a new folder.
+    NewFolder,
+    /// Rename a folder or file.
+    Rename(EntryHandle),
+    /// Choose where a folder or file goes.
+    Move(EntryHandle),
+    /// Write a new text file, or edit this one.
+    Text(Option<EntryHandle>),
+}
+/// The thumbnail being made on the page (0016 §6.4).
+pub(crate) struct ThumbJob {
+    /// The file.
+    pub(crate) file: EntryHandle,
+    /// Image or video.
+    pub(crate) kind: crate::preview::Kind,
+    /// The content's sniffed type.
+    pub(crate) mime: &'static str,
+    /// The content's size.
+    pub(crate) size: u64,
+    /// The `/make/` route; never logged.
+    pub(crate) src: Zeroizing<String>,
+    /// When the page was given it.
+    pub(crate) since: Instant,
 }
 /// The notice of a change saved without its snapshot (0007 §3.3).
 pub(crate) const SNAPSHOT_SKIPPED: &str = "Saved, but there wasn't enough free space to keep a snapshot of the vault from before this change.";
@@ -642,6 +710,8 @@ pub enum ConfirmKind {
     LinkApp,
     /// Add an attachment of this many bytes (over 256 MiB).
     LargeAttachment(u64),
+    /// Trash a folder with this many folders and files below it.
+    DeleteFolder(usize),
 }
 struct Pending {
     kind: ConfirmKind,
@@ -845,6 +915,23 @@ pub struct Workspace {
     /// most recent first (0016 §4.8), and whether the file is behind.
     pub(crate) board_views: Vec<(String, crate::board_views::View)>,
     pub(crate) board_views_dirty: bool,
+    /// The Files folder last shown, the space's home (0016 §2.3).
+    pub(crate) files_home: Option<EntryHandle>,
+    /// The open Files dialog.
+    pub(crate) file_dialog: Option<FileDialog>,
+    /// Files waiting for a thumbnail, and the one being made (0016 §6.4).
+    pub(crate) thumb_queue: std::collections::VecDeque<EntryHandle>,
+    pub(crate) thumb_job: Option<ThumbJob>,
+    /// Files are being dragged over the window (desktop).
+    pub(crate) file_drag: bool,
+    /// What runs once the asked Android document choice arrives, and
+    /// whether that choice is a new document (Files, 0016 §6.3).
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub(crate) after_pick: Option<(WsAction, bool)>,
+    /// A made thumbnail waiting for the pump to store it.
+    pub(crate) thumb_ready: Option<(EntryHandle, Zeroizing<Vec<u8>>)>,
+    /// This workspace's thumbnail routes' owner.
+    pub(crate) thumb_owner: u64,
     clip: Option<Clip>,
 }
 impl Drop for Workspace {
@@ -972,6 +1059,14 @@ impl Workspace {
             board_closing: None,
             board_views: Vec::new(),
             board_views_dirty: false,
+            files_home: None,
+            file_dialog: None,
+            thumb_queue: std::collections::VecDeque::new(),
+            thumb_job: None,
+            thumb_ready: None,
+            file_drag: false,
+            after_pick: None,
+            thumb_owner: crate::thumbs::owner(),
             clip: None,
         };
         if recovered_with_phrase {
@@ -1014,6 +1109,19 @@ impl Workspace {
         self.error = None;
         self.searched = false;
         self.undo = None;
+        self.file_dialog = None;
+        self.after_pick = None;
+        // Thumbnail routes and work never outlive the Files space (0016 §6.4).
+        if !matches!(self.screen, Screen::Files(_)) {
+            self.stop_thumbs();
+        }
+    }
+    /// Ends thumbnail work on the page and drops every thumbnail route; a
+    /// made thumbnail waiting to be stored is kept.
+    pub(crate) fn stop_thumbs(&mut self) {
+        self.thumb_queue.clear();
+        self.thumb_job = None;
+        crate::thumbs::revoke(self.thumb_owner);
     }
     /// Clears a notice (and its Undo) once it has shown for
     /// [`notice_for`]; `true` when it did. A new notice text restarts the
@@ -1187,6 +1295,14 @@ impl Controller {
         s.revision = s.revision.wrapping_add(1);
         Some(out)
     }
+    /// The unlocked session, weakly, for routes that must end with it.
+    pub(crate) fn session_weak(&self, epoch: FormEpoch) -> Option<std::sync::Weak<Session>> {
+        let s = self.state();
+        if s.epoch != epoch.0 || s.phase != Phase::Unlocked {
+            return None;
+        }
+        s.session.as_ref().map(Arc::downgrade)
+    }
     /// Read-only access for rendering. The state lock is released before the
     /// core call; nothing is read while a worker owns the session.
     pub(crate) fn read<T>(
@@ -1353,7 +1469,11 @@ impl Controller {
             Shortcut::Search | Shortcut::NewEntry
                 if matches!(
                     crate::spaces::of(&screen),
-                    Some(crate::spaces::Space::Tasks | crate::spaces::Space::Canvas)
+                    Some(
+                        crate::spaces::Space::Tasks
+                            | crate::spaces::Space::Canvas
+                            | crate::spaces::Space::Files
+                    )
                 ) =>
             {
                 false
@@ -1519,6 +1639,13 @@ impl Controller {
         if let WsAction::BoardView(view) = action {
             return self.board_view(epoch, view);
         }
+        // A thumbnail from the page waits for the pump, never for a worker.
+        if matches!(
+            action,
+            WsAction::FileThumb(..) | WsAction::FileThumbFailed(_)
+        ) {
+            return crate::file_ops::run(self, epoch, action);
+        }
         if self.0.working.load(Ordering::SeqCst) {
             return Err(AppError::Busy);
         }
@@ -1594,9 +1721,14 @@ impl Controller {
                         if !l.items.is_empty() {
                             return Ok(true);
                         }
-                        // Vault lists leave tasks and boards out, but
+                        // Vault lists leave other spaces' entries out, but
                         // deleting the group trashes them too (0016 §1.4).
-                        for kind in [crate::tasks::HINT, crate::boards::HINT] {
+                        for kind in [
+                            crate::tasks::HINT,
+                            crate::boards::HINT,
+                            crate::files::FOLDER,
+                            crate::files::FILE,
+                        ] {
                             let page = s.items_page(
                                 qv_core::ItemFilter {
                                     group: Some(g),
@@ -1648,6 +1780,24 @@ impl Controller {
                 })?))
             }
             WsAction::SaveAttachment(_) => Some(ConfirmKind::SaveAttachment),
+            WsAction::FileDelete(_) => {
+                crate::file_ops::confirm(self, epoch, action).map(ConfirmKind::DeleteFolder)
+            }
+            WsAction::FileAdd(_) => self
+                .peek(epoch, crate::documents::attachment_size)
+                .ok_or(AppError::InvalidInput)?
+                .filter(|&n| n > crate::documents::LARGE_ATTACHMENT)
+                .map(ConfirmKind::LargeAttachment),
+            // Several files ask once, for all of them together.
+            WsAction::FileAddPaths(_, paths) => Some(
+                paths
+                    .iter()
+                    .filter_map(|p| std::fs::metadata(p).ok())
+                    .map(|m| m.len())
+                    .fold(0u64, u64::saturating_add),
+            )
+            .filter(|&n| n > crate::documents::LARGE_ATTACHMENT)
+            .map(ConfirmKind::LargeAttachment),
             WsAction::AddAttachment(_) => self
                 .peek(epoch, crate::documents::attachment_size)
                 .ok_or(AppError::InvalidInput)?
@@ -1698,6 +1848,27 @@ impl Controller {
     where
         F: FnOnce(&Session, &CancelToken, &Controller) -> Result<Apply, AppError> + Send + 'static,
     {
+        self.run_op_with(epoch, retry, false, op)
+    }
+    /// [`Self::run_op`] for work the app starts by itself (storing a made
+    /// thumbnail): it is not activity, and it keeps the notice and error
+    /// shown; its own failure is dropped.
+    pub(crate) fn run_background<F>(&self, epoch: FormEpoch, op: F) -> Result<(), AppError>
+    where
+        F: FnOnce(&Session, &CancelToken, &Controller) -> Result<Apply, AppError> + Send + 'static,
+    {
+        self.run_op_with(epoch, None, true, op)
+    }
+    fn run_op_with<F>(
+        &self,
+        epoch: FormEpoch,
+        retry: Option<WsAction>,
+        quiet: bool,
+        op: F,
+    ) -> Result<(), AppError>
+    where
+        F: FnOnce(&Session, &CancelToken, &Controller) -> Result<Apply, AppError> + Send + 'static,
+    {
         let mut s = self.state();
         if s.epoch != epoch.0 || s.phase != Phase::Unlocked {
             return Err(AppError::InvalidInput);
@@ -1713,12 +1884,14 @@ impl Controller {
         let generation = s.lock_gen;
         s.op_running = true;
         s.op_started = Some(Instant::now());
-        s.active = Instant::now();
+        if !quiet {
+            s.active = Instant::now();
+        }
         // No revision bump here: screens redraw when the result lands, so a
         // quick operation causes one redraw with fresh data instead of a
         // redraw while reads are refused (plan 0044). Slow ones show as busy
         // through `View::busy_shown`.
-        if let Some(ws) = s.workspace.as_mut() {
+        if let Some(ws) = s.workspace.as_mut().filter(|_| !quiet) {
             ws.error = None;
             ws.notice = None;
             ws.report = None;
@@ -1741,9 +1914,14 @@ impl Controller {
                 }
                 s.op_running = false;
                 s.revision = s.revision.wrapping_add(1);
-                s.active = Instant::now();
+                if !quiet {
+                    s.active = Instant::now();
+                }
                 // Release the permit before applying so the next action may start.
                 drop(worker);
+                if quiet && result.is_err() {
+                    return;
+                }
                 if let Ok(apply) = result {
                     apply(&mut s);
                     if skipped && let Some(ws) = s.workspace.as_mut() {

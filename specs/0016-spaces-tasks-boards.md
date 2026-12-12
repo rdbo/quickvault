@@ -1,48 +1,54 @@
-# 0016 — Spaces: Tasks and Boards
+# 0016 — Spaces: Tasks, Boards and Files
 
 | Status | Created | Depends on |
 |--------|---------|------------|
-| Accepted | 2026-12-12 | 0003 §5; 0004 §4, §7; 0007 §1; 0008 §4.4; 0009 §1.8 |
+| Accepted | 2026-12-12 | 0003 §5, §6; 0004 §3.3, §4, §7; 0007 §1, §2.1; 0008 §4.4; 0009 §1.8 |
 
 ## Summary
 
-The app shows one vault through three *spaces*: **Vault** (the password
-manager as before), **Tasks** (a Kanban task tracker) and **Canvas**
-(whiteboards). Tasks and boards are ordinary entries told apart by their
-type hint, so the 1.0 formats do not change (0015): a task or a board is
-encrypted, synced, trashed, versioned and restored like any item, and older
-apps show it as an *Other* item.
+The app shows one vault through four *spaces*: **Vault** (the password
+manager as before), **Tasks** (a Kanban task tracker), **Canvas**
+(whiteboards) and **Files** (folders of encrypted files with thumbnails).
+Tasks, boards, folders and files are ordinary entries told apart by their
+type hint, so the 1.0 formats do not change (0015): each is encrypted,
+synced, trashed, versioned and restored like any item, and older apps show
+it as an *Other* item.
 
 The owner asked for the three spaces, a Kanban-like tracker and an
 Excalidraw-like whiteboard and delegated every design decision (owner,
 2026-12-12, plan 0080); the owner decided that a board is one record, so edits
 of one board on two devices before a sync are a conflict resolved by keeping
-one version, and that search covers the current space only.
+one version, and that search covers the current space only. The owner
+asked for the Files space (2026-12-12): folders, files, thumbnails made
+once when a file is added and kept small and compressed, and a device
+setting that turns thumbnails off; its other decisions are owner-delegated
+(plan 0082).
 
 ## Specification
 
 ### 1. Spaces
 
 1.1. An entry whose lowercased type hint (0003 §5.1) is `task` belongs to the
-**Tasks** space, one whose hint is `board` to the **Canvas** space, and every
-other entry to the **Vault** space. The type hint stays a UI hint: it changes
+**Tasks** space, one whose hint is `board` to the **Canvas** space, one
+whose hint is `folder` or `file` to the **Files** space, and every other
+entry to the **Vault** space. The type hint stays a UI hint: it changes
 nothing about encryption, storage or sync (0003 §5.1).
 
 1.2. Vault lists, the item-type counts, group counts, the vault's item
-count and Vault search show Vault-space entries only. Tasks and boards
-appear only in their own spaces, plus the vault-wide pages: Trash,
+count and Vault search show Vault-space entries only. Tasks, boards,
+folders and files appear only in their own spaces, plus the vault-wide pages: Trash,
 Conflicts, Recovered (entries whose group is missing, a repair list),
 history, snapshots and archives cover every space, and the lock, the
 inactivity timer and sync cover the whole vault. The CLI keeps listing
 every entry.
 
 1.3. Search covers the current space only (owner, 2026-12-12): the command
-bar searches Vault items in the Vault space, task titles in Tasks and board
-names in Canvas.
+bar searches Vault items in the Vault space, task titles in Tasks, board
+names in Canvas and folder and file names in Files.
 
-1.4. Tasks and boards are not filed in groups (owner, 2026-12-12: looking
-through groups for tasks is confusing). A new task or board goes into the
-root group, and the spaces offer no group filter or choice. A task or board
+1.4. Tasks, boards, folders and files are not filed in groups (owner,
+2026-12-12: looking through groups for tasks is confusing; Files has its
+own folders, §6.1). A new one goes into the root group, and the spaces offer no group filter or choice. A task or board
 found in another group (written by an earlier version or another client) is
 shown all the same. Deleting a group trashes every entry under it, tasks
 and boards included, so a group holding any of them asks first like any
@@ -52,7 +58,7 @@ non-empty group, even when it looks empty in the Vault.
 
 2.1. Desktop: the title bar shows a **space button** next to the vault name,
 with the current space's icon and name. It opens the space menu (Vault,
-Tasks, Canvas, with their shortcuts); Ctrl+1, Ctrl+2 and Ctrl+3 switch
+Tasks, Canvas, Files, with their shortcuts); Ctrl+1 to Ctrl+4 switch
 directly.
 
 2.2. Phone: the first tab of the tab bar is the **space tab**; it shows the
@@ -68,8 +74,9 @@ Settings) are unchanged.
   holding the tab no longer opens it (it did before, 0009 §1.8).
 
 2.3. Choosing a space opens its home: the Vault list the user last showed,
-the task board, or the board list. The desktop sidebar belongs to the Vault
-space; Tasks and Canvas use the full width.
+the task board, the board list, or the Files folder last shown in this
+session (the top level at first). The desktop sidebar belongs to the Vault
+space; Tasks, Canvas and Files use the full width.
 
 2.4. The vault-wide pages (Generator, Sync, Trash, Conflicts, Settings and
 the pages under it) belong to no space. While one is shown over a space:
@@ -234,6 +241,112 @@ titles (0008 §4.4): framework and engine copies have best-effort cleanup.
 Nothing in a task or board is a protected value; the app never puts a
 protected field's value on a board or a card.
 
+### 6. Files
+
+6.1. **Entry convention.** A *folder* is an entry with type hint `folder`
+and a *file* an entry with type hint `file`; `title` is the name shown.
+- A file's content is its attachment (0003 §6) other than its thumbnail;
+  when it has several, the one with the lowest record ID is shown and the
+  others are kept untouched. A file without content is shown as empty.
+- A file's thumbnail is the attachment named by its first field `Thumbnail`
+  (kind text, not protected): the attachment's record ID as 32 lowercase
+  hex digits. A malformed value, or one that names no attachment of that
+  entry, means no thumbnail and is kept.
+- A folder or file is inside the folder named by its first field `Folder`
+  (kind text, not protected), the folder entry's record ID as 32 lowercase
+  hex digits, and at the top level without one. A value that names no live
+  folder puts it at the top level. Where `Folder` values form a cycle, the
+  folder with the lexicographically smallest record ID in it is shown at
+  the top level. This display repair, like 0003 §4.1, writes nothing.
+- When it changes a folder or file, the app edits only the parts it shows
+  (title, `Folder`, `Thumbnail`) and keeps every other field, notes,
+  unknown keys and conflicts' rules as they are.
+
+6.2. **Browsing.** The Files space shows one folder at a time, with a
+path from the top level ("Files › Photos › 2026") whose parts lead back.
+Folders come first, then files, each by name (ignoring case), then record
+ID. A folder tile shows its name and how many items it holds; a file tile
+shows its thumbnail (§6.4) or an icon for its kind, its name and size. The
+kind icon follows the name's extension and is only a hint; what the viewer
+shows is decided from the content (0003 §6.4). The space reads at most
+2,000 folders and 5,000 files; when there are more it says so. "Find a
+file" searches folder and file names in every folder and lists the matches
+with the folder each is in.
+
+6.3. **Actions.**
+- *New folder*: in the shown folder, with a name.
+- *Add*: files chosen in the system file picker, several at once (at most
+  100; Windows' dialog chooses one), or dropped onto the window on the
+  desktop, which shows where they will go while they are dragged. Each is
+  stored as a new file entry in the shown folder, entry and content in one
+  transaction, named as the chosen file, under the 0009 §1.8 file rules; one
+  that cannot be read is skipped and the others are added. Together over
+  256 MiB, they ask first, as attachments do (owner request, 2026-12-12).
+- *New text file*: a name (`Untitled.txt` to start; a name without an
+  extension gets `.txt`) and up to 32 KiB of UTF-8 text, stored as
+  `text/plain`. A file named as text whose content is at most 32 KiB of
+  valid UTF-8 can be edited the same way; the edited text replaces the
+  content in one transaction, and the entry's history keeps the name
+  change (owner request, 2026-12-12).
+- *Take a photo, record a video or record audio*: the in-app capture of
+  0003 §6.5, saved as a new file in the shown folder (owner request,
+  2026-12-12).
+- *Open*: a file opens in the viewer (0003 §6.4) with Save a copy; a folder
+  opens it. On Android, Save a copy asks where with the system's document
+  picker, suggesting the file's name, and then saves there.
+- *Rename* and *Move to…* (a chooser of folders; a folder cannot move into
+  itself or below itself), from a tile's menu (the ⋯ button, a right-click
+  or a long press).
+- *Delete*: a file moves to the trash with Undo; a folder moves to the
+  trash together with every folder and file below it, in one transaction
+  with one deletion operation (0007 §2.1). A folder holding anything asks
+  first, naming how many items go with it; Undo restores them all, and so
+  does restoring the folder from the Trash later: every entry trashed in
+  that operation comes back with it (owner request, 2026-12-12).
+- *Make thumbnails*: in a folder's view, makes the missing thumbnails of
+  its image and video files (§6.4), one at a time.
+
+6.4. **Thumbnails.** A thumbnail is a small compressed image stored with
+the file so that a folder shows quickly (owner, 2026-12-12).
+- *Making one.* The device that adds a file makes its thumbnail right after
+  storing it, when thumbnails are on (§6.5) and the content, identified
+  from its bytes as in 0003 §6.4, is a PNG, JPEG, GIF or WebP image or an
+  MP4 or WebM video. The page decodes the content in renderer memory from
+  the media scheme's individually authenticated ranges (owner, 2026-12-12:
+  every 64 KiB chunk is authenticated with its position, 0004 §3.3, so no
+  whole-file hash pass comes first), draws the image or the video's first
+  frame at most 320 pixels on its longest side and encodes it as JPEG. An
+  image whose decoded size would exceed 256 MiB (RGBA), or whose dimensions
+  bounded headers cannot establish, or over 64 MiB, gets none. Failure
+  leaves the kind icon and is not retried by itself.
+- *Storing it.* The backend accepts it only when its bytes are a JPEG, PNG
+  or WebP image of at most 32 KiB whose dimensions, read from its headers,
+  are at most 512 pixels each way. It is stored as an attachment named
+  `thumbnail.jpg` and named in the `Thumbnail` field in one transaction; an
+  older thumbnail is replaced. It syncs, is versioned and removed with its
+  file like any attachment.
+- *Showing it.* A tile reads the thumbnail whole (it is at most 32 KiB),
+  verifies its complete hash and checks it as when storing; anything else
+  shows the kind icon. Tiles load their thumbnails as they come into view,
+  without a further action: opening the folder is the action (0003 §6.4).
+- Plaintext stays in memory: no temporary or cache file, no external app.
+  The renderer drops its copies of the content and the thumbnail when the
+  thumbnail is made, and when the folder is left, the app locks or the page
+  is hidden; framework and decoder copies follow 0008's best-effort limits.
+
+6.5. **Device setting.** Settings offer "Show thumbnails" for Files, on by
+default. Off, this device neither reads, decodes nor makes thumbnails, and
+tiles show kind icons (owner request, 2026-12-12: for slow devices). The
+choice lives in the app's preferences file on this device, never in the
+vault.
+
+6.6. **Bounds.** Names are entry titles (0004 §4.1); the content limit is
+0003 §6.3's. A page request carrying a thumbnail stays within the request
+limit (64 KiB). Thumbnails come from the vault, so a peer that knows the
+vault key can send any bytes: they are checked by §6.4's rules before the
+webview decodes them, and the webview's decoders remain hostile-input
+surface (0003 §6.4).
+
 ## Security Considerations
 
 Tasks and boards are encrypted entries: nothing new leaves the vault, and
@@ -241,7 +354,12 @@ LAN sync, archives and snapshots carry them as they carry any item. Their
 fields are not protected, so they show without a reveal; the view cache
 retains the text fields (`Status`, `Item`) like any unprotected text field,
 not the `Drawing` scene. Classifying an entry's space uses only its
-decrypted type hint, inside the unlocked session. The scene parser is new
+decrypted type hint, inside the unlocked session. Files keeps file content
+as attachments under 0003 §6; what is new is that thumbnails are decoded
+without a per-file action and that a thumbnail is made from authenticated
+ranges before the whole file's hash is checked (§6.4). Thumbnails are
+bounded and checked before decoding, can be turned off per device, and
+reveal nothing beyond what the vault already holds. The scene parser is new
 hostile-input surface (a synced scene from a compromised peer that knows the
 vault key): §4.3's bounds, the read-only fallback and the tests in plan 0080
 cover it. Chips never display linked fields, so a board cannot be used to
@@ -260,6 +378,8 @@ show a password on screen.
    Done for some days to the Trash automatically.
 7. Naming colour labels (for example Red as "Work"): the names would need a
    vault-wide place to live, which entries alone do not give.
+8. Files: previewing PDFs (not rendered today, 0003 §6.4; the owner sees it
+   as a feature of its own).
 
 ## Changelog
 
@@ -273,3 +393,11 @@ show a password on screen.
 - 2026-12-12: Owner feedback: §2.2 the space tab shows chevrons; §3.3 a
   long press drags (never the menu), drags scroll at edges; §4.8 boards
   remember their view per device.
+- 2026-12-12: The Files space (owner request; design owner-delegated; plan
+  0082): §1 and §2 name four spaces, new §6 (folders, files, thumbnails,
+  the device setting), Open Questions 8–10.
+- 2026-12-12: Owner feedback on Files: §6.3 adds several files at once and
+  by dropping them, new and edited text files, capture into a folder, a
+  folder restored from the Trash with its contents, and Android's Save a
+  copy through the document picker. Open Questions 8 and 9 resolved; PDF
+  previews stay open (now 8).

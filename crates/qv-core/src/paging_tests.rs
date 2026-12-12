@@ -396,7 +396,7 @@ fn paging_type_counts_are_complete_and_group_counts_use_structural_descendants()
 }
 
 #[test]
-fn tasks_and_boards_stay_out_of_vault_scopes_and_counts() {
+fn other_spaces_stay_out_of_vault_scopes_and_counts() {
     // 0016 §1.2: Vault lists, type and group counts and Vault search show
     // Vault-space entries only; a kind filter lists its own space; Recovered
     // and the overview cover every space.
@@ -409,6 +409,8 @@ fn tasks_and_boards_stay_out_of_vault_scopes_and_counts() {
         ("Task", "shared word task"),
         ("TASK", "another task"),
         ("board", "shared word board"),
+        ("folder", "shared word folder"),
+        ("File", "shared word file"),
         ("custom", "shared word other"),
     ] {
         for g in [root, group] {
@@ -457,6 +459,16 @@ fn tasks_and_boards_stay_out_of_vault_scopes_and_counts() {
         ..ItemFilter::default()
     });
     assert_eq!(titles(&boards), ["shared word board"]);
+    let files = items(ItemFilter {
+        kind: Some("file"),
+        ..ItemFilter::default()
+    });
+    assert_eq!(titles(&files), ["shared word file", "shared word file"]);
+    assert!(
+        files
+            .iter()
+            .all(|e| space_of(e.type_key.as_str()) == Space::Files)
+    );
     let kinds: Vec<String> = session
         .kinds_page(None, PageLimit::default(), &cancel)
         .unwrap()
@@ -483,7 +495,7 @@ fn tasks_and_boards_stay_out_of_vault_scopes_and_counts() {
         .unwrap();
     assert_eq!(groups.items[0].entries, 2);
     let o = session.overview().unwrap();
-    assert_eq!((o.entries, o.tasks, o.boards), (10, 4, 2));
+    assert_eq!((o.entries, o.tasks, o.boards, o.files), (14, 4, 2, 4));
     // Links resolve by ID without a scan; unknown IDs are `None`.
     let some = all[0].handle.id_hex();
     let mut id = [0u8; 16];
@@ -505,6 +517,10 @@ fn tasks_and_boards_stay_out_of_vault_scopes_and_counts() {
     assert_eq!(type_bucket("tasks"), "other");
     assert_eq!(space_of("task"), Space::Tasks);
     assert_eq!(space_of("board"), Space::Canvas);
+    assert_eq!(space_of("folder"), Space::Files);
+    assert_eq!(space_of("file"), Space::Files);
+    assert_eq!(type_bucket("file"), "file");
+    assert_eq!(space_of("files"), Space::Vault);
     assert_eq!(space_of(""), Space::Vault);
 }
 

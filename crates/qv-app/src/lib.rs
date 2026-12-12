@@ -17,6 +17,8 @@ mod documents;
 pub mod editor;
 #[cfg(test)]
 mod editor_tests;
+mod file_ops;
+pub mod files;
 pub mod lan;
 #[cfg(test)]
 mod lan_tests;
@@ -36,6 +38,7 @@ pub mod preview;
 pub mod qr;
 pub mod spaces;
 pub mod tasks;
+mod thumbs;
 #[cfg(feature = "fixture")]
 mod validation_media;
 pub mod vaults;

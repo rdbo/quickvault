@@ -352,13 +352,22 @@ pub(crate) fn read(path: &str, offset: u64, length: usize) -> Option<SecretBytes
     Some(out)
 }
 
+/// Where a capture is saved.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum CaptureTo {
+    /// An attachment of this item (0003 §6.5).
+    Entry(EntryHandle),
+    /// A new file in this Files folder, `None` the top level (0016 §6.3).
+    Files(Option<EntryHandle>),
+}
+
 /// An open capture sheet.
 pub(crate) struct Capture {
     pub(crate) token: [u8; 16],
     serial: u64,
     pub(crate) kind: Kind,
-    pub(crate) entry: EntryHandle,
-    /// The item's title, for the sheet.
+    pub(crate) to: CaptureTo,
+    /// The item's or folder's title, for the sheet.
     pub(crate) title: Zeroizing<String>,
     pub(crate) phase: Phase,
     seq: u32,
@@ -517,10 +526,10 @@ fn local_stamp(tz: i64) -> String {
 }
 
 impl Capture {
-    /// A new sheet for `entry`; arms the devices for `kind`.
+    /// A new sheet saving `to` an item or folder; arms the devices for `kind`.
     pub(crate) fn open(
         kind: Kind,
-        entry: EntryHandle,
+        to: CaptureTo,
         title: Zeroizing<String>,
     ) -> Result<Self, AppError> {
         let mut token = [0u8; 16];
@@ -530,7 +539,7 @@ impl Capture {
             token,
             serial,
             kind,
-            entry,
+            to,
             title,
             phase: Phase::Starting,
             seq: 0,

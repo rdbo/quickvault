@@ -286,6 +286,10 @@ impl EntryDraft {
         &self.entry
     }
 
+    pub(crate) fn record(&self) -> RecordId {
+        self.record
+    }
+
     /// The entry, to change. `created_at` and `deleted_at` must stay as
     /// they are ([`CoreError::NotAllowed`] on save); a new `group` must be
     /// a live group (a move); `modified_at` is set on save.
@@ -444,6 +448,16 @@ fn load_group(ctx: &Ctx<'_>, id: RecordId) -> Result<(VersionId, Group, Extensio
 }
 
 fn save_entry_in(ctx: &mut Ctx<'_>, d: EntryDraft) -> Result<EntryHandle, CoreError> {
+    let (record, change) = entry_draft_change(ctx, d)?;
+    commit(ctx, vec![change])?;
+    Ok(ctx.entry_handle(record))
+}
+
+/// A draft's checked change, as [`Session::save_entry`] commits it.
+pub(crate) fn entry_draft_change(
+    ctx: &Ctx<'_>,
+    d: EntryDraft,
+) -> Result<(RecordId, Change), CoreError> {
     ctx.own(d.session)?;
     check_base(ctx, d.record, RecordKind::Entry, d.base)?;
     let mut e = d.entry;
@@ -458,8 +472,7 @@ fn save_entry_in(ctx: &mut Ctx<'_>, d: EntryDraft) -> Result<EntryHandle, CoreEr
     }
     unique_fields(&e)?;
     e.modified_at = ctx.now();
-    commit(ctx, vec![entry_change(d.record, e, d.ext)])?;
-    Ok(ctx.entry_handle(d.record))
+    Ok((d.record, entry_change(d.record, e, d.ext)))
 }
 
 fn save_group_in(ctx: &mut Ctx<'_>, d: GroupDraft) -> Result<GroupHandle, CoreError> {
@@ -964,6 +977,37 @@ impl Session {
         })
     }
 
+    /// Restores a trashed entry together with every other entry trashed in
+    /// the same deletion operation, in one transaction: a Files folder with
+    /// what was trashed below it (0016 §6.3). An entry without an operation
+    /// ID is restored alone; conflicted ones stay. Returns how many were
+    /// restored; more than [`MAX_BATCH`] is [`CoreError::LimitExceeded`].
+    pub fn restore_with_operation(&self, entry: EntryHandle) -> Result<usize, CoreError> {
+        self.mutate(|ctx| {
+            let (id, _) = trashed_info(ctx, ItemHandle::Entry(entry))?;
+            let index = &ctx.open.index;
+            let ids: Vec<RecordId> = match index.get(id).and_then(delete_operation_of) {
+                None => vec![id],
+                Some(operation) => index
+                    .records
+                    .iter()
+                    .filter(|(_, r)| {
+                        r.kind == RecordKind::Entry
+                            && r.status.in_trash
+                            && !r.status.conflict
+                            && delete_operation_of(r) == Some(operation)
+                    })
+                    .map(|(id, _)| *id)
+                    .collect(),
+            };
+            if ids.len() > MAX_BATCH {
+                return Err(CoreError::LimitExceeded);
+            }
+            set_deleted(ctx, &[], &ids, None)?;
+            Ok(ids.len())
+        })
+    }
+
     /// Moves live entries to the trash in one transaction (plan 0044). Every
     /// handle is checked before anything is written; one that is foreign,
     /// not an entry or not live fails the whole call. At most
@@ -1416,6 +1460,28 @@ mod trash_tests {
 
     use super::*;
     use crate::testutil::{Env, add_entry, add_group, err, seq};
+
+    #[test]
+    fn restoring_with_the_operation_brings_back_what_was_trashed_together() {
+        let env = Env::new();
+        let s = env.unlock();
+        let root = s.root().unwrap();
+        let folder = add_entry(&s, root, "folder");
+        let inside = add_entry(&s, root, "inside");
+        let alone = add_entry(&s, root, "alone");
+        s.delete_entries(&[folder, inside]).unwrap();
+        s.delete(ItemHandle::Entry(alone), false).unwrap();
+        assert_eq!(trash_names(&s), ["alone", "folder", "inside"]);
+        // One transaction, the same operation only.
+        let before = seq(&s);
+        assert_eq!(s.restore_with_operation(folder).unwrap(), 2);
+        assert_eq!(seq(&s), before + 1);
+        assert_eq!(trash_names(&s), ["alone"]);
+        // A live entry is refused; one trashed alone comes back alone.
+        assert_eq!(err(s.restore_with_operation(inside)), CoreError::NotAllowed);
+        assert_eq!(s.restore_with_operation(alone).unwrap(), 1);
+        assert!(trash_names(&s).is_empty());
+    }
 
     #[test]
     fn batch_entry_operations_are_all_or_nothing() {

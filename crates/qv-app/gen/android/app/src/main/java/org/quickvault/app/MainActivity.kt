@@ -330,6 +330,9 @@ class MainActivity : TauriActivity() {
     @Volatile private var pickId = 0x5155L
     @Volatile private var pickState = 2
     @Volatile private var pickedUri: Uri? = null
+    // Every document of a multiple choice (Files, 0016 §6.3); `pickedUri`
+    // is the one being read, chosen with qvPickSelect.
+    @Volatile private var pickedUris: List<Uri> = emptyList()
     @Volatile private var pickedName: String? = null
     /** The provider's reported size of the pick, or -1; only for a warning. */
     @Volatile private var pickedSize: Long = -1
@@ -343,15 +346,16 @@ class MainActivity : TauriActivity() {
     private var reader: java.io.InputStream? = null
     private var writer: java.io.FileOutputStream? = null
     private var writerFd: android.os.ParcelFileDescriptor? = null
-    fun qvPick(create: Boolean, archive: Boolean): Long {
+    fun qvPick(create: Boolean, archive: Boolean, multiple: Boolean, title: String?): Long {
         val request = synchronized(this) {
             if (pickState == 0 || pickId >= 65534) return -1L
-            pickId += 1; pickCode = pickId.toInt(); pickState = 0; pickedUri = null; pickedName = null; pickedSize = -1
+            pickId += 1; pickCode = pickId.toInt(); pickState = 0; pickedUri = null; pickedUris = emptyList(); pickedName = null; pickedSize = -1
             Pair(pickId, pickCode)
         }
         val intent = Intent(if (create) Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-        if (create) intent.setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, if (archive) "quickvault-archive.qvsnap" else "attachment")
+        if (create) intent.setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, if (archive) "quickvault-archive.qvsnap" else title?.take(255) ?: "attachment")
+        if (multiple && !create) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         runOnUiThread {
             val active = synchronized(this) { pickId == request.first && pickState == 0 }
             if (active) try { startActivityForResult(intent, request.second) } catch (e: Exception) {
@@ -363,12 +367,24 @@ class MainActivity : TauriActivity() {
     @Deprecated("Platform result callback for the document picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
-        val uri = synchronized(this) {
+        val uris = synchronized(this) {
             if (requestCode != pickCode || pickState != 0) return
-            val selected = data?.data
-            if (resultCode != RESULT_OK || selected == null) { pickState = 2; return }
+            // A multiple choice arrives as clip data, at most 100 documents.
+            val clip = data?.clipData
+            val selected = if (clip != null && clip.itemCount > 0) {
+                (0 until minOf(clip.itemCount, 100)).mapNotNull { clip.getItemAt(it).uri }
+            } else listOfNotNull(data?.data)
+            if (resultCode != RESULT_OK || selected.isEmpty()) { pickState = 2; return }
             selected
         }
+        val (name, size) = describe(uris[0])
+        synchronized(this) {
+            if (requestCode != pickCode || pickState != 0) return
+            pickedName = name; pickedSize = size; pickedUri = uris[0]; pickedUris = uris; pickState = 1
+        }
+    }
+    /** A document's display name and reported size (-1 when unknown). */
+    private fun describe(uri: Uri): Pair<String?, Long> {
         // Provider IPC must not hold the metadata monitor needed by lock.
         var size = -1L
         val name = try {
@@ -376,9 +392,24 @@ class MainActivity : TauriActivity() {
                 if (c.moveToFirst()) { if (!c.isNull(1)) size = c.getLong(1); c.getString(0) } else null
             }
         } catch (e: Exception) { null }?.take(255) ?: uri.lastPathSegment?.take(255)
-        synchronized(this) {
-            if (requestCode != pickCode || pickState != 0) return
-            pickedName = name; pickedSize = size; pickedUri = uri; pickState = 1
+        return Pair(name, size)
+    }
+    /** How many documents the finished pick [id] chose; 0 when none. */
+    fun qvPickCount(id: Long): Int = synchronized(this) { if (id == pickId && pickState == 1) pickedUris.size else 0 }
+    /**
+     * Make document [index] of pick [id] the one read next (its name and
+     * size too); false when the pick is not current or has no such document.
+     */
+    fun qvPickSelect(id: Long, index: Int): Boolean {
+        val (uri, previous) = synchronized(this) {
+            if (id != pickId || pickState != 1) return false
+            val uri = pickedUris.getOrNull(index) ?: return false
+            Pair(uri, detachStream())
+        }
+        closeStream(previous, false)
+        val (name, size) = describe(uri)
+        return synchronized(this) {
+            if (id != pickId || pickState != 1) false else { pickedUri = uri; pickedName = name; pickedSize = size; true }
         }
     }
     fun qvPickState(id: Long): Int = if (id == pickId) pickState else 2
@@ -466,7 +497,7 @@ class MainActivity : TauriActivity() {
         return closeStream(open, sync)
     }
     fun qvForgetPick() {
-        val open = synchronized(this) { pickState = 2; pickedUri = null; pickedName = null; detachStream() }
+        val open = synchronized(this) { pickState = 2; pickedUri = null; pickedUris = emptyList(); pickedName = null; detachStream() }
         closeStream(open, false)
     }
     // An old reader/result cannot clear a newer selection or close a stream
@@ -474,7 +505,7 @@ class MainActivity : TauriActivity() {
     // result publication and stream installation, not blocking I/O.
     fun qvForgetPickFor(id: Long) {
         val open = synchronized(this) {
-            if (id == pickId) { pickState = 2; pickedUri = null; pickedName = null }
+            if (id == pickId) { pickState = 2; pickedUri = null; pickedUris = emptyList(); pickedName = null }
             if (streamPick == id) detachStream() else null
         }
         closeStream(open, false)

@@ -17,6 +17,8 @@ const CHOOSER: &str = "org.freedesktop.portal.FileChooser";
 const REQUEST: &str = "org.freedesktop.portal.Request";
 /// Longest accepted result path, in bytes.
 pub const MAX_PICKED: usize = 4096;
+/// The most files one [`Pick::OpenMany`] returns; later ones are dropped.
+pub const MAX_MANY: usize = 100;
 /// A user may take a while to choose; the dialog is closed after this.
 const CHOOSE_FOR: Duration = Duration::from_secs(600);
 const QUEUE: std::num::NonZeroUsize = match std::num::NonZeroUsize::new(4) {
@@ -29,6 +31,8 @@ const QUEUE: std::num::NonZeroUsize = match std::num::NonZeroUsize::new(4) {
 pub enum Pick {
     /// An existing file to read.
     Open,
+    /// One or more existing files to read (at most [`MAX_MANY`]).
+    OpenMany,
     /// A new file to write, suggesting this file name.
     Save(String),
     /// An existing folder.
@@ -38,6 +42,12 @@ pub enum Pick {
 /// Show the desktop's file picker and wait for the user's choice. `Ok(None)`
 /// means the user cancelled. Without a portal this is `Unavailable`.
 pub fn pick(title: &str, kind: &Pick) -> Result<Option<PathBuf>, PlatformError> {
+    Ok(pick_all(title, kind)?.and_then(|paths| paths.into_iter().next()))
+}
+
+/// [`pick`] that keeps every chosen file: one, or with [`Pick::OpenMany`]
+/// up to [`MAX_MANY`]. A chosen file that is not local is refused whole.
+pub fn pick_all(title: &str, kind: &Pick) -> Result<Option<Vec<PathBuf>>, PlatformError> {
     let builder = zbus::connection::Builder::session();
     future::block_on(future::or(choose(builder, title, kind), async {
         async_io::Timer::after(CHOOSE_FOR).await;
@@ -49,7 +59,7 @@ async fn choose(
     builder: zbus::connection::Builder<'_>,
     title: &str,
     kind: &Pick,
-) -> Result<Option<PathBuf>, PlatformError> {
+) -> Result<Option<Vec<PathBuf>>, PlatformError> {
     let map = |_| PlatformError::Unavailable;
     let conn = builder.max_queued(QUEUE).build().await.map_err(map)?;
     // The request object path is predictable from our bus name and a token,
@@ -78,6 +88,10 @@ async fn choose(
     options.insert("modal", Variant::from(true));
     let method = match kind {
         Pick::Open => "OpenFile",
+        Pick::OpenMany => {
+            options.insert("multiple", Variant::from(true));
+            "OpenFile"
+        }
         Pick::Folder => {
             options.insert("directory", Variant::from(true));
             "OpenFile"
@@ -102,14 +116,18 @@ async fn choose(
         if code != 0 {
             return Ok(None);
         }
-        let uri = results
+        let uris = results
             .get("uris")
             .and_then(|v| Vec::<String>::try_from(v.clone()).ok())
-            .and_then(|uris| uris.into_iter().next())
+            .filter(|uris| !uris.is_empty())
             .ok_or(PlatformError::Unavailable)?;
-        return uri_to_path(&uri)
-            .map(Some)
-            .ok_or(PlatformError::Unavailable);
+        let keep = if *kind == Pick::OpenMany { MAX_MANY } else { 1 };
+        return uris
+            .iter()
+            .take(keep)
+            .map(|uri| uri_to_path(uri).ok_or(PlatformError::Unavailable))
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some);
     }
     Err(PlatformError::Unavailable)
 }
@@ -190,7 +208,10 @@ mod tests {
                 async_io::Timer::after(Duration::from_secs(15)).await;
                 Err(PlatformError::Cancelled)
             }));
-            assert_eq!(result, Ok(Some(PathBuf::from("/tmp/picked file.qvault"))));
+            assert_eq!(
+                result,
+                Ok(Some(vec![PathBuf::from("/tmp/picked file.qvault")]))
+            );
         }
     }
     #[test]

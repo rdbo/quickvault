@@ -79,8 +79,16 @@ impl AndroidClipboardBackend for NativeClipboard {
             .map_err(|_| PlatformError::Io)
     }
 }
-/// Ask the user to choose a document; the result is polled by later actions.
-pub(crate) fn request_pick(c: &Controller, epoch: FormEpoch, kind: PickKind, create: bool) {
+/// Ask the user to choose a document (or, for [`PickKind::Many`], several);
+/// a new document's suggested name is `title`. The result is polled by
+/// later actions; `true` when the picker was asked.
+pub(crate) fn request_pick(
+    c: &Controller,
+    epoch: FormEpoch,
+    kind: PickKind,
+    create: bool,
+    title: Option<&str>,
+) -> bool {
     let view = c.snapshot();
     let valid = if kind == PickKind::Vault {
         view.epoch == epoch && view.phase == crate::controller::Phase::Locked && !create
@@ -88,16 +96,26 @@ pub(crate) fn request_pick(c: &Controller, epoch: FormEpoch, kind: PickKind, cre
         c.screen(epoch).is_some()
     };
     if !valid || view.busy {
-        return;
+        return false;
     }
     let archive = kind == PickKind::Archive;
+    let multiple = kind == PickKind::Many && !create;
     let deferral = OS.get().and_then(|os| os.defer_background());
     if let Ok(id) = call(|env, a| {
+        let title = match title {
+            Some(t) => JObject::from(env.new_string(t)?),
+            None => JObject::null(),
+        };
         env.call_method(
             a,
             "qvPick",
-            "(ZZ)J",
-            &[JValue::Bool(create.into()), JValue::Bool(archive.into())],
+            "(ZZZLjava/lang/String;)J",
+            &[
+                JValue::Bool(create.into()),
+                JValue::Bool(archive.into()),
+                JValue::Bool(multiple.into()),
+                JValue::Object(&title),
+            ],
         )?
         .j()
     }) && id > 0
@@ -121,7 +139,9 @@ pub(crate) fn request_pick(c: &Controller, epoch: FormEpoch, kind: PickKind, cre
             .ok()
             .and_then(|mut held| held.replace(open));
         drop(previous);
+        return true;
     }
+    false
 }
 /// Poller only. Once a pick has an outcome, advance the revision so the
 /// screen shows it. End its deferral once the activity is back and the pick
@@ -198,6 +218,35 @@ fn ready(id: i64) -> bool {
 pub(crate) fn picked_for(create: bool) -> Option<i64> {
     let (id, kind) = (*PICK.lock().ok()?)?;
     (kind == create && ready(id)).then_some(id)
+}
+/// How many documents the finished input pick chose (Files, 0016 §6.3).
+pub(crate) fn picked_count() -> usize {
+    let Some(id) = picked_for(false) else {
+        return 0;
+    };
+    call(|env, a| {
+        env.call_method(a, "qvPickCount", "(J)I", &[JValue::Long(id)])?
+            .i()
+    })
+    .ok()
+    .and_then(|n| usize::try_from(n).ok())
+    .unwrap_or(0)
+}
+/// Makes document `index` of the input pick the one read next.
+pub(crate) fn select_picked(index: usize) -> bool {
+    let (Some(id), Ok(index)) = (picked_for(false), i32::try_from(index)) else {
+        return false;
+    };
+    call(|env, a| {
+        env.call_method(
+            a,
+            "qvPickSelect",
+            "(JI)Z",
+            &[JValue::Long(id), JValue::Int(index)],
+        )?
+        .z()
+    })
+    .unwrap_or(false)
 }
 /// The chosen document's size as its provider reports it, for a large-file
 /// warning only (plan 0059); `None` when unknown. Reading stays bounded.

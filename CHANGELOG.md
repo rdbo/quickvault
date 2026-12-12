@@ -7,6 +7,31 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-12-12: Changed (owner feedback, spec 0016 §6.3, plan 0082): Files
+  adds several files at once (the desktop picker, Android's document
+  picker) or by dropping them onto the window; writes new text files and
+  edits small ones; takes photos and records video or audio straight into
+  a folder; restores a trashed folder from the Trash with what was inside;
+  and on Android saves a copy through the document picker. Fixed: the
+  Files page picked up the attachments panel's border and clipping (a CSS
+  class name shared by both), and its dialogs lost focus while typing.
+
+- 2026-12-12: Added (owner request, design delegated, spec 0016 §6, plan
+  0082): a fourth space, **Files**. Folders and files with names, sizes
+  and icons; new folder, add a file, open in the in-app viewer, save a
+  copy, rename, move to another folder and move to the trash (a folder
+  with everything below it, with Undo); search across folders. A photo or
+  video gets a small JPEG thumbnail (at most 320 px, 32 KiB) when it is
+  added, made in renderer memory from the file's authenticated ranges and
+  stored in the vault with it, so it syncs; "Make thumbnails" fills in the
+  missing ones. Settings › Show thumbnails turns them off on a slow device.
+  Folders and files are ordinary entries (`folder`, `file` type hints)
+  with the content as an attachment, so the 1.0 formats do not change.
+  Ctrl+4 opens Files. Core: an attachment and its entry can be saved in one
+  transaction, and a folder's attachments listed in one pass. Specs 0003
+  §5.1 and §6.4 and 0009 §1.8 amended. The README shows the Tasks, Canvas
+  and Files spaces. The whiteboard's style menu says "Color".
+
 - 2026-12-12: Changed (owner request, 0002 §5.4, plan 0081): quick unlock
   (fingerprint) now lasts up to 30 days since it was turned on, up from
   seven. A phone restart, three failed attempts or a password change still

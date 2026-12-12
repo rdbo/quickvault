@@ -231,6 +231,7 @@ pub(crate) fn screen(refs: &mut Refs, s: &Screen) -> Option<api::Screen> {
         Screen::TaskEdit => return None,
         Screen::Boards => api::Screen::Boards,
         Screen::Board(e) => api::Screen::Board(refs.issue(Target::Entry(*e))),
+        Screen::Files(f) => api::Screen::Files(f.map(|f| refs.issue(Target::Entry(f)))),
     })
 }
 
@@ -272,6 +273,10 @@ pub(crate) fn screen_back(refs: &Refs, s: &api::Screen) -> Option<Screen> {
         api::Screen::Tasks => Screen::Tasks,
         api::Screen::Boards => Screen::Boards,
         api::Screen::Board(r) => Screen::Board(refs.entry(*r)?),
+        api::Screen::Files(f) => Screen::Files(match f {
+            Some(r) => Some(refs.entry(*r)?),
+            None => None,
+        }),
         api::Screen::Kind(k) => {
             // A Vault type list only: tasks and boards have their own
             // spaces (0016 §1.2).
@@ -288,6 +293,7 @@ pub(crate) fn space(s: qv_core::Space) -> api::Space {
         qv_core::Space::Vault => api::Space::Vault,
         qv_core::Space::Tasks => api::Space::Tasks,
         qv_core::Space::Canvas => api::Space::Canvas,
+        qv_core::Space::Files => api::Space::Files,
     }
 }
 
@@ -296,6 +302,7 @@ pub(crate) fn space_back(s: api::Space) -> qv_core::Space {
         api::Space::Vault => qv_core::Space::Vault,
         api::Space::Tasks => qv_core::Space::Tasks,
         api::Space::Canvas => qv_core::Space::Canvas,
+        api::Space::Files => qv_core::Space::Files,
     }
 }
 
