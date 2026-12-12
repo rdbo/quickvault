@@ -11,7 +11,8 @@ use crate::input::{Input, Kind as InputKind};
 use crate::ui;
 use leptos::prelude::*;
 use qv_ui_api::{
-    Act, BoardElement, BoardOp, BoardRow, Boards, ElementKind, PageBody, Screen, WsAct, WsField, Z,
+    Act, BoardElement, BoardOp, BoardRow, Boards, ElementKind, PageBody, Ref, Screen, WsAct,
+    WsField, Z,
 };
 use std::collections::HashMap;
 use wasm_bindgen::JsCast;
@@ -160,6 +161,8 @@ const COLOURS: [&str; 8] = [
     "Ink", "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Violet",
 ];
 const MAX_COORD: f64 = 1_000_000.0;
+/// The view a board opens at the first time: 100%, the origin near the corner.
+const HOME: (f64, f64, f64) = (40.0, 40.0, 1.0);
 /// The page's own stroke limit, below the format's 4,096 points so one
 /// operation stays well under the 64 KiB request limit.
 const PAGE_POINTS: usize = 1000;
@@ -698,7 +701,49 @@ pub(crate) fn board(body: Memo<Option<PageBody>>) -> impl IntoView {
     let selection = RwSignal::new(Vec::<u32>::new());
     let gesture = RwSignal::new(Gesture::None);
     // The view: board point (x, y) shows at (x * zoom + tx, y * zoom + ty).
-    let view_t = RwSignal::new((40.0f64, 40.0f64, 1.0f64));
+    // A board opens where it was left on this device (0016 §4.8).
+    let left_at = move || {
+        b.with_untracked(|b| b.as_ref().and_then(|b| b.view))
+            .map_or(HOME, |[x, y, z]| {
+                (f64::from(x), f64::from(y), f64::from(z) / 1000.0)
+            })
+    };
+    let view_t = RwSignal::new(left_at());
+    let reported = StoredValue::new(view_t.get_untracked());
+    let board_id = Memo::new(move |_| b.with(|b| b.as_ref().map(|b| b.id)));
+    Effect::new(move |was: Option<Option<Ref>>| {
+        let now = board_id.get();
+        if was.is_some_and(|w| w != now) {
+            let v = left_at();
+            reported.set_value(v);
+            view_t.set(v);
+        }
+        now
+    });
+    // The view is reported once it stays still for a moment (the timer
+    // runs outside the component, so the bridge handle is taken here).
+    let u = ui();
+    let still = StoredValue::new(0u64);
+    Effect::new(move |_| {
+        let v = view_t.get();
+        still.update_value(|n| *n = n.wrapping_add(1));
+        let mine = still.get_value();
+        set_timeout(
+            move || {
+                if still.try_get_value() == Some(mine)
+                    && reported.try_get_value().is_some_and(|r| r != v)
+                {
+                    reported.set_value(v);
+                    u.act(Act::Ws(WsAct::BoardView([
+                        v.0.round() as i32,
+                        v.1.round() as i32,
+                        (v.2 * 1000.0).round() as i32,
+                    ])));
+                }
+            },
+            std::time::Duration::from_millis(500),
+        );
+    });
     let space_down = RwSignal::new(false);
     let touches = StoredValue::new(HashMap::<i32, (f64, f64)>::new());
     let pinch = StoredValue::new(None::<(f64, (f64, f64), (f64, f64, f64))>);
@@ -1212,7 +1257,7 @@ pub(crate) fn board(body: Memo<Option<PageBody>>) -> impl IntoView {
                 <button class="icon-btn" aria-label="Redo" title="Redo (Ctrl Y)" disabled=move || !redo.get() || locked() on:click=move |_| send(BoardOp::Redo)><Svg icon=Icon::Redo/></button>
                 <div class="wb-zoom">
                     <button aria-label="Zoom out" on:click=move |_| zoom_by(1.0 / 1.25)>"−"</button>
-                    <button aria-label="Reset zoom" on:click=move |_| view_t.set((40.0, 40.0, 1.0))>{move || format!("{:.0}%", view_t.get().2 * 100.0)}</button>
+                    <button aria-label="Reset zoom" on:click=move |_| view_t.set(HOME)>{move || format!("{:.0}%", view_t.get().2 * 100.0)}</button>
                     <button aria-label="Zoom in" on:click=move |_| zoom_by(1.25)>"+"</button>
                 </div>
             </div>

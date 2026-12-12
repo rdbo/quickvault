@@ -2531,7 +2531,7 @@ fn the_last_group_reopens_after_unlock() {
 impl Env {
     /// An app restart: lock this controller, start another on the same app
     /// directory, and unlock (plan 0063).
-    fn reopen(env: &Env) -> Env {
+    pub(crate) fn reopen(env: &Env) -> Env {
         env.c.lock();
         let c = Controller::new(env.dir.clone(), Arc::new(Platform(env.os.clone()))).unwrap();
         let restarted = Env {

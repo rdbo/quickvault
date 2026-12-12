@@ -56,8 +56,9 @@ Tasks, Canvas, with their shortcuts); Ctrl+1, Ctrl+2 and Ctrl+3 switch
 directly.
 
 2.2. Phone: the first tab of the tab bar is the **space tab**; it shows the
-current space's icon and name, and the other tabs (Generator, Sync, Settings)
-are unchanged.
+current space's icon and name, with up-and-down chevrons beside the name
+that say it opens the space menu, and the other tabs (Generator, Sync,
+Settings) are unchanged.
 - From another tab, a tap returns to the current space.
 - On the space itself, a tap opens the space menu above the tab.
 - Holding the tab (about half a second) opens the menu too; sliding the
@@ -113,7 +114,10 @@ that it shows the first 2,000 by that order.
 3.3. **Actions.**
 - *Add*: one line at the top adds a task with that title to To do.
 - *Move*: dragging a card to another column (a long press starts the drag on
-  touch screens), or the card's menu, sets its status.
+  touch screens and never opens the menu), or the card's menu, sets its
+  status. A drag near the edge of the columns or of a column's list scrolls
+  it, faster nearer the edge; on phones the columns snap again on the drop.
+- *Menu*: the card's ⋯ button, or a right-click, opens the card's menu.
 - *Done*: a card's check box moves it to Done, and back to To do.
 - *Open*: a card opens the task's details: title, details, due date (or
   none), status, the linked item (open it, or unlink it) and delete. Saving
@@ -209,6 +213,15 @@ and Ctrl+Shift+Z redo.
 never a field value, and opens the entry in the Vault space. A chip whose
 entry is missing or in the trash says "Missing item".
 
+4.8. **Remembered view.** A board opens at the zoom and position it was
+last left at on this device; a board never viewed here opens at 100% at the
+origin. The app keeps the last 32 boards' views per vault (64 in all, the
+least recently viewed dropped) in its own data directory, sealed under the
+vault's `device-view` key like the last group (0009 §1.8): never in the vault
+or sync, and a key rotation forgets them. The page reports a view once it
+has stayed still for a moment; a view outside the zoom range (10%–800%) or
+the position bounds is ignored.
+
 ### 5. Bounds and hostile input
 
 5.1. Scene text from sync is authenticated before it is parsed (0004 §3),
@@ -257,3 +270,6 @@ show a password on screen.
   group, no group filters; group deletion asks when it holds any); §3.5
   colour labels and colour filters replace group filters; §2.4 vault-wide
   pages show as a breadcrumb after the space, which leads back. Open Question 7.
+- 2026-12-12: Owner feedback: §2.2 the space tab shows chevrons; §3.3 a
+  long press drags (never the menu), drags scroll at edges; §4.8 boards
+  remember their view per device.

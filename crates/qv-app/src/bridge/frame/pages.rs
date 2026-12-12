@@ -359,6 +359,15 @@ fn board(ctx: &mut Ctx<'_>, entry: qv_core::EntryHandle) -> api::PageBody {
     } else {
         (None, Zeroizing::new(String::new()))
     };
+    let board = entry.id_hex();
+    let view = c
+        .peek(epoch, |ws| {
+            ws.board_views
+                .iter()
+                .find(|(b, _)| *b == board)
+                .map(|(_, v)| v.page())
+        })
+        .flatten();
     api::PageBody::Board(Box::new(api::Board {
         id: ctx.refs.issue(Target::Entry(entry)),
         title: Z::from(title),
@@ -371,6 +380,7 @@ fn board(ctx: &mut Ctx<'_>, entry: qv_core::EntryHandle) -> api::PageBody {
         dirty,
         picker,
         query: Z::from(query),
+        view,
     }))
 }
 

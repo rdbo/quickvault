@@ -7,6 +7,7 @@ pub mod autofill;
 pub mod board;
 pub mod boards;
 // The page bridge feeds and shows captures (plan 0075); tests drive it headlessly.
+mod board_views;
 #[cfg(feature = "desktop")]
 mod bridge;
 #[cfg_attr(not(feature = "desktop"), allow(dead_code))]

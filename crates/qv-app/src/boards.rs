@@ -364,6 +364,33 @@ impl Controller {
         .ok_or(AppError::InvalidInput)?
     }
 
+    /// Remembers the open board's view (0016 §4.8), without the worker; the
+    /// pump writes the file. A view arriving after its board was left is
+    /// ignored (the page reports a view once it stays still).
+    pub(crate) fn board_view(
+        &self,
+        epoch: FormEpoch,
+        view: crate::board_views::View,
+    ) -> Result<(), AppError> {
+        self.with_ws(epoch, |ws, _| {
+            let Some(b) = ws.board.as_ref() else {
+                return;
+            };
+            if !matches!(ws.screen, Screen::Board(h) if h == b.entry) {
+                return;
+            }
+            let id = b.entry.id_hex();
+            if ws.board_views.first() == Some(&(id.clone(), view)) {
+                return;
+            }
+            ws.board_views.retain(|(b, _)| *b != id);
+            ws.board_views.insert(0, (id, view));
+            ws.board_views.truncate(crate::board_views::MAX_PER_VAULT);
+            ws.board_views_dirty = true;
+        })
+        .ok_or(AppError::InvalidInput)
+    }
+
     /// The pump's board work (every 200 ms, never while an operation runs):
     /// save a left board, save the open one 1.5 s after its last change, or
     /// reload a clean open board the vault changed under.

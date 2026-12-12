@@ -261,4 +261,36 @@ fn boards_are_drawn_saved_kept_safe_and_read_only_when_unreadable() {
     env.put(WsField::BoardName, "Network, mine");
     env.act(WsAction::BoardRename);
     assert_eq!(env.read(|s| s.entry(copy)).title.expose(), "Network, mine");
+
+    // The view a board was left at opens again after a lock and an app
+    // restart (0016 §4.8); the file names no board in clear.
+    use crate::board_views::View;
+    let views = |env: &Env| {
+        env.c
+            .peek(env.epoch(), |ws| ws.board_views.clone())
+            .unwrap()
+    };
+    let v = View::new(-120, 64, 2_500).unwrap();
+    env.c.act(env.epoch(), WsAction::BoardView(v));
+    assert_eq!(views(&env), [(copy.id_hex(), v)]);
+    env.c.pump();
+    let file = std::fs::read_to_string(env.dir.join("board-views")).unwrap();
+    assert_eq!(file.lines().count(), 1);
+    assert!(
+        !file.contains(&copy.id_hex()),
+        "sealed, not stored in clear"
+    );
+    // A view arriving after its board was left is ignored.
+    env.c.navigate(env.epoch(), Screen::Boards);
+    env.c.act(
+        env.epoch(),
+        WsAction::BoardView(View::new(0, 0, 1_000).unwrap()),
+    );
+    assert_eq!(env.error(), None);
+    assert_eq!(views(&env), [(copy.id_hex(), v)]);
+    env.c.lock();
+    env.unlock(crate::workspace_tests::PASSWORD);
+    assert_eq!(views(&env), [(copy.id_hex(), v)]);
+    let restarted = Env::reopen(&env);
+    assert_eq!(views(&restarted), [(copy.id_hex(), v)]);
 }

@@ -13,6 +13,7 @@ pub(crate) fn path(icon: Icon) -> &'static str {
         Icon::Search => "M11.5 7a4.5 4.5 0 1 1-9 0a4.5 4.5 0 1 1 9 0zM10.5 10.5L14 14",
         Icon::Plus => "M8 3v10M3 8h10",
         Icon::ChevronDown => "M4 6l4 4 4-4",
+        Icon::ChevronUpDown => "M5 6l3-3 3 3M5 10l3 3 3-3",
         Icon::Up => "M4 10l4-4 4 4",
         Icon::Right => "M6 4l4 4-4 4",
         Icon::Back => "M13 8H3M7 4L3 8l4 4",

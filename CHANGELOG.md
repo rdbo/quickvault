@@ -28,9 +28,14 @@ Dates are ISO 8601. Newest first within each section.
   change, when it is left and on lock; a board changed on another device
   meanwhile keeps both versions. Desktop: a space button in the title bar
   and Ctrl+1/2/3. Phones: the first tab is the space tab (tap, hold, or
-  hold and slide); the vault switcher stays on the vault tile. Core: Vault
+  hold and slide; chevrons beside its name show it opens the space menu);
+  the vault switcher stays on the vault tile. On touch screens a long press
+  on a task drags it (the menu is on its ⋯ button), and a drag near the
+  screen edge scrolls the board. A board opens at the zoom and position it
+  was left at on this device (kept sealed like the last group). Core: Vault
   lists, counts and search leave tasks and boards out; the CLI is
-  unchanged. Specs 0003 §5.1, 0004 §7.1 and 0009 §1.8 amended.
+  unchanged. Specs 0002 §3.3 (wording), 0003 §5.1, 0004 §7.1 and 0009
+  §1.8 amended.
 - 2026-12-06: Added `docs/SECURITY-AUDITS.md`, the record of every
   security audit: the outside AI-run audit (32 findings, fixed or answered
   in plans 0046, 0047 and 0050) and the LAN/2 review (2 findings, fixed in

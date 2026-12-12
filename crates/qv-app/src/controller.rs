@@ -682,6 +682,7 @@ pub(crate) struct Inner {
     prefs: Mutex<crate::prefs::Prefs>,
     /// Each vault's last group on this device, sealed (plan 0063).
     views: Mutex<crate::last_view::Views>,
+    board_views: Mutex<crate::board_views::Lines>,
     /// Remembered vaults and the default folder (0009 §1.8, plan 0041).
     vaults: Mutex<crate::vaults::VaultList>,
     /// The vault the locked screen opens; survives form resets and lock.
@@ -785,6 +786,7 @@ impl Controller {
             watch: Mutex::new(None),
             prefs: Mutex::new(crate::prefs::Prefs::load(&base)),
             views: Mutex::new(crate::last_view::Views::load(&base)),
+            board_views: Mutex::new(crate::board_views::Lines::load(&base)),
             vaults: Mutex::new(crate::vaults::VaultList::load(&base)),
             selected: Mutex::new(None),
             ack_cache: Mutex::new(None),
@@ -1275,6 +1277,7 @@ impl Controller {
             }
         }
         self.record_view();
+        self.record_board_views();
         self.pump_board();
         let (offer, epoch) = {
             let mut s = self.state();
@@ -1740,7 +1743,7 @@ impl Controller {
             s.epoch = s.epoch.wrapping_add(1);
             s.phase = Phase::Unlocked;
             s.status = "Vault ready";
-            enter_workspace(&mut s, &self.views());
+            enter_workspace(&mut s, &self.views(), &self.board_lines());
             return Ok(());
         }
         if matches!(action, Action::SkipPhrase | Action::AdoptBaseline) {
@@ -1779,7 +1782,11 @@ impl Controller {
                                 s.phase = Phase::Unlocked;
                                 s.status = "Vault ready";
                                 s.error = None;
-                                enter_workspace(&mut s, &controller.views());
+                                enter_workspace(
+                                    &mut s,
+                                    &controller.views(),
+                                    &controller.board_lines(),
+                                );
                             }
                             Err(e) => {
                                 s.error = Some(e.into());
@@ -2133,7 +2140,7 @@ impl Controller {
                     "Vault ready"
                 };
                 s.session = Some(Arc::new(session));
-                enter_workspace(&mut s, &self.views());
+                enter_workspace(&mut s, &self.views(), &self.board_lines());
                 if importing
                     && remember_failed
                     && let Some(ws) = &mut s.workspace
@@ -2359,10 +2366,15 @@ impl Controller {
 /// unlock first offers (never forces) a new master password, as `recover` does.
 /// Opens on the group this vault last showed on this device, if it is still
 /// live (plan 0063); otherwise on "All items".
-fn enter_workspace(s: &mut State, views: &crate::last_view::Views) {
+fn enter_workspace(
+    s: &mut State,
+    views: &crate::last_view::Views,
+    board_lines: &crate::board_views::Lines,
+) {
     if s.phase == Phase::Unlocked && s.workspace.is_none() {
         let mut ws = crate::workspace::Workspace::new(s.recovered_with_phrase);
         if let Some(session) = s.session.clone() {
+            ws.board_views = crate::board_views::restore(&session, board_lines);
             ws.view_tag = session.device_view_tag().ok();
             ws.view_note = Some(String::new());
             if ws.screen == crate::workspace::Screen::Browse(None)
@@ -2378,6 +2390,48 @@ fn enter_workspace(s: &mut State, views: &crate::last_view::Views) {
     }
 }
 impl Controller {
+    /// The boards' remembered views (lock order: state, then these).
+    fn board_lines(&self) -> std::sync::MutexGuard<'_, crate::board_views::Lines> {
+        self.0
+            .board_views
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+    /// Writes the boards' views when they changed (0016 §4.8): this vault's
+    /// notes, sealed again, ahead of the other vaults' lines. The file is
+    /// written outside the state lock; a failed write keeps them in memory.
+    fn record_board_views(&self) {
+        let saved = {
+            let mut s = self.state();
+            if s.phase != Phase::Unlocked {
+                return;
+            }
+            let Some(session) = s.session.clone() else {
+                return;
+            };
+            let Some(ws) = s.workspace.as_mut() else {
+                return;
+            };
+            if !ws.board_views_dirty {
+                return;
+            }
+            ws.board_views_dirty = false;
+            let Ok(tag) = session.device_view_tag() else {
+                return;
+            };
+            let sealed: Vec<Vec<u8>> = ws
+                .board_views
+                .iter()
+                .filter_map(|(board, view)| {
+                    session.seal_device_view(view.note(board).as_bytes()).ok()
+                })
+                .collect();
+            let mut lines = self.board_lines();
+            lines.replace(&tag, sealed);
+            lines.clone()
+        };
+        let _ = saved.save(&self.0.base);
+    }
     /// The remembered views (lock order: state, then views).
     fn views(&self) -> std::sync::MutexGuard<'_, crate::last_view::Views> {
         self.0

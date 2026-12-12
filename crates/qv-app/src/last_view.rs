@@ -25,10 +25,10 @@ const MAX_FILE: usize = MAX_VIEWS * (TAG_HEX + 1 + SEALED_HEX_MAX + 1);
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Views(Vec<(String, Vec<u8>)>);
 
-fn lower_hex(s: &str) -> bool {
+pub(crate) fn lower_hex(s: &str) -> bool {
     s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
-fn unhex(s: &str) -> Option<Vec<u8>> {
+pub(crate) fn unhex(s: &str) -> Option<Vec<u8>> {
     if !s.len().is_multiple_of(2) || !lower_hex(s) {
         return None;
     }

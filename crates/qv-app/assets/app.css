@@ -1270,6 +1270,9 @@ html.qv-cover .qv{visibility:hidden}
 .space-menu .mi.hover{background:var(--soft)}
 .tabbar .space-tab{flex:1;display:flex}
 .tabbar .space-tab>#tab-space{flex:1}
+.tabbar .space-lbl{display:flex;align-items:center;gap:2px;margin-right:-12px}
+.tabbar .space-lbl .ico{width:12px;height:12px;stroke-width:1.8;color:var(--text3);transition:transform .2s}
+.tabbar #tab-space[aria-expanded="true"] .space-lbl .ico{color:var(--accent)}
 .menu.pop.space-sheet{position:fixed;top:auto;left:12px;bottom:calc(82px + env(safe-area-inset-bottom));min-width:240px;transform-origin:bottom left;z-index:61}
 .space-sheet .mi{min-height:48px;font-size:15px;gap:12px}
 .space-sheet .mi .ico{width:18px;height:18px}
@@ -1294,6 +1297,8 @@ html.qv-cover .qv{visibility:hidden}
 .task-add .btn{height:34px}
 .task-cols{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .task-cols.dragging{cursor:grabbing}
+/* A drag scrolls the columns freely; they snap again on the drop. */
+.task-cols.dragging,.task-cols.dragging .task-cards{scroll-snap-type:none;scroll-behavior:auto}
 .task-col{display:flex;flex-direction:column;min-height:0;border-radius:14px;background:var(--bg2);border:1px solid var(--line2);transition:border-color .15s,background .15s}
 .task-col.over{border-color:var(--accent);background:var(--soft)}
 .task-col header{display:flex;align-items:center;gap:8px;padding:12px 14px 8px;font-size:13px}
@@ -1354,7 +1359,10 @@ html.qv-cover .qv{visibility:hidden}
   .tasks-head,.task-chips,.task-add{margin:0 14px}
   .tasks-head h1{font-size:28px;font-weight:700;letter-spacing:-.02em}
   .tasks-head h1 .ico{display:none}
-  .filter.tasks-search{width:auto;flex:1;min-width:0;height:40px}
+  /* The search takes its own full-width row under the title, so its
+     placeholder never clips with large system text. */
+  .tasks-head{flex-wrap:wrap;row-gap:10px}
+  .filter.tasks-search{flex:1 0 100%;width:auto;min-width:0;height:40px}
   .task-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .task-chips .chip{flex:none}
   .task-cols{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;padding:0 14px 12px;scrollbar-width:none}

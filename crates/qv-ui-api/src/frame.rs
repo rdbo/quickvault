@@ -20,6 +20,7 @@ pub enum Icon {
     Search,
     Plus,
     ChevronDown,
+    ChevronUpDown,
     Up,
     Right,
     Back,
@@ -1504,6 +1505,9 @@ pub struct Board {
     pub picker: Option<Vec<Hit>>,
     /// The picker's query.
     pub query: Z,
+    /// The view it was last left at on this device (0016 §4.8): x and y in
+    /// pixels, zoom in thousandths.
+    pub view: Option<[i32; 3]>,
 }
 
 /// The Tasks space (0016 §3).

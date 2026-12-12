@@ -219,9 +219,97 @@ fn with_pending(
 
 /// The column under a point, by its `data-col`.
 fn column_at(x: f64, y: f64) -> Option<TaskStatus> {
-    let el = document().element_from_point(x as f32, y as f32)?;
-    let col = el.closest("[data-col]").ok()??;
+    let doc = document();
+    let el = doc.element_from_point(x as f32, y as f32)?;
+    let col = match el.closest("[data-col]").ok()? {
+        Some(col) => col,
+        // In the board's margin (where a drag at a screen edge often is):
+        // the nearest visible column.
+        None => {
+            el.closest(".task-cols").ok()??;
+            let cols = doc.query_selector_all("[data-col]").ok()?;
+            let mut best: Option<(f64, web_sys::Element)> = None;
+            for i in 0..cols.length() {
+                let Some(c) = cols
+                    .item(i)
+                    .and_then(|n| n.dyn_into::<web_sys::Element>().ok())
+                else {
+                    continue;
+                };
+                let r = c.get_bounding_client_rect();
+                let far = (r.left() - x).max(x - r.right()).max(0.0);
+                if r.width() > 0.0 && best.as_ref().is_none_or(|(d, _)| far < *d) {
+                    best = Some((far, c));
+                }
+            }
+            best?.1
+        }
+    };
     status_from(&col.get_attribute("data-col")?)
+}
+
+/// Px from a scroll area's edge where a drag starts scrolling it.
+const EDGE: f64 = 56.0;
+/// Px per frame at the very edge.
+const EDGE_SPEED: f64 = 16.0;
+
+/// The scroll step for a pointer at `at` in `[lo, hi]`: faster nearer the edge.
+fn edge_step(at: f64, lo: f64, hi: f64) -> f64 {
+    let edge = EDGE.min((hi - lo) / 3.0);
+    if edge <= 0.0 {
+        0.0
+    } else if at < lo + edge {
+        -EDGE_SPEED * ((lo + edge - at) / edge).min(1.0)
+    } else if at > hi - edge {
+        EDGE_SPEED * ((at - (hi - edge)) / edge).min(1.0)
+    } else {
+        0.0
+    }
+}
+
+/// While a drag lasts, scrolls the columns (phone) sideways and the column
+/// under the pointer up or down when the pointer is near their edges, once
+/// per frame: a still finger at the edge keeps scrolling.
+fn edge_scroll(drag: RwSignal<Option<Drag>>, over: RwSignal<Option<TaskStatus>>) {
+    request_animation_frame(move || {
+        let Some(Some(d)) = drag.try_get_untracked() else {
+            return;
+        };
+        if !d.live {
+            return;
+        }
+        let doc = document();
+        let mut moved = false;
+        if let Ok(Some(cols)) = doc.query_selector(".task-cols")
+            && cols.scroll_width() > cols.client_width()
+        {
+            let r = cols.get_bounding_client_rect();
+            let step = edge_step(d.x, r.left(), r.right());
+            if step != 0.0 {
+                let before = cols.scroll_left();
+                cols.set_scroll_left(before + step.round() as i32);
+                moved |= cols.scroll_left() != before;
+            }
+        }
+        if let Some(list) = doc
+            .element_from_point(d.x as f32, d.y as f32)
+            .and_then(|e| e.closest("[data-col]").ok().flatten())
+            .and_then(|c| c.query_selector(".task-cards").ok().flatten())
+            && list.scroll_height() > list.client_height()
+        {
+            let r = list.get_bounding_client_rect();
+            let step = edge_step(d.y, r.top(), r.bottom());
+            if step != 0.0 {
+                let before = list.scroll_top();
+                list.set_scroll_top(before + step.round() as i32);
+                moved |= list.scroll_top() != before;
+            }
+        }
+        if moved {
+            let _ = over.try_set(column_at(d.x, d.y));
+        }
+        edge_scroll(drag, over);
+    });
 }
 
 /// A drag in progress.
@@ -284,6 +372,13 @@ pub(crate) fn tasks(body: Memo<Option<PageBody>>, busy: Memo<bool>) -> impl Into
     let drag = RwSignal::new(None::<Drag>);
     let over = RwSignal::new(None::<TaskStatus>);
     let hold = StoredValue::new(0u64);
+    // A drag near an edge scrolls the board (one loop per drag).
+    let live = Memo::new(move |_| drag.with(|d| d.as_ref().is_some_and(|d| d.live)));
+    Effect::new(move |_| {
+        if live.get() {
+            edge_scroll(drag, over);
+        }
+    });
     let add = move || ws(WsAct::TaskAdd);
     view! {
         <div class="tasks">
@@ -532,7 +627,16 @@ fn card_view(card: TaskCard, status: TaskStatus, ctl: Ctl) -> impl IntoView {
             role="button" tabindex="0" aria-label=format!("{title}, {}", status_label(status))
             on:pointerdown=start on:pointermove=moved on:pointerup=ended on:pointercancel=cancel
             on:touchmove=move |e: web_sys::TouchEvent| { if dragging() { e.prevent_default(); } }
-            on:contextmenu=move |e: web_sys::MouseEvent| { e.prevent_default(); menu.set(Some(id)); }
+            on:contextmenu=move |e: web_sys::MouseEvent| {
+                e.prevent_default();
+                // A touch hold drags (the card's ⋯ keeps the menu); a
+                // right-click opens the menu.
+                let touch = drag.with_untracked(|d| d.as_ref().is_some_and(|d| d.touch))
+                    || e.dyn_ref::<web_sys::PointerEvent>().is_some_and(|p| p.pointer_type() == "touch");
+                if !touch {
+                    menu.set(Some(id));
+                }
+            }
             on:keydown=key>
             <button class=if done { "check on" } else { "check" } aria-label=if done { "Mark as not done" } else { "Mark as done" }
                 disabled=move || busy.get() on:click=move |_| pending.toggled(id, done)>

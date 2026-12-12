@@ -600,6 +600,8 @@ pub enum WsAction {
     BoardRename,
     /// A change to the open board (0016 §4.4).
     Board(crate::board::Op),
+    /// The open board's view on the page (0016 §4.8).
+    BoardView(crate::board_views::View),
 }
 /// The notice of a change saved without its snapshot (0007 §3.3).
 pub(crate) const SNAPSHOT_SKIPPED: &str = "Saved, but there wasn't enough free space to keep a snapshot of the vault from before this change.";
@@ -839,6 +841,10 @@ pub struct Workspace {
     pub(crate) board: Option<crate::boards::BoardEdit>,
     /// A left board with unsaved changes, saved by the pump.
     pub(crate) board_closing: Option<crate::boards::BoardEdit>,
+    /// This vault's boards' last views on this device (board ID, view),
+    /// most recent first (0016 §4.8), and whether the file is behind.
+    pub(crate) board_views: Vec<(String, crate::board_views::View)>,
+    pub(crate) board_views_dirty: bool,
     clip: Option<Clip>,
 }
 impl Drop for Workspace {
@@ -964,6 +970,8 @@ impl Workspace {
             task_form: None,
             board: None,
             board_closing: None,
+            board_views: Vec::new(),
+            board_views_dirty: false,
             clip: None,
         };
         if recovered_with_phrase {
@@ -1507,6 +1515,9 @@ impl Controller {
         // Drawing never waits for a save (0016 §4.4).
         if let WsAction::Board(op) = action {
             return self.board_op(epoch, op);
+        }
+        if let WsAction::BoardView(view) = action {
+            return self.board_view(epoch, view);
         }
         if self.0.working.load(Ordering::SeqCst) {
             return Err(AppError::Busy);

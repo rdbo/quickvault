@@ -405,6 +405,17 @@ show a fixed notice. Nothing echoes vault text into errors or logs.
   the space button, which leads back (§2.4, "Tasks › Trash"). The label
   set and the navigation design are owner-delegated. Named labels became
   Open Question 7.
+- 2026-12-12: Owner feedback, third round (phone testing; 0016 §2.2, §3.3,
+  §4.8, 0009 §1.8, 0002 §3.3 wording amended): the space tab shows
+  up-and-down chevrons; a touch long press on a task drags it and never
+  opens the menu (⋯ and right-click do); a drag near an edge of the columns
+  or a column's list scrolls it each frame, columns snap again on the drop,
+  and a drop in the board's margin goes to the nearest column; on phones
+  the task and board search takes its own row; a board opens at the view
+  it was last left at on this device. The view is kept in a new app-local
+  `board-views` file of `device-view`-sealed notes (no new key, label or
+  AAD; outside the 1.0 format registry, 0015), at most 32 boards per vault
+  and 64 lines. Design owner-delegated.
 
 ## Execution log
 
@@ -501,3 +512,24 @@ show a fixed notice. Nothing echoes vault text into errors or logs.
   "Tasks › Trash", with equal weights; the space segment highlights on
   hover and its icon turns into a back arrow (0016 §2.4 wording updated).
   Checked under Xvfb: rest, hover and click back to Tasks. `build.sh` ok.
+- 2026-12-12: Third feedback round implemented: `qv-ui` `shell.rs` (space
+  tab chevrons, `Icon::ChevronUpDown`), `tasks.rs` (`edge_scroll` frame
+  loop, `column_at` margin fallback, touch `contextmenu` ignored), app.css
+  (phone search row, no snap while dragging), `board.rs` (view restored
+  from the frame, reported after 500 ms still); `qv-app` `board_views.rs`
+  (new: bounded `board-views` file, strict note parser, `restore`),
+  `WsAction::BoardView` (bypasses the busy check like drawing; ignored once
+  the board is left), `Controller::record_board_views` in the pump,
+  `Board.view` in the frame, `WsAct::BoardView([i32; 3])`. Found and fixed
+  while testing: the view report first called `ui()` from a timer, outside
+  the component's context, and was never sent; the handle is now taken at
+  creation. Checks: Clippy `-D warnings` for qv-app (desktop, all targets),
+  qv-ui (wasm32) and qv-ui-api; `cargo test -p qv-app --features desktop
+  -- boards_ board_views last_group task_` (6 passed, including the view
+  kept across a lock and an app restart, the sealed file, and the strict
+  parser and bounds), `cargo test -p qv-ui-api -p qv-ui`; under Xvfb: the
+  chevrons, the phone search row, a mouse drag that edge-scrolled to Done
+  and dropped there, and a board reopened at 195% after leaving it and
+  after an app restart. Not run: full workspace tests, validation and
+  Android instrumentation tests (owner asked not to rerun everything); the
+  touch long press and edge scroll need the owner's phone.

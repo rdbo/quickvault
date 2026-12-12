@@ -457,6 +457,14 @@ mod tests {
                 act: Act::Ws(WsAct::TaskColour(_, Some(4)))
             }
         ));
+        let view =
+            r#"{"generation":1,"request":{"act":{"act":{"ws":{"board_view":[-40,12,1500]}}}}}"#;
+        assert!(matches!(
+            decode(view.as_bytes()).unwrap().request,
+            Request::Act {
+                act: Act::Ws(WsAct::BoardView([-40, 12, 1500]))
+            }
+        ));
         let clear = r#"{"generation":1,"request":{"act":{"act":{"ws":{"task_filter":null}}}}}"#;
         assert!(matches!(
             decode(clear.as_bytes()).unwrap().request,
@@ -488,6 +496,9 @@ mod tests {
             r#"{"generation":1,"request":{"act":{"act":{"ws":{"board":"explode"}}}}}"#,
             r#"{"generation":1,"request":{"act":{"act":{"ws":{"task_filter":256}}}}}"#,
             r#"{"generation":1,"request":{"act":{"act":{"ws":{"task_set_colour":"red"}}}}}"#,
+            r#"{"generation":1,"request":{"act":{"act":{"ws":{"board_view":[1.5,2,1000]}}}}}"#,
+            r#"{"generation":1,"request":{"act":{"act":{"ws":{"board_view":[1,2]}}}}}"#,
+            r#"{"generation":1,"request":{"act":{"act":{"ws":{"board_view":[1,2,3000000000]}}}}}"#,
         ] {
             assert_eq!(
                 decode(bad.as_bytes()).err(),

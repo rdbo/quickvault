@@ -563,6 +563,9 @@ pub enum WsAct {
     BoardNew,
     BoardRename,
     Board(BoardOp),
+    /// The open board's view once it stays still (0016 §4.8): x and y in
+    /// pixels, zoom in thousandths.
+    BoardView([i32; 3]),
 }
 
 /// What an in-app capture takes (0009 §1.9, plan 0075).

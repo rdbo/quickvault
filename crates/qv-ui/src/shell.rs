@@ -928,7 +928,8 @@ pub(crate) fn Shell() -> impl IntoView {
                         }
                     }>
                     <i>{move || view! { <Svg icon=space_icon(space.get())/> }}</i>
-                    {move || space.get().label()}
+                    // The chevrons say the tab opens the space menu.
+                    <span class="space-lbl">{move || space.get().label()}<Svg icon=Icon::ChevronUpDown/></span>
                 </button>
             </div>
             {tab_list.into_iter().enumerate().map(|(i, (target, label, icon, id))| {

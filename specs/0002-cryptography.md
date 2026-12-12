@@ -109,7 +109,7 @@ derivation_profile]`.
 | recovery-ed25519 | Independent Ed25519 recovery-key seed |
 | recovery-mldsa65 | Independent ML-DSA-65 recovery-key seed |
 | lan-proof | VK possession proofs for one LAN sync session (0013 §4.6, §4.8) |
-| device-view | Seal small per-device UI notes kept outside the vault file (the last opened group) and MAC their lookup tag (0009 §1.8; plan 0063). AAD `["qv/device-view/note/v1", vault_id, key_generation, data_profile]`; notes padded to one length; tag MAC over `["qv/device-view/tag/v1", vault_id, key_generation]`. The tag is the same on every device holding the vault, so two devices' app data shows they share a vault |
+| device-view | Seal small per-device UI notes kept outside the vault file (the last opened group, boards' last views) and MAC their lookup tag (0009 §1.8; plan 0063). AAD `["qv/device-view/note/v1", vault_id, key_generation, data_profile]`; notes padded to one length; tag MAC over `["qv/device-view/tag/v1", vault_id, key_generation]`. The tag is the same on every device holding the vault, so two devices' app data shows they share a vault |
 
 Labels are never reused. Algorithm-specific seeds are separate derivations;
 do not reuse one signature algorithm's seed for another.
@@ -343,6 +343,8 @@ password guessing and device compromise are separate from vault encryption.
 
 ## Changelog
 
+- 2026-12-12: §3.3 `device-view` also seals boards' last views (0016 §4.8;
+  plan 0080); no new key, label or AAD.
 - 2026-12-12: §5.4: quick unlock's maximum age is thirty days, up from
   seven (owner request, plan 0081).
 - 2026-11-20: §5.1, §5.4: one quick-unlock enrollment per vault (at most

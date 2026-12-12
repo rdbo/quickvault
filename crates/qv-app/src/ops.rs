@@ -401,7 +401,7 @@ pub(crate) fn run(
             })
         }
         // Applied in dispatch, never on the worker.
-        WsAction::Board(_) => Err(AppError::InvalidInput),
+        WsAction::Board(_) | WsAction::BoardView(_) => Err(AppError::InvalidInput),
         WsAction::Search => c
             .with_ws(epoch, |ws, _| ws.searched = true)
             .ok_or(AppError::InvalidInput),

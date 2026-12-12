@@ -215,6 +215,7 @@ fn ws_back(c: &Controller, epoch: FormEpoch, refs: &Refs, a: &api::WsAct) -> Opt
         A::BoardNew => WsAction::BoardNew,
         A::BoardRename => WsAction::BoardRename,
         A::Board(op) => WsAction::Board(convert::board_op_back(refs, op)?),
+        A::BoardView([x, y, z]) => WsAction::BoardView(crate::board_views::View::new(*x, *y, *z)?),
     })
 }
 

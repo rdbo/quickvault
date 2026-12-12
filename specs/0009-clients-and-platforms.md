@@ -361,7 +361,9 @@ release, but no longer gates the feature.
   showed on this device, or "All items" when that group is gone. The app
   keeps this per device in its own data directory, sealed under the vault's
   `device-view` key (0002 §3.3): without VK the file names no vault and
-  holds no readable vault data, and a key rotation forgets it.
+  holds no readable vault data, and a key rotation forgets it. Each board's
+  last zoom and position are kept the same way, in a file of their own
+  (0016 §4.8).
 - **Quick unlock first** (owner, 2026-11-07; plan 0045). Where quick unlock
   is enrolled for the selected vault, the locked screen offers it first: the
   system prompt opens by itself when the app starts or returns to the
@@ -764,6 +766,8 @@ does not establish input cleanup, keystore enforcement or autofill-origin trust.
 
 ## Changelog
 
+- 2026-12-12: §1.8: boards' last views are kept per device like the last
+  group (0016 §4.8; owner feedback, plan 0080).
 - 2026-12-12: §1.8: spaces (Vault, Tasks, Canvas; 0016) with the desktop
   space button and the phone space tab; holding the first tab opens the
   space menu instead of the vault switcher (owner request, design
