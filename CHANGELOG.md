@@ -7,6 +7,13 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+## 2.0.0 — 2026-12-12
+
+- 2026-12-12: Version 2.0.0 (release notes: `docs/release-notes/2.0.0.md`):
+  spaces (Tasks, Canvas, Files and Notes beside the Vault), 30-day quick
+  unlock, the Android autofill fix and the fixes below since 1.3.0. The
+  vault, archive and snapshot formats are unchanged (spec 0015); the major
+  version marks the new app shape. Android version code 20000.
 - 2026-12-12: Owner feedback (plan 0083). Added: Tasks' Done column has a
   **Clear** button that moves the Done tasks shown to the trash, with one
   Undo (spec 0016 §3.3). Fixed: typing in a field could jump the caret to
