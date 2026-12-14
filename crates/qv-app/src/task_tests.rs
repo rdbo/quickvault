@@ -119,6 +119,7 @@ fn tasks_are_added_moved_edited_linked_filtered_and_deleted() {
             };
             (f.name.expose().to_owned(), v)
         })
+        .filter(|(name, _)| name != "Since")
         .collect();
     assert_eq!(
         fields,
@@ -198,7 +199,7 @@ fn tasks_are_added_moved_edited_linked_filtered_and_deleted() {
         s.save_group(d)
     });
     let filed = env.read(|s| {
-        let d = tasks::new_task(s, home, "Fix the gate", None)?;
+        let d = tasks::new_task(s, home, "Fix the gate", None, crate::views::now())?;
         s.save_entry(d)
     });
     assert!(rows(&env).iter().any(|r| r.handle == filed));
@@ -314,4 +315,244 @@ fn tasks_are_added_moved_edited_linked_filtered_and_deleted() {
     env.act(WsAction::TaskClearDone);
     assert!(done(&env).is_empty());
     assert_eq!(env.error(), None);
+}
+
+/// The task's fields as (name, text value, protected), from a draft (which
+/// holds protected values too).
+fn fields_of(env: &Env, task: qv_core::EntryHandle) -> Vec<(String, String, bool)> {
+    env.read(|s| s.edit_entry(task))
+        .entry()
+        .fields
+        .iter()
+        .map(|f| {
+            let v = match &f.value {
+                FieldValue::Text(t) => t.expose_secret().to_owned(),
+                FieldValue::Bytes(b) => format!("{:?}", b.expose_secret()),
+            };
+            (f.name.expose().to_owned(), v, f.protected)
+        })
+        .collect()
+}
+
+fn time(env: &Env, task: qv_core::EntryHandle, name: &str) -> Option<String> {
+    fields_of(env, task)
+        .into_iter()
+        .find(|(n, _, _)| n == name)
+        .map(|(_, v, _)| v)
+}
+
+/// `t` is a well-formed stamp within `[from, to]` (whole seconds).
+fn within(t: Option<String>, from: qv_core::Timestamp, to: qv_core::Timestamp) -> bool {
+    t.as_deref()
+        .and_then(tasks::parse_stamp)
+        .is_some_and(|t| t.0 >= from.0 - from.0.rem_euclid(1000) && t.0 <= to.0)
+}
+
+#[test]
+fn task_times_are_stamped_on_moves_only() {
+    let env = Env::unlocked();
+    env.c.navigate(env.epoch(), Screen::Tasks);
+    let now = crate::views::now;
+
+    // Added: To do since now, never started; the card knows the time.
+    let t0 = now();
+    env.put(WsField::TaskNew, "Plan the trip");
+    env.act(WsAction::TaskAdd);
+    let trip = row(&env, "Plan the trip");
+    assert!(within(time(&env, trip.handle, tasks::SINCE), t0, now()));
+    assert_eq!(
+        trip.since,
+        time(&env, trip.handle, tasks::SINCE).and_then(|t| tasks::parse_stamp(&t))
+    );
+    assert_eq!(time(&env, trip.handle, tasks::STARTED), None);
+
+    // Doing: Since and Started; Done keeps Started; back to To do too.
+    let t1 = now();
+    env.act(WsAction::TaskMove(trip.handle, TaskStatus::Doing));
+    let started = time(&env, trip.handle, tasks::STARTED);
+    assert!(within(started.clone(), t1, now()));
+    assert_eq!(time(&env, trip.handle, tasks::SINCE), started);
+    env.act(WsAction::TaskToggle(trip.handle));
+    assert_eq!(row(&env, "Plan the trip").status, TaskStatus::Done);
+    assert_eq!(time(&env, trip.handle, tasks::STARTED), started);
+    env.act(WsAction::TaskMove(trip.handle, TaskStatus::Todo));
+    env.act(WsAction::TaskMove(trip.handle, TaskStatus::Doing));
+    assert_eq!(
+        time(&env, trip.handle, tasks::STARTED),
+        started,
+        "first start"
+    );
+    // A move to the same column stamps nothing.
+    let since = time(&env, trip.handle, tasks::SINCE);
+    env.act(WsAction::TaskMove(trip.handle, TaskStatus::Doing));
+    assert_eq!(time(&env, trip.handle, tasks::SINCE), since);
+
+    // Times written elsewhere: a malformed Started is replaced on entering
+    // Doing; a form save stamps only a changed status.
+    let old = env.read(|s| {
+        let mut d = s.new_entry(s.root()?, "task", "Old task")?;
+        for (n, v) in [
+            ("Status", "To do"),
+            ("Since", "2020-01-02T03:04:05Z"),
+            ("Started", "last week"),
+        ] {
+            d.add_field(n, FieldKind::Text, FieldValue::text(v).unwrap())?;
+        }
+        s.save_entry(d)
+    });
+    assert_eq!(
+        row(&env, "Old task").since,
+        tasks::parse_stamp("2020-01-02T03:04:05Z")
+    );
+    env.act(WsAction::TaskOpen(old));
+    env.put(WsField::TaskTitle, "Old task, renamed");
+    env.act(WsAction::TaskSetStatus(TaskStatus::Doing));
+    env.act(WsAction::TaskSetStatus(TaskStatus::Todo));
+    env.act(WsAction::TaskSave);
+    assert_eq!(env.error(), None);
+    assert_eq!(
+        time(&env, old, tasks::SINCE).as_deref(),
+        Some("2020-01-02T03:04:05Z")
+    );
+    assert_eq!(
+        time(&env, old, tasks::STARTED).as_deref(),
+        Some("last week")
+    );
+    let t2 = now();
+    env.act(WsAction::TaskOpen(old));
+    env.act(WsAction::TaskSetStatus(TaskStatus::Doing));
+    env.act(WsAction::TaskSave);
+    let started = time(&env, old, tasks::STARTED);
+    assert!(within(started.clone(), t2, now()));
+    assert_eq!(time(&env, old, tasks::SINCE), started);
+
+    // A new task from an item is stamped when it is saved.
+    let mail = env.add_entry("Mail", "s3cret-canary-value");
+    env.act(WsAction::TaskForEntry(mail));
+    env.put(WsField::TaskTitle, "Rotate the mail password");
+    env.act(WsAction::TaskSetStatus(TaskStatus::Done));
+    let t3 = now();
+    env.act(WsAction::TaskSave);
+    let rotate = row(&env, "Rotate the mail password");
+    assert_eq!(rotate.status, TaskStatus::Done);
+    assert!(within(time(&env, rotate.handle, tasks::SINCE), t3, now()));
+    assert_eq!(time(&env, rotate.handle, tasks::STARTED), None);
+    // The entry's own creation time stays the draft's.
+    let created = env.read(|s| s.edit_entry(rotate.handle)).entry().created_at;
+    assert!(created.0 <= now().0);
+}
+
+#[test]
+fn tasks_duplicate_into_any_column() {
+    let env = Env::unlocked();
+    let mail = env.add_entry("Mail", "s3cret-canary-value");
+    env.c.navigate(env.epoch(), Screen::Tasks);
+    let root = env.read(|s| s.root());
+    let home = env.read(|s| {
+        let d = s.new_group(root, "Home")?;
+        s.save_group(d)
+    });
+    // A task with every part the app shows, a protected field, another
+    // client's field, old times, filed in a group by an older version.
+    let source = env.read(|s| {
+        let mut d = s.new_entry(home, "Task", "Renew passport")?;
+        d.add_field(
+            "Status",
+            FieldKind::Text,
+            FieldValue::text("Doing").unwrap(),
+        )?;
+        d.add_field(
+            "Item",
+            FieldKind::Text,
+            FieldValue::text(&mail.id_hex()).unwrap(),
+        )?;
+        d.add_field("PIN", FieldKind::Text, FieldValue::text("4711").unwrap())?;
+        if let Some(f) = d.entry_mut().fields.last_mut() {
+            f.protected = true;
+        }
+        d.add_field(
+            "Office",
+            FieldKind::Url,
+            FieldValue::text("example.org").unwrap(),
+        )?;
+        d.add_field(
+            "Since",
+            FieldKind::Text,
+            FieldValue::text("2020-01-02T03:04:05Z").unwrap(),
+        )?;
+        d.add_field(
+            "Started",
+            FieldKind::Text,
+            FieldValue::text("2020-01-01T00:00:00Z").unwrap(),
+        )?;
+        let e = d.entry_mut();
+        e.notes = Some(qv_core::Text::new("bring photos").unwrap());
+        e.icon = Some(qv_core::Text::new("hue:4").unwrap());
+        e.expires_at = tasks::due_at("2027-01-15");
+        s.save_entry(d)
+    });
+    let before = fields_of(&env, source);
+
+    let t0 = crate::views::now();
+    env.act(WsAction::TaskDuplicate(source, TaskStatus::Done));
+    assert_eq!(env.error(), None);
+    assert_eq!(env.notice(), Some("Duplicated to Done."));
+    let copies: Vec<TaskRow> = rows(&env)
+        .into_iter()
+        .filter(|r| r.title.as_str() == "Renew passport" && r.handle != source)
+        .collect();
+    assert_eq!(copies.len(), 1);
+    let copy = &copies[0];
+    assert_eq!(copy.status, TaskStatus::Done);
+    assert_eq!(copy.colour, Some(4));
+    assert_eq!(copy.due.as_deref(), Some("2027-01-15"));
+    assert_eq!(copy.link.as_ref().map(|l| l.handle), Some(mail));
+    let detail = env.read(|s| s.entry(copy.handle));
+    assert_eq!(detail.notes.unwrap().expose(), "bring photos");
+    assert_eq!(detail.group, Some(root), "copies go to the root");
+    assert_eq!(detail.type_hint.expose(), "Task");
+    let fields = fields_of(&env, copy.handle);
+    let shape: Vec<(&str, &str, bool)> = fields
+        .iter()
+        .filter(|(n, _, _)| n != "Since")
+        .map(|(n, v, p)| (n.as_str(), v.as_str(), *p))
+        .collect();
+    let id = mail.id_hex();
+    assert_eq!(
+        shape,
+        [
+            ("Status", "Done", false),
+            ("Item", id.as_str(), false),
+            ("PIN", "4711", true),
+            ("Office", "example.org", false),
+        ]
+    );
+    assert!(within(
+        time(&env, copy.handle, tasks::SINCE),
+        t0,
+        crate::views::now()
+    ));
+    // The original is untouched.
+    assert_eq!(fields_of(&env, source), before);
+    assert_eq!(env.read(|s| s.entry(source)).group, Some(home));
+
+    // Into Doing: started now; into the original's own column too.
+    let t1 = crate::views::now();
+    env.act(WsAction::TaskDuplicate(source, TaskStatus::Doing));
+    assert_eq!(env.notice(), Some("Duplicated to Doing."));
+    let doing: Vec<TaskRow> = rows(&env)
+        .into_iter()
+        .filter(|r| r.title.as_str() == "Renew passport" && r.status == TaskStatus::Doing)
+        .collect();
+    assert_eq!(doing.len(), 2);
+    let fresh = doing.iter().find(|r| r.handle != source).unwrap();
+    let started = time(&env, fresh.handle, tasks::STARTED);
+    assert!(within(started.clone(), t1, crate::views::now()));
+    assert_eq!(time(&env, fresh.handle, tasks::SINCE), started);
+
+    // Only tasks are duplicated.
+    let count = rows(&env).len();
+    env.act(WsAction::TaskDuplicate(mail, TaskStatus::Todo));
+    assert_eq!(env.error(), Some(AppError::InvalidInput));
+    assert_eq!(rows(&env).len(), count);
 }

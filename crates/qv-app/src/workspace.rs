@@ -627,6 +627,8 @@ pub enum WsAction {
     TaskDelete,
     /// Move the Done tasks the board shows to the trash, one Undo for all.
     TaskClearDone,
+    /// A copy of a task in a column (0016 §3.3).
+    TaskDuplicate(EntryHandle, crate::tasks::TaskStatus),
     /// A new board named by the name input, opened at once.
     BoardNew,
     /// Rename the open board from the name input.
@@ -811,6 +813,9 @@ pub(crate) struct TaskForm {
     /// Where saving or deleting returns: the board, or the item the task
     /// was added from.
     pub(crate) back: Screen,
+    /// The saved status when the form opened (`None`: a new task), so a
+    /// save stamps the time only for a real move (0016 §3.4).
+    pub(crate) opened: Option<crate::tasks::TaskStatus>,
 }
 /// The group form.
 pub(crate) struct GroupForm {

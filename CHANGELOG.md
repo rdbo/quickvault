@@ -7,6 +7,19 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-12-13: Added (owner request, design delegated, spec 0016 §3.3–3.4,
+  plan 0084): a task's menu duplicates it into any column (the copy keeps
+  the title, details, due date, color, linked item and other fields, and
+  starts its times anew). Tasks track time: `Since` (when the task entered
+  its column) and `Started` (when it first entered Doing) are kept as task
+  fields; cards show how long a task has been in its column, or the day it
+  was done, and the details list when it was created, started and
+  completed, how long it took and how long it has been in its column.
+  Tasks from before this change show their times after their next move.
+  Cards show the time in a column as a clock and the time ("3h"), Done
+  cards "Done today" or "Done Dec 12", and due dates "Due today" or "Due
+  Dec 20" (a due date was shown as a bare date or "Today").
+
 ## 2.0.0 — 2026-12-12
 
 - 2026-12-12: Version 2.0.0 (release notes: `docs/release-notes/2.0.0.md`):

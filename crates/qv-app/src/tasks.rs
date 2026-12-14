@@ -3,7 +3,8 @@
 //! The Tasks space (0016 §3): the task convention over ordinary entries and
 //! the Kanban's rows. A task is an entry hinted `task`; its status is the
 //! first field named `Status`, its link the first field named `Item`, its due
-//! date `expires_at` at 12:00 UTC. Edits change only those parts.
+//! date `expires_at` at 12:00 UTC, its times the first fields named `Since`
+//! and `Started` (§3.4). Edits change only those parts.
 use crate::controller::AppError;
 use qv_core::{
     CancelToken, CoreError, EntryDraft, EntryHandle, EntrySummary, FieldKind, FieldValue,
@@ -17,6 +18,10 @@ pub const HINT: &str = "task";
 pub const STATUS: &str = "Status";
 /// The linked item field's name (0016 §3.1).
 pub const ITEM: &str = "Item";
+/// When the task entered its column (0016 §3.1, §3.4).
+pub const SINCE: &str = "Since";
+/// When the task first entered Doing (0016 §3.1, §3.4).
+pub const STARTED: &str = "Started";
 /// The most tasks the Tasks space reads (0016 §3.2).
 pub const MAX_TASKS: usize = 2000;
 /// The longest title the quick-add line takes, in UTF-8 bytes.
@@ -89,6 +94,8 @@ pub struct TaskRow {
     pub colour: Option<u8>,
     /// It has conflicting versions.
     pub conflict: bool,
+    /// When it entered its column, when known (0016 §3.4).
+    pub since: Option<Timestamp>,
 }
 
 /// A day number (days since 1970-01-01) as `(year, month, day)`.
@@ -149,6 +156,39 @@ pub fn due_date(t: Timestamp) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+/// A time as a task stores it (0016 §3.1): `YYYY-MM-DDTHH:MM:SSZ`, UTC,
+/// whole seconds (milliseconds are dropped).
+pub fn stamp_text(t: Timestamp) -> String {
+    let (y, m, d) = civil(t.0.div_euclid(DAY_MS));
+    let secs = t.0.rem_euclid(DAY_MS) / 1000;
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        secs / 3600,
+        secs / 60 % 60,
+        secs % 60
+    )
+}
+
+/// A stored task time in exactly [`stamp_text`]'s form (years 1970–9999);
+/// `None` for anything else.
+pub fn parse_stamp(text: &str) -> Option<Timestamp> {
+    let b = text.as_bytes();
+    if b.len() != 20 || b[10] != b'T' || b[13] != b':' || b[16] != b':' || b[19] != b'Z' {
+        return None;
+    }
+    let day = due_at(text.get(..10)?)?.0 - NOON_MS;
+    let num = |s: &[u8]| -> Option<i64> {
+        s.iter().try_fold(0i64, |n, c| {
+            c.is_ascii_digit().then(|| n * 10 + i64::from(c - b'0'))
+        })
+    };
+    let (h, m, sec) = (num(&b[11..13])?, num(&b[14..16])?, num(&b[17..19])?);
+    if h > 23 || m > 59 || sec > 59 {
+        return None;
+    }
+    Some(Timestamp(day + ((h * 60 + m) * 60 + sec) * 1000))
+}
+
 /// Exactly 32 lowercase hex digits as a record ID.
 pub fn parse_id(text: &str) -> Option<RecordId> {
     let b = text.as_bytes();
@@ -169,6 +209,41 @@ pub fn parse_id(text: &str) -> Option<RecordId> {
 
 fn text(s: &str) -> Result<FieldValue, CoreError> {
     FieldValue::text(s).map_err(|_| CoreError::InvalidInput)
+}
+
+/// The first field named `name`'s text, if it is text.
+fn field_text<'a>(draft: &'a EntryDraft, name: &str) -> Option<&'a str> {
+    draft
+        .entry()
+        .fields
+        .iter()
+        .find(|f| f.name.expose() == name)
+        .and_then(|f| match &f.value {
+            FieldValue::Text(t) => Some(t.expose_secret()),
+            FieldValue::Bytes(_) => None,
+        })
+}
+
+/// A task time a draft holds (`SINCE` or `STARTED`), when well formed.
+pub fn time_of(draft: &EntryDraft, name: &str) -> Option<Timestamp> {
+    field_text(draft, name).and_then(parse_stamp)
+}
+
+/// Sets the first field named `name` to `value`, or adds a text field.
+fn set_text_field(draft: &mut EntryDraft, name: &str, value: &str) -> Result<(), CoreError> {
+    let value = text(value)?;
+    match draft
+        .entry_mut()
+        .fields
+        .iter_mut()
+        .find(|f| f.name.expose() == name)
+    {
+        Some(f) => f.value = value,
+        None => {
+            draft.add_field(name, FieldKind::Text, value)?;
+        }
+    }
+    Ok(())
 }
 
 /// The status a draft shows.
@@ -198,18 +273,19 @@ pub fn link_of(draft: &EntryDraft) -> Option<RecordId> {
 }
 
 /// Sets the status: the first `Status` field's value, or a new text field.
+/// Times are [`moved`]'s.
 pub fn set_status(draft: &mut EntryDraft, status: TaskStatus) -> Result<(), CoreError> {
-    let value = text(status.label())?;
-    match draft
-        .entry_mut()
-        .fields
-        .iter_mut()
-        .find(|f| f.name.expose() == STATUS)
-    {
-        Some(f) => f.value = value,
-        None => {
-            draft.add_field(STATUS, FieldKind::Text, value)?;
-        }
+    set_text_field(draft, STATUS, status.label())
+}
+
+/// The task entered column `to` at `now` (0016 §3.4): its status, `Since`,
+/// and `Started` when it enters Doing without a well-formed one.
+pub fn moved(draft: &mut EntryDraft, to: TaskStatus, now: Timestamp) -> Result<(), CoreError> {
+    set_status(draft, to)?;
+    let stamp = stamp_text(now);
+    set_text_field(draft, SINCE, &stamp)?;
+    if to == TaskStatus::Doing && time_of(draft, STARTED).is_none() {
+        set_text_field(draft, STARTED, &stamp)?;
     }
     Ok(())
 }
@@ -232,16 +308,62 @@ pub fn set_link(draft: &mut EntryDraft, id: Option<&str>) -> Result<(), CoreErro
     Ok(())
 }
 
-/// A new task draft in `group`: To do, optionally linked.
+/// A new task draft in `group`: To do since `now`, optionally linked.
 pub fn new_task(
     s: &Session,
     group: GroupHandle,
     title: &str,
     link: Option<&str>,
+    now: Timestamp,
 ) -> Result<EntryDraft, CoreError> {
     let mut draft = s.new_entry(group, HINT, title)?;
-    set_status(&mut draft, TaskStatus::Todo)?;
+    moved(&mut draft, TaskStatus::Todo, now)?;
     set_link(&mut draft, link)?;
+    Ok(draft)
+}
+
+/// A copy of `source` as a new task at the root in column `to` (0016
+/// §3.3): title, details, due date, icon and every field (values copied
+/// between protected containers, the `protected` flag kept) except its
+/// times, which start anew at `now`. No attachments or unknown keys.
+pub fn duplicate(
+    s: &Session,
+    source: &EntryDraft,
+    to: TaskStatus,
+    now: Timestamp,
+) -> Result<EntryDraft, AppError> {
+    let e = source.entry();
+    let bad = |_| AppError::InvalidInput;
+    let mut draft = s.new_entry(s.root()?, e.type_hint.expose(), e.title.expose())?;
+    for f in &e.fields {
+        let name = f.name.expose();
+        if name == SINCE || name == STARTED {
+            continue;
+        }
+        let value = match &f.value {
+            FieldValue::Text(t) => FieldValue::text(t.expose_secret()).map_err(bad)?,
+            FieldValue::Bytes(b) => FieldValue::bytes(b.expose_secret()).map_err(bad)?,
+        };
+        draft.add_field(name, f.kind, value)?;
+        if let Some(copy) = draft.entry_mut().fields.last_mut() {
+            copy.protected = f.protected;
+        }
+    }
+    let copy = draft.entry_mut();
+    copy.notes = e
+        .notes
+        .as_ref()
+        .map(|n| Text::new(n.expose()))
+        .transpose()
+        .map_err(bad)?;
+    copy.icon = e
+        .icon
+        .as_ref()
+        .map(|i| Text::new(i.expose()))
+        .transpose()
+        .map_err(bad)?;
+    copy.expires_at = e.expires_at;
+    moved(&mut draft, to, now)?;
     Ok(draft)
 }
 
@@ -270,6 +392,7 @@ fn row(e: &EntrySummary) -> (TaskRow, Option<RecordId>) {
     let field = |name: &str| e.fields.iter().find(|f| f.name.expose() == name);
     let status = field(STATUS).map_or(TaskStatus::Todo, |f| TaskStatus::parse(f.value.expose()));
     let link = field(ITEM).and_then(|f| parse_id(f.value.expose()));
+    let since = field(SINCE).and_then(|f| parse_stamp(f.value.expose()));
     (
         TaskRow {
             handle: e.handle,
@@ -279,6 +402,7 @@ fn row(e: &EntrySummary) -> (TaskRow, Option<RecordId>) {
             link: None,
             colour: crate::editor::colour(e.icon.as_ref().map(Text::expose)),
             conflict: e.conflict,
+            since,
         },
         link,
     )
@@ -457,6 +581,42 @@ mod tests {
         // Any time on a day shows that day; times before 1970 still format.
         assert_eq!(due_date(Timestamp(0)), "1970-01-01");
         assert_eq!(due_date(Timestamp(-1)), "1969-12-31");
+    }
+
+    #[test]
+    fn task_times_are_exact_utc_seconds_and_round_trip() {
+        let t = parse_stamp("2026-12-13T09:05:07Z").unwrap();
+        assert_eq!(t.0 % 1000, 0);
+        assert_eq!(due_date(t), "2026-12-13");
+        assert_eq!(stamp_text(t), "2026-12-13T09:05:07Z");
+        // Milliseconds are dropped; the day's last second and 1970 work.
+        assert_eq!(stamp_text(Timestamp(t.0 + 999)), "2026-12-13T09:05:07Z");
+        for v in [
+            "1970-01-01T00:00:00Z",
+            "2024-02-29T23:59:59Z",
+            "9999-12-31T23:59:59Z",
+        ] {
+            assert_eq!(stamp_text(parse_stamp(v).unwrap()), v);
+        }
+        assert_eq!(parse_stamp("1970-01-01T00:00:00Z"), Some(Timestamp(0)));
+        for bad in [
+            "",
+            "2026-12-13",
+            "2026-12-13T09:05:07",
+            "2026-12-13T09:05:07.000Z",
+            "2026-12-13t09:05:07Z",
+            "2026-12-13 09:05:07Z",
+            "2026-12-13T24:00:00Z",
+            "2026-12-13T23:60:00Z",
+            "2026-12-13T23:59:60Z",
+            "2026-02-30T10:00:00Z",
+            "1969-12-31T23:59:59Z",
+            "2026-12-13T9:05:07Z ",
+            "2026-12-13T+9:05:07Z",
+            "2026-12-13T09:05:07+00:00",
+        ] {
+            assert_eq!(parse_stamp(bad), None, "{bad:?}");
+        }
     }
 
     #[test]

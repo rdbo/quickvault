@@ -2,8 +2,8 @@
 
 //! The Tasks space (0016 §3): three columns of cards, quick add, colour
 //! labels and their filters, drag between columns (pointer events: the engines' HTML drag
-//! and drop is uneven), a card menu for the same moves, and the details
-//! sheet. Cards, columns and the form come from the frame; the page keeps
+//! and drop is uneven), a card menu for the same moves and duplicates, task
+//! times (§3.4), and the details sheet. Cards, columns and the form come from the frame; the page keeps
 //! only the drag in progress and which menu is open.
 use crate::icons::{Icon, Svg};
 use crate::input::{Input, Kind};
@@ -98,19 +98,98 @@ pub(crate) fn short_date(date: &str) -> String {
     }
 }
 
+/// A time (ms since 1970 UTC) as the local day, `YYYY-MM-DD`.
+fn local_date(ms: i64) -> String {
+    let d = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(ms as f64));
+    format!(
+        "{:04}-{:02}-{:02}",
+        d.get_full_year(),
+        d.get_month() + 1,
+        d.get_date()
+    )
+}
+
+/// A time as "Dec 12, 14:05" in the local time zone.
+fn local_time(ms: i64) -> String {
+    let d = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(ms as f64));
+    format!(
+        "{}, {:02}:{:02}",
+        short_date(&local_date(ms)),
+        d.get_hours(),
+        d.get_minutes()
+    )
+}
+
+const MINUTE: f64 = 60_000.0;
+const HOUR: f64 = 60.0 * MINUTE;
+const DAY: f64 = 24.0 * HOUR;
+
+/// A span in ms as a card shows it: "<1m", "5m", "3h", "2d" (0016 §3.4).
+fn short_span(ms: f64) -> String {
+    if ms < MINUTE {
+        "<1m".to_owned()
+    } else if ms < HOUR {
+        format!("{}m", (ms / MINUTE) as u64)
+    } else if ms < DAY {
+        format!("{}h", (ms / HOUR) as u64)
+    } else {
+        format!("{}d", (ms / DAY) as u64)
+    }
+}
+
+/// A span in ms in words: "less than a minute", "5 minutes", "2 days".
+fn long_span(ms: f64) -> String {
+    let (n, unit) = if ms < MINUTE {
+        return "less than a minute".to_owned();
+    } else if ms < HOUR {
+        ((ms / MINUTE) as u64, "minute")
+    } else if ms < DAY {
+        ((ms / HOUR) as u64, "hour")
+    } else {
+        ((ms / DAY) as u64, "day")
+    };
+    if n == 1 {
+        format!("1 {unit}")
+    } else {
+        format!("{n} {unit}s")
+    }
+}
+
+/// From `from` to `to` in ms; a time after `to` (another device's clock)
+/// counts as no time.
+fn span(from: i64, to: f64) -> f64 {
+    (to - from as f64).max(0.0)
+}
+
+/// The page's clock in ms, ticking once a minute while the board is shown:
+/// card ages and the sheet's times change their text only.
+fn minute_clock() -> RwSignal<f64> {
+    let now = RwSignal::new(js_sys::Date::now());
+    if let Ok(tick) = set_interval_with_handle(
+        move || {
+            let _ = now.try_set(js_sys::Date::now());
+        },
+        std::time::Duration::from_secs(60),
+    ) {
+        on_cleanup(move || tick.clear());
+    }
+    now
+}
+
 /// The due chip's class and text.
 fn due_label(due: &str, done: bool) -> (&'static str, String) {
     let now = today();
+    // "Due" in words: a card's other chips are times too.
     if done {
-        ("due", short_date(due))
+        ("due", format!("Due {}", short_date(due)))
     } else if due < now.as_str() {
         ("due over", format!("Overdue · {}", short_date(due)))
     } else if due == now {
-        ("due today", "Today".to_owned())
+        ("due today", "Due today".to_owned())
     } else if due == day_after(1.0) {
-        ("due", "Tomorrow".to_owned())
+        ("due", "Due tomorrow".to_owned())
     } else {
-        ("due", short_date(due))
+        ("due", format!("Due {}", short_date(due)))
     }
 }
 
@@ -380,6 +459,7 @@ pub(crate) fn tasks(body: Memo<Option<PageBody>>, busy: Memo<bool>) -> impl Into
         }
     });
     let add = move || ws(WsAct::TaskAdd);
+    let now = minute_clock();
     view! {
         <div class="tasks">
             <div class="tasks-head">
@@ -441,7 +521,7 @@ pub(crate) fn tasks(body: Memo<Option<PageBody>>, busy: Memo<bool>) -> impl Into
                                 })}
                             </header>
                             <div class="task-cards">
-                                {col.cards.into_iter().map(|card| card_view(card, status, Ctl { busy, menu, drag, over, hold, pending })).collect_view()}
+                                {col.cards.into_iter().map(|card| card_view(card, status, Ctl { busy, menu, drag, over, hold, pending, now })).collect_view()}
                                 {(count == 0).then(|| view! {
                                     <p class="task-empty">{move || if loading.get() { "Loading…" } else { match status {
                                         TaskStatus::Todo => "Nothing to do. Add a task above.",
@@ -455,7 +535,7 @@ pub(crate) fn tasks(body: Memo<Option<PageBody>>, busy: Memo<bool>) -> impl Into
                 }).collect_view()}
             </div>
             {move || drag.get().filter(|d| d.live).map(ghost)}
-            {move || form_open.get().then(|| form_view(form, busy))}
+            {move || form_open.get().then(|| form_view(form, busy, now))}
         </div>
     }
 }
@@ -487,6 +567,7 @@ struct Ctl {
     over: RwSignal<Option<TaskStatus>>,
     hold: StoredValue<u64>,
     pending: Pending,
+    now: RwSignal<f64>,
 }
 
 fn card_view(card: TaskCard, status: TaskStatus, ctl: Ctl) -> impl IntoView {
@@ -497,12 +578,37 @@ fn card_view(card: TaskCard, status: TaskStatus, ctl: Ctl) -> impl IntoView {
         over,
         hold,
         pending,
+        now,
     } = ctl;
     let id = card.id;
     let done = status == TaskStatus::Done;
     let title = card.title.to_string();
     let due = card.due.clone().map(|d| due_label(&d, done));
     let link = card.link.clone();
+    // How long in this column, or when it was done (0016 §3.4).
+    let since = card.since.map(|at| {
+        let hint = if done {
+            format!("Completed {}", local_time(at))
+        } else {
+            format!("In {} since {}", status_label(status), local_time(at))
+        };
+        // The tooltip has the full sentence.
+        let text = move || {
+            if done {
+                let day = local_date(at);
+                if day == today() {
+                    "Done today".to_owned()
+                } else {
+                    format!("Done {}", short_date(&day))
+                }
+            } else {
+                // The clock and the time, as other boards show it: "3h".
+                short_span(span(at, now.get()))
+            }
+        };
+        let icon = if done { Icon::Check } else { Icon::Clock };
+        view! { <span class="task-time" title=hint.clone() aria-label=hint><Svg icon=icon/>{text}</span> }
+    });
     let start = {
         let title = title.clone();
         move |e: web_sys::PointerEvent| {
@@ -654,9 +760,10 @@ fn card_view(card: TaskCard, status: TaskStatus, ctl: Ctl) -> impl IntoView {
             </button>
             <div class="task-body">
                 <b class="task-title">{title.clone()}</b>
-                {(due.is_some() || link.is_some() || card.conflict).then(|| view! {
+                {(due.is_some() || link.is_some() || card.conflict || since.is_some()).then(|| view! {
                     <span class="task-meta">
                         {due.clone().map(|(c, t)| view! { <span class=c><Svg icon=Icon::Calendar/>{t}</span> })}
+                        {since}
                         {link.clone().map(|l| {
                             let to = l.id;
                             view! {
@@ -691,6 +798,17 @@ fn card_view(card: TaskCard, status: TaskStatus, ctl: Ctl) -> impl IntoView {
                         }).collect_view()}
                         <button class="mi" role="menuitem" on:click=move |_| { menu.set(None); ws(WsAct::TaskOpen(id)); }><Svg icon=Icon::Edit/>"Details"</button>
                         <hr/>
+                        // A copy in any column, this one too (0016 §3.3).
+                        <div class="label">"DUPLICATE TO"</div>
+                        <div class="task-dup" role="group" aria-label="Duplicate to">
+                            {[TaskStatus::Todo, TaskStatus::Doing, TaskStatus::Done].into_iter().map(|to| view! {
+                                <button class="btn subtle" role="menuitem" aria-label=format!("Duplicate to {}", status_label(to))
+                                    on:click=move |_| { menu.set(None); ws(WsAct::TaskDuplicate(id, to)); }>
+                                    <Svg icon=Icon::Copy/>{status_label(to)}
+                                </button>
+                            }).collect_view()}
+                        </div>
+                        <hr/>
                         <button class="mi danger" role="menuitem" on:click=move |_| { menu.set(None); ws(WsAct::Delete(qv_ui_api::ItemRef::Entry(id))); }><Svg icon=Icon::Trash/>"Move to the trash"</button>
                     </div>
                 </Show>
@@ -702,7 +820,7 @@ fn card_view(card: TaskCard, status: TaskStatus, ctl: Ctl) -> impl IntoView {
 /// The details sheet, mounted once while the form is open: its fields
 /// follow the frame without remounting, so typing keeps focus. Typing goes
 /// to Rust as it happens; Save writes it.
-fn form_view(form: Memo<Option<TaskForm>>, busy: Memo<bool>) -> impl IntoView {
+fn form_view(form: Memo<Option<TaskForm>>, busy: Memo<bool>, now: RwSignal<f64>) -> impl IntoView {
     let title = Signal::derive(move || {
         form.with(|f| f.as_ref().map(|f| f.title.to_string()).unwrap_or_default())
     });
@@ -715,6 +833,12 @@ fn form_view(form: Memo<Option<TaskForm>>, busy: Memo<bool>) -> impl IntoView {
         Memo::new(move |_| form.with(|f| f.as_ref().map(|f| f.due.clone()).unwrap_or_default()));
     let link = Memo::new(move |_| form.with(|f| f.as_ref().and_then(|f| f.link.clone())));
     let colour = Memo::new(move |_| form.with(|f| f.as_ref().and_then(|f| f.colour)));
+    let times = Memo::new(move |_| {
+        form.with(|f| {
+            f.as_ref()
+                .and_then(|f| Some((f.created?, f.started, f.since, f.saved?)))
+        })
+    });
     let new = form.with_untracked(|f| f.as_ref().is_some_and(|f| f.new));
     if new {
         crate::focus_soon("task-title");
@@ -765,6 +889,27 @@ fn form_view(form: Memo<Option<TaskForm>>, busy: Memo<bool>) -> impl IntoView {
                     {swatch_row(move || colour.get(), busy, |c| ws(WsAct::TaskSetColour(c)))}
                 </div>
                 <Input field=WsField::TaskNotes label="Details" kind=Kind::Multi value=notes placeholder="Optional"/>
+                // The saved task's times (0016 §3.4).
+                {move || times.get().map(|(created, started, since, saved)| view! {
+                    <div class="field">
+                        <label>"Time"</label>
+                        <dl class="task-times">
+                            <dt>"Created"</dt><dd>{local_time(created)}</dd>
+                            {started.map(|t| view! { <dt>"Started"</dt><dd>{local_time(t)}</dd> })}
+                            {match (saved, since) {
+                                (TaskStatus::Done, Some(done)) => {
+                                    let took = long_span(span(started.unwrap_or(created), done as f64));
+                                    view! { <dt>"Completed"</dt><dd>{format!("{} · took {took}", local_time(done))}</dd> }.into_any()
+                                }
+                                (_, Some(at)) => view! {
+                                    <dt>{format!("In {}", status_label(saved))}</dt>
+                                    <dd>{move || format!("for {} · since {}", long_span(span(at, now.get())), local_time(at))}</dd>
+                                }.into_any(),
+                                (_, None) => ().into_any(),
+                            }}
+                        </dl>
+                    </div>
+                })}
                 {move || link.get().map(|l| {
                     let to = l.id;
                     view! {

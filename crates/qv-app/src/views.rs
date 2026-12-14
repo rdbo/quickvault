@@ -1198,7 +1198,7 @@ pub struct CodeNow {
     pub period: u32,
 }
 /// The device clock as a vault timestamp.
-fn now() -> qv_core::Timestamp {
+pub(crate) fn now() -> qv_core::Timestamp {
     let ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));

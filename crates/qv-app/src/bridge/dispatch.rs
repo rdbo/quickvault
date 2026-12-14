@@ -220,6 +220,9 @@ fn ws_back(c: &Controller, epoch: FormEpoch, refs: &Refs, a: &api::WsAct) -> Opt
         A::TaskForEntry(e) => WsAction::TaskForEntry(refs.entry(*e)?),
         A::TaskDelete => WsAction::TaskDelete,
         A::TaskClearDone => WsAction::TaskClearDone,
+        A::TaskDuplicate(t, s) => {
+            WsAction::TaskDuplicate(refs.entry(*t)?, convert::task_status_back(*s))
+        }
         A::BoardNew => WsAction::BoardNew,
         A::BoardRename => WsAction::BoardRename,
         A::Board(op) => WsAction::Board(convert::board_op_back(refs, op)?),

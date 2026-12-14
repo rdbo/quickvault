@@ -623,6 +623,7 @@ fn entry_screen(ctx: &mut Ctx<'_>, view: &View, entry: EntryHandle) -> api::Deta
                 link: None,
                 colour: t.colour,
                 conflict: t.conflict,
+                since: t.since.map(|s| s.0),
             })
             .collect(),
     }))

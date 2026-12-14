@@ -4,6 +4,7 @@
 //! ordinary entry draft that changes only the task's shown parts.
 use crate::controller::{AppError, Controller, FormEpoch};
 use crate::tasks::{self, TaskStatus};
+use crate::views::now;
 use crate::workspace::{Screen, TaskForm, Undo, WsAction, WsField, on_ws};
 use qv_core::{EntryHandle, ItemHandle, Session};
 
@@ -41,7 +42,7 @@ pub(crate) fn run(c: &Controller, epoch: FormEpoch, action: WsAction) -> Result<
             }
             c.run_op(epoch, None, move |s, _, _| {
                 let root = s.root()?;
-                let mut draft = tasks::new_task(s, root, &title, None)?;
+                let mut draft = tasks::new_task(s, root, &title, None, now())?;
                 tasks::set_colour(&mut draft, colour)?;
                 s.save_entry(draft)?;
                 Ok(on_ws(|ws| {
@@ -52,7 +53,7 @@ pub(crate) fn run(c: &Controller, epoch: FormEpoch, action: WsAction) -> Result<
         WsAction::TaskMove(task, status) => c.run_op(epoch, None, move |s, _, _| {
             let mut draft = edit(s, task)?;
             if tasks::status_of(&draft) != status {
-                tasks::set_status(&mut draft, status)?;
+                tasks::moved(&mut draft, status, now())?;
                 s.save_entry(draft)?;
             }
             Ok(on_ws(|_| {}))
@@ -78,7 +79,7 @@ pub(crate) fn run(c: &Controller, epoch: FormEpoch, action: WsAction) -> Result<
             } else {
                 TaskStatus::Done
             };
-            tasks::set_status(&mut draft, to)?;
+            tasks::moved(&mut draft, to, now())?;
             s.save_entry(draft)?;
             Ok(on_ws(|_| {}))
         }),
@@ -88,10 +89,12 @@ pub(crate) fn run(c: &Controller, epoch: FormEpoch, action: WsAction) -> Result<
                     return Err(AppError::InvalidInput);
                 }
                 let draft = edit(s, task)?;
+                let opened = Some(tasks::status_of(&draft));
                 ws.task_form = Some(TaskForm {
                     draft,
                     task: Some(task),
                     back: Screen::Tasks,
+                    opened,
                 });
                 ws.open_form(Screen::TaskEdit);
                 Ok(())
@@ -103,11 +106,12 @@ pub(crate) fn run(c: &Controller, epoch: FormEpoch, action: WsAction) -> Result<
                     return Err(AppError::InvalidInput);
                 }
                 s.entry(entry)?;
-                let draft = tasks::new_task(s, s.root()?, "", Some(&entry.id_hex()))?;
+                let draft = tasks::new_task(s, s.root()?, "", Some(&entry.id_hex()), now())?;
                 ws.task_form = Some(TaskForm {
                     draft,
                     task: None,
                     back: Screen::Entry(entry),
+                    opened: None,
                 });
                 ws.open_form(Screen::TaskEdit);
                 Ok(())
@@ -142,8 +146,14 @@ pub(crate) fn run(c: &Controller, epoch: FormEpoch, action: WsAction) -> Result<
                 .ok_or(AppError::InvalidInput)??;
             let back = form.back.clone();
             let new = form.task.is_none();
+            let mut draft = form.draft;
+            // A new task, or a changed status, enters its column now.
+            let status = tasks::status_of(&draft);
+            if form.opened != Some(status) {
+                tasks::moved(&mut draft, status, now())?;
+            }
             c.run_op(epoch, None, move |s, _, _| {
-                s.save_entry(form.draft)?;
+                s.save_entry(draft)?;
                 Ok(on_ws(move |ws| {
                     ws.land(back);
                     ws.notice = Some(if new { "Task added." } else { "Saved." });
@@ -206,6 +216,18 @@ pub(crate) fn run(c: &Controller, epoch: FormEpoch, action: WsAction) -> Result<
                 }))
             })
         }
+        WsAction::TaskDuplicate(task, to) => c.run_op(epoch, None, move |s, _, _| {
+            let source = edit(s, task)?;
+            let copy = tasks::duplicate(s, &source, to, now())?;
+            s.save_entry(copy)?;
+            Ok(on_ws(move |ws| {
+                ws.notice = Some(match to {
+                    TaskStatus::Todo => "Duplicated to To do.",
+                    TaskStatus::Doing => "Duplicated to Doing.",
+                    TaskStatus::Done => "Duplicated to Done.",
+                });
+            }))
+        }),
         _ => Err(AppError::InvalidInput),
     }
 }

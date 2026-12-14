@@ -126,6 +126,7 @@ fn tasks(ctx: &mut Ctx<'_>) -> api::PageBody {
                     link: r.link.as_ref().map(|l| task_link(ctx.refs, l)),
                     colour: r.colour,
                     conflict: r.conflict,
+                    since: r.since.map(|t| t.0),
                 })
                 .collect(),
         })
@@ -142,11 +143,20 @@ fn tasks(ctx: &mut Ctx<'_>) -> api::PageBody {
                     crate::tasks::link_of(&f.draft),
                     crate::tasks::colour_of(&f.draft),
                     f.task.is_none(),
+                    // A new task has no times yet.
+                    f.opened.map(|saved| {
+                        (
+                            e.created_at.0,
+                            crate::tasks::time_of(&f.draft, crate::tasks::STARTED).map(|t| t.0),
+                            crate::tasks::time_of(&f.draft, crate::tasks::SINCE).map(|t| t.0),
+                            saved,
+                        )
+                    }),
                 )
             })
         })
         .flatten();
-    let form = form.map(|(title, notes, due, status, link, colour, new)| {
+    let form = form.map(|(title, notes, due, status, link, colour, new, times)| {
         let link = link.and_then(|id| {
             let read = c.read(epoch, |s| {
                 Ok(s.linked_entries(&[id])?
@@ -172,6 +182,10 @@ fn tasks(ctx: &mut Ctx<'_>) -> api::PageBody {
             link,
             colour,
             new,
+            created: times.map(|t| t.0),
+            started: times.and_then(|t| t.1),
+            since: times.and_then(|t| t.2),
+            saved: times.map(|t| convert::task_status(t.3)),
         }
     });
     api::PageBody::Tasks(Box::new(api::Tasks {

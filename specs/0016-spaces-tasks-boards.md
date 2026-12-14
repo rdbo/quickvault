@@ -108,13 +108,19 @@ readers, so the hold-and-slide gesture is a shortcut, never the only way.
   other value is shown as To do and kept until the user moves the task;
 - optionally a field named `Item` (kind text, not protected) holding the
   record ID of a linked Vault entry as 32 lowercase hex digits. A malformed
-  value, or one that names no live entry, links to nothing and is kept.
+  value, or one that names no live entry, links to nothing and is kept;
+- optionally a field named `Since` (kind text, not protected): when the
+  task entered its current column, and a field named `Started` (kind text,
+  not protected): when it first entered Doing. Both hold a UTC time in
+  whole seconds, exactly `YYYY-MM-DDTHH:MM:SSZ` (years 1970–9999); any
+  other value means the time is unknown, and it is kept until §3.4
+  replaces it.
 
 When it changes a task, the app edits only the parts it shows (the icon
 only through its colour token, §3.5) and keeps every other field, unknown
 keys and conflicts' rules (0003 §2.2)
-as they are. The first field named `Status` (or `Item`) counts; later ones
-are kept untouched.
+as they are. The first field named `Status` (or `Item`, `Since`,
+`Started`) counts; later ones are kept untouched.
 
 3.2. **Board.** The Tasks space shows the tasks as three columns, To do,
 Doing and Done. Within a column tasks are ordered by due date (earliest
@@ -131,6 +137,16 @@ that it shows the first 2,000 by that order.
   it, faster nearer the edge; on phones the columns snap again on the drop.
 - *Menu*: the card's ⋯ button, or a right-click, opens the card's menu.
 - *Done*: a card's check box moves it to Done, and back to To do.
+- *Duplicate*: the card's menu duplicates the task into any of the three
+  columns (owner request, 2026-12-13). The copy is a new task at the root
+  with the original's title, details, due date, colour, linked item and
+  other fields (values copied as they are; a protected field stays
+  protected), the chosen status and new times (§3.4: `Since` now,
+  `Started` only when the chosen column is Doing; it is created now). It
+  takes none of the original's attachments, history or unknown keys. A
+  task with conflicting versions is not duplicated until it is resolved. A
+  notice confirms the copy; it is deleted like any task, so there is no
+  Undo.
 - *Open*: a card opens the task's details: title, details, due date (or
   none), status, the linked item (open it, or unlink it) and delete. Saving
   is explicit; Escape or Back cancels.
@@ -143,6 +159,32 @@ that it shows the first 2,000 by that order.
   linked to that entry and opens its details.
 - Filters: All, or one colour label (§3.5); a new task gets the colour
   shown.
+
+3.4. **Time** (owner request, 2026-12-13; the design is owner-delegated).
+- A task's creation time is its entry's `created_at` (0003 §5).
+- The app sets `Since` to the device clock whenever it adds a task or
+  changes a task's status: a move, the check box, a details save whose
+  status differs from the saved one, a duplicate. When a task enters Doing
+  without a well-formed `Started`, it sets `Started` too; moving the task
+  on keeps `Started`. Editing anything else changes neither.
+- A Done task's completion time is its `Since`; how long it took runs from
+  `Started` (or the creation time, when it never started) to completion.
+- Cards show, in the device's time zone and refreshed at least once a
+  minute: To do and Doing cards how long the task has been in its column,
+  as a clock and the time (`<1m`, `5m`, `3h`, `2d`; the full sentence as
+  its tooltip and accessible name), Done cards the day it was completed ("Done today", "Done
+  Dec 12"). A due date says so ("Due today", "Due Dec 20", "Overdue ·
+  Dec 1"), so the two never read alike. An unknown time
+  shows nothing; a time after the device's clock (clocks differ between
+  devices) counts as now.
+- The details of a saved task list its creation, start and completion
+  times, how long it took, and how long it has been in its column.
+- Tasks saved before these fields existed have none: they show their
+  times from their next move, and no time is guessed for them. An app
+  without §3.4 that moves a task keeps its `Since` (§3.1), so its age counts
+  from the last move made by an app with §3.4 until the next one.
+- There is no total of time across several stints in Doing and no log of
+  past moves (Open Question 11).
 
 3.5. **Colour labels.** A task's colour is the entry's colour token (`icon`
 `hue:<0–11>`, 0003 §5.5); no colour is "Automatic", shown as no label. The
@@ -415,7 +457,10 @@ Tasks and boards are encrypted entries: nothing new leaves the vault, and
 LAN sync, archives and snapshots carry them as they carry any item. Their
 fields are not protected, so they show without a reveal; the view cache
 retains the text fields (`Status`, `Item`) like any unprotected text field,
-not the `Drawing` scene. Classifying an entry's space uses only its
+not the `Drawing` scene. Task times (`Since`, `Started`) are unprotected
+text fields too: they tell anyone who can read the vault when its owner
+worked on a task, as entry timestamps already do. A duplicate copies a
+task's field values from one protected container into another (0008). Classifying an entry's space uses only its
 decrypted type hint, inside the unlocked session. Files keeps file content
 as attachments under 0003 §6; what is new is that thumbnails are decoded
 without a per-file action and that a thumbnail is made from authenticated
@@ -449,6 +494,9 @@ unlocked, and it is not kept in the searchable view cache (§7.2).
    notes without protected fields.
 10. Notes: checklists or light formatting (Markdown) in the text, and
     sorting the list by title.
+11. Tasks: the total time spent in Doing across several stints, and a log
+    of a task's past moves (each move would grow the entry, which syncs
+    and versions whole).
 
 ## Changelog
 
@@ -477,3 +525,12 @@ unlocked, and it is not kept in the searchable view cache (§7.2).
 - 2026-12-12: Owner feedback: §3.3 *Clear done* moves the shown Done tasks
   to the trash with one Undo; Open Question 6 keeps only automatic
   clearing.
+- 2026-12-13: Owner request (design owner-delegated; plan 0084): §3.1
+  `Since` and `Started` fields, §3.3 *Duplicate* into any column, new §3.4
+  task times on cards and in the details, Security Considerations, Open
+  Question 11.
+- 2026-12-14: §3.4 states how tasks from before the time fields, and moves
+  by apps without §3.4, show their times.
+- 2026-12-14: Owner feedback: §3.4 card times and due dates are worded
+  ("Done today", "Due today"); the time in a column is a clock and the
+  time ("3h").

@@ -605,6 +605,8 @@ pub enum WsAct {
     TaskDelete,
     /// Move the Done tasks shown to the trash (0016 §3.3).
     TaskClearDone,
+    /// A copy of a task in a column (0016 §3.3).
+    TaskDuplicate(Ref, TaskStatus),
     BoardNew,
     BoardRename,
     Board(BoardOp),

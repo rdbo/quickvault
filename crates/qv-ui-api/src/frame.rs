@@ -1787,6 +1787,8 @@ pub struct TaskCard {
     pub colour: Option<u8>,
     /// It has conflicting versions.
     pub conflict: bool,
+    /// When it entered its column, ms since 1970 UTC (0016 §3.4).
+    pub since: Option<i64>,
 }
 
 /// A linked Vault item: title and colour only.
@@ -1828,6 +1830,14 @@ pub struct TaskForm {
     pub colour: Option<u8>,
     /// It is not saved yet.
     pub new: bool,
+    /// The saved task's creation time, ms since 1970 UTC (0016 §3.4).
+    pub created: Option<i64>,
+    /// When it first entered Doing, when known.
+    pub started: Option<i64>,
+    /// When it entered its saved column, when known.
+    pub since: Option<i64>,
+    /// The saved status (`None` for a new task): what `since` is about.
+    pub saved: Option<TaskStatus>,
 }
 
 /// The generator.
