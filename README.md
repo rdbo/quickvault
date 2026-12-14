@@ -376,14 +376,15 @@ lifecycle and the main flows in depth.
 ## Project status
 
 QuickVault 1.0 (2026-11-16) shipped the offline vault and LAN sync on
-Linux, Android and Windows. The current release is **2.0.0** (2026-12-12).
+Linux, Android and Windows. The current release is **2.1.0** (2026-12-14).
 In 1.2 the app moved from Dioxus to Tauri 2 with a Leptos page, and it added
 easier two-factor setup, a fingerprint unlock for each vault, and lists that
 scroll continuously. 1.3 takes photos, videos and voice notes inside the app,
 encrypted into the vault without ever touching a file. 2.0 adds spaces
 beside the Vault: a Kanban task board, whiteboards, a file manager with
 thumbnails, and notes, all stored as ordinary encrypted items in the same
-vault formats.
+vault formats. 2.1 duplicates tasks into any column and tracks how long
+each task has been in its column, when it started and when it was done.
 
 | Phase | Scope | State |
 |-------|-------|-------|

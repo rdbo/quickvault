@@ -7,6 +7,12 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+## 2.1.0 — 2026-12-14
+
+- 2026-12-14: Version 2.1.0 (release notes: `docs/release-notes/2.1.0.md`):
+  tasks duplicate into any column and track time (plan 0084). The vault,
+  archive and snapshot formats are unchanged (spec 0015). Android version
+  code 20100.
 - 2026-12-13: Added (owner request, design delegated, spec 0016 §3.3–3.4,
   plan 0084): a task's menu duplicates it into any column (the copy keeps
   the title, details, due date, color, linked item and other fields, and
