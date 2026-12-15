@@ -79,14 +79,42 @@ fn run_with_platform(binary: &str, real_linux: bool) {
                 if real_linux { "1" } else { "0" },
             )
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .expect("synthetic engine harness"),
     );
+    // Keep only the harness's own report lines (which stage failed), all
+    // about synthetic values. The pipe is read to its end (lossily), so
+    // engine noise never fills it and the harness's writes never fail.
+    let mut stderr = std::io::BufReader::new(harness.0.stderr.take().expect("harness stderr"));
+    let kept = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let reader = {
+        let kept = kept.clone();
+        std::thread::spawn(move || {
+            let mut line = Vec::new();
+            while matches!(stderr.read_until(b'\n', &mut line), Ok(n) if n > 0) {
+                let text = String::from_utf8_lossy(&line);
+                let text = text.trim_end();
+                if (text.starts_with("synthetic ") || text.starts_with("boundary harness"))
+                    && let Ok(mut k) = kept.lock()
+                    && k.len() < 32
+                {
+                    k.push(text.to_owned());
+                }
+                line.clear();
+            }
+        })
+    };
     let end = Instant::now() + Duration::from_secs(250);
     loop {
         if let Some(status) = harness.0.try_wait().expect("harness wait") {
-            assert!(status.success(), "synthetic engine checks failed");
+            // Engine helpers may hold the pipe a moment after the harness.
+            let wait = Instant::now() + Duration::from_secs(2);
+            while !reader.is_finished() && Instant::now() < wait {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let report = kept.lock().map(|k| k.join("; ")).unwrap_or_default();
+            assert!(status.success(), "synthetic engine checks failed: {report}");
             break;
         }
         assert!(Instant::now() < end, "engine deadline");

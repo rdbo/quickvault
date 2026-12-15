@@ -59,7 +59,8 @@ rustls-webpki, untrusted) were removed.
   published advisory, not introduced here. zxcvbn 3.1.1 depends on chrono only
   for `target_arch = "wasm32"`, and QuickVault never builds `qv-core` for
   wasm32 (`qv-ui` does not depend on it), so it never ships. Ignored with that
-  reason; it applies to 1.1.1 as well.
+  reason; it applies to 1.1.1 as well. Removed 2026-12-14: `cargo deny`
+  reported it unmatched (chrono no longer in the resolved tree).
 - The glib 0.18 advisories stay: Tauri's GTK3 stack pins glib 0.18 as Dioxus's
   did. The fxhash and rand 0.7 ignores were removed (no longer in the tree).
 

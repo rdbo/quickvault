@@ -81,6 +81,15 @@ package() {
 }
 APKBUILD
 
+# abuild-sign makes its temporary files with a bare `mktemp`. On Alpine Edge
+# (2026-12, abuild 3.19.0_rc1) that failed with "mktemp: : No such file or
+# directory", busybox's message for a missing temporary directory, so give it
+# a directory of its own (not abuild's tmpdir, which abuild removes) and log
+# the container's /tmp for the record.
+ls -ld /tmp || echo 'note: the container has no /tmp' >&2
+export TMPDIR="$work/systmp"
+mkdir -p "$TMPDIR"
+
 # Trust the throwaway public key inside this disposable build container so
 # abuild can verify its package while generating the repository index.
 # The container already runs as root; key installation needs no sudo/doas.

@@ -7,6 +7,19 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-12-14: Release. The Alpine Edge package failed to sign
+  ("mktemp: : No such file or directory", busybox's message for a missing
+  temporary directory, with abuild 3.19.0_rc1).
+  `crates/qv-app/scripts/package-alpine.sh` now gives abuild a temporary
+  directory of its own (`TMPDIR`) and logs the container's `/tmp`.
+- 2026-12-14: CI. `deny.toml` drops the RUSTSEC-2026-0543 (`chrono`)
+  ignore: `cargo deny` now reports it unmatched, which fails the
+  advisories check (the entry said to remove it then). The engine tests
+  (`crates/qv-app/tests/engine.rs`) now print the harness's own report
+  lines when it fails ("synthetic flow stage N failed"); before, its
+  stderr went to `/dev/null` and CI showed only "synthetic engine checks
+  failed".
+
 ## 2.1.0 — 2026-12-14
 
 - 2026-12-14: Version 2.1.0 (release notes: `docs/release-notes/2.1.0.md`):
