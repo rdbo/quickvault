@@ -749,6 +749,8 @@ pub enum ConfirmKind {
     LargeAttachment(u64),
     /// Trash a folder with this many folders and files below it.
     DeleteFolder(usize),
+    /// Trash this many Done tasks (Tasks' *Clear done*).
+    ClearDone(usize),
 }
 struct Pending {
     kind: ConfirmKind,
@@ -1862,6 +1864,9 @@ impl Controller {
             WsAction::SaveAttachment(_) => Some(ConfirmKind::SaveAttachment),
             WsAction::FileDelete(_) => {
                 crate::file_ops::confirm(self, epoch, action).map(ConfirmKind::DeleteFolder)
+            }
+            WsAction::TaskClearDone => {
+                crate::task_ops::confirm(self, epoch, action).map(ConfirmKind::ClearDone)
             }
             WsAction::FileAdd(_) => self
                 .peek(epoch, crate::documents::attachment_size)

@@ -166,3 +166,12 @@ None.
   clock and the time ("3h", as other tools show it); Done and due chips
   keep their words. Spec 0016 §3.4 and CHANGELOG follow.
 - 2026-12-14: Owner feedback: the card clock sat too far from its time; `.task-time` gap 4 px → 2 px (the clock icon has room inside its box).
+- 2026-12-15: Owner request: *Clear done* asks first ("Move the 3 done
+  tasks shown to the trash?"; `ConfirmKind::ClearDone`,
+  counted by `task_ops::confirm` with the same search and colour filter as
+  the action; no prompt when nothing is shown). Spec 0016 §3.3, the
+  `task_tests.rs` Clear done test (No keeps the tasks) and CHANGELOG
+  follow.
+- 2026-12-15: Owner feedback ("You can undo this" reads at a glance as
+  "You can't undo this"): the Clear done and folder delete confirmations
+  drop that sentence; the trash and Undo after the move are unchanged.

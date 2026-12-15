@@ -272,8 +272,9 @@ fn tasks_are_added_moved_edited_linked_filtered_and_deleted() {
     );
     assert_eq!(env.screen(), Screen::Tasks);
 
-    // Clear done (0016 §3.3): the Done tasks shown go to the trash
-    // together; the colour filter applies; one Undo brings them back.
+    // Clear done (0016 §3.3): it asks first, counting the Done tasks
+    // shown, then trashes them together; the colour filter applies; one
+    // Undo brings them back.
     let done = |env: &Env| -> Vec<_> {
         rows(env)
             .into_iter()
@@ -295,11 +296,25 @@ fn tasks_are_added_moved_edited_linked_filtered_and_deleted() {
     assert!(before.contains(&rent) && before.contains(&plants));
     env.act(WsAction::TaskFilter(Some(0)));
     env.act(WsAction::TaskClearDone);
+    assert_eq!(
+        env.c.pending(env.epoch()),
+        Some(crate::workspace::ConfirmKind::ClearDone(1))
+    );
+    // No keeps them.
+    env.act(WsAction::Answer(false));
+    assert_eq!(done(&env), before);
+    env.act(WsAction::TaskClearDone);
+    env.act(WsAction::Answer(true));
     assert_eq!(env.error(), None);
     let after = done(&env);
     assert!(!after.contains(&rent) && after.contains(&plants));
     env.act(WsAction::TaskFilter(None));
     env.act(WsAction::TaskClearDone);
+    assert_eq!(
+        env.c.pending(env.epoch()),
+        Some(crate::workspace::ConfirmKind::ClearDone(after.len()))
+    );
+    env.act(WsAction::Answer(true));
     assert!(done(&env).is_empty());
     // Only "Water plants" was left in Done.
     assert_eq!(env.notice(), Some("Moved the done task to the trash."));
@@ -310,8 +325,12 @@ fn tasks_are_added_moved_edited_linked_filtered_and_deleted() {
     };
     env.act(undo.action());
     assert_eq!(done(&env).len(), after.len());
-    // Nothing done: nothing happens.
+    // Nothing done: nothing asks and nothing happens.
     env.act(WsAction::TaskClearDone);
+    env.act(WsAction::Answer(true));
+    assert!(done(&env).is_empty());
+    env.act(WsAction::TaskClearDone);
+    assert_eq!(env.c.pending(env.epoch()), None);
     env.act(WsAction::TaskClearDone);
     assert!(done(&env).is_empty());
     assert_eq!(env.error(), None);

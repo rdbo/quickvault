@@ -6,7 +6,7 @@ use crate::controller::{AppError, Controller, FormEpoch};
 use crate::tasks::{self, TaskStatus};
 use crate::views::now;
 use crate::workspace::{Screen, TaskForm, Undo, WsAction, WsField, on_ws};
-use qv_core::{EntryHandle, ItemHandle, Session};
+use qv_core::{CancelToken, CoreError, EntryHandle, ItemHandle, Session};
 
 /// An editable task: one version, live, hinted `task`.
 fn edit(s: &Session, task: EntryHandle) -> Result<qv_core::EntryDraft, AppError> {
@@ -180,28 +180,9 @@ pub(crate) fn run(c: &Controller, epoch: FormEpoch, action: WsAction) -> Result<
             })
         }
         WsAction::TaskClearDone => {
-            // The Done tasks the board shows: its search and colour filter
-            // apply (0016 §3.3).
-            let (query, colour) = c
-                .with_ws(epoch, |ws, _| -> Result<_, AppError> {
-                    if ws.screen != Screen::Tasks {
-                        return Err(AppError::InvalidInput);
-                    }
-                    Ok((
-                        zeroize::Zeroizing::new(ws.text(WsField::TaskQuery)?.to_owned()),
-                        ws.task_filter,
-                    ))
-                })
-                .ok_or(AppError::InvalidInput)??;
+            let (query, colour) = board_filter(c, epoch)?;
             c.run_op(epoch, None, move |s, cancel, _| {
-                let (rows, _, _) = tasks::load(s, &query, cancel)?;
-                let done: Vec<EntryHandle> = rows
-                    .iter()
-                    .filter(|r| {
-                        r.status == TaskStatus::Done && (colour.is_none() || r.colour == colour)
-                    })
-                    .map(|r| r.handle)
-                    .collect();
+                let done = shown_done(s, &query, colour, cancel)?;
                 if done.is_empty() {
                     return Ok(on_ws(|_| {}));
                 }
@@ -230,6 +211,53 @@ pub(crate) fn run(c: &Controller, epoch: FormEpoch, action: WsAction) -> Result<
         }),
         _ => Err(AppError::InvalidInput),
     }
+}
+
+/// The board's search and colour filter.
+fn board_filter(
+    c: &Controller,
+    epoch: FormEpoch,
+) -> Result<(zeroize::Zeroizing<String>, Option<u8>), AppError> {
+    c.with_ws(epoch, |ws, _| -> Result<_, AppError> {
+        if ws.screen != Screen::Tasks {
+            return Err(AppError::InvalidInput);
+        }
+        Ok((
+            zeroize::Zeroizing::new(ws.text(WsField::TaskQuery)?.to_owned()),
+            ws.task_filter,
+        ))
+    })
+    .ok_or(AppError::InvalidInput)?
+}
+
+/// The Done tasks the board shows: its search and colour filter apply
+/// (0016 §3.3).
+fn shown_done(
+    s: &Session,
+    query: &str,
+    colour: Option<u8>,
+    cancel: &CancelToken,
+) -> Result<Vec<EntryHandle>, CoreError> {
+    let (rows, _, _) = tasks::load(s, query, cancel)?;
+    Ok(rows
+        .iter()
+        .filter(|r| r.status == TaskStatus::Done && (colour.is_none() || r.colour == colour))
+        .map(|r| r.handle)
+        .collect())
+}
+
+/// How many Done tasks *Clear done* would move to the trash, when any: it
+/// asks first (0016 §3.3).
+pub(crate) fn confirm(c: &Controller, epoch: FormEpoch, action: &WsAction) -> Option<usize> {
+    if !matches!(action, WsAction::TaskClearDone) {
+        return None;
+    }
+    let (query, colour) = board_filter(c, epoch).ok()?;
+    c.read(epoch, move |s| {
+        shown_done(s, &query, colour, &CancelToken::new()).map(|d| d.len())
+    })
+    .and_then(Result::ok)
+    .filter(|n| *n > 0)
 }
 
 #[cfg(test)]

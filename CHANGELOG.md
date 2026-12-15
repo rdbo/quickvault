@@ -7,6 +7,9 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-12-15: Changed (owner request, spec 0016 §3.3): Tasks' *Clear
+  done* asks before moving the Done tasks shown to the trash, naming how
+  many it moves; nothing asks when no Done task is shown.
 - 2026-12-14: Release. The Alpine Edge package failed to sign
   ("mktemp: : No such file or directory", busybox's message for a missing
   temporary directory, with abuild 3.19.0_rc1).

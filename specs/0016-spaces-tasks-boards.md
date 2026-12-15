@@ -154,7 +154,9 @@ that it shows the first 2,000 by that order.
 - *Clear done*: the Done column's button moves the Done tasks it shows
   (those the search and colour filter leave in it) to the trash in one
   transaction, with one Undo for all (owner request, 2026-12-12; Open
-  Question 6).
+  Question 6). It asks first, naming how many tasks it moves (owner
+  request, 2026-12-15); with none shown it neither asks nor changes
+  anything. The tasks moved are those shown when the answer is given.
 - *From an item*: an entry's page offers "Add a task", which creates a task
   linked to that entry and opens its details.
 - Filters: All, or one colour label (§3.5); a new task gets the colour
@@ -534,3 +536,5 @@ unlocked, and it is not kept in the searchable view cache (§7.2).
 - 2026-12-14: Owner feedback: §3.4 card times and due dates are worded
   ("Done today", "Due today"); the time in a column is a clock and the
   time ("3h").
+- 2026-12-15: Owner request: §3.3 *Clear done* asks first, naming how
+  many Done tasks it moves to the trash.
