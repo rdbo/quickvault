@@ -1092,6 +1092,25 @@ pub(crate) fn sync_theme(theme: crate::prefs::Theme) {
         });
     }
 }
+/// The window drops FLAG_SECURE only while the user allows screenshots
+/// (0008 §3, plan 0085). Called on every UI tick; JNI runs only when the
+/// choice changes, and again after a failed call. The activity keeps its status bit 4 set throughout an
+/// intended change, so the lock watcher sees protection lost only when a
+/// protected window is not.
+pub(crate) fn sync_screenshots(allow: bool) {
+    static SENT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(u8::MAX);
+    let want = u8::from(allow);
+    if SENT.swap(want, std::sync::atomic::Ordering::SeqCst) != want
+        && call(|env, a| {
+            env.call_method(a, "qvAllowCapture", "(Z)V", &[JValue::Bool(allow.into())])
+                .map(|_| ())
+        })
+        .is_err()
+    {
+        // Not delivered: try again on the next tick.
+        SENT.store(u8::MAX, std::sync::atomic::Ordering::SeqCst);
+    }
+}
 /// Back reached the app's top level with nothing to close: the activity
 /// shows "Press back again" and closes on a second Back within 2 seconds.
 pub(crate) fn back_at_root() {

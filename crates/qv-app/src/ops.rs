@@ -1579,6 +1579,7 @@ pub(crate) fn run(
             crate::android::open_autofill_settings();
             Ok(())
         }
+        WsAction::Screenshots(on) => c.set_screenshots(on),
         WsAction::DeleteOldSnapshots => {
             let ids = c
                 .with_ws(epoch, |ws, _| std::mem::take(&mut ws.old_snapshots))

@@ -178,6 +178,7 @@ fn ws_back(c: &Controller, epoch: FormEpoch, refs: &Refs, a: &api::WsAct) -> Opt
         A::AutofillCancel => WsAction::AutofillCancel,
         A::AutofillLink(e) => WsAction::AutofillLink(refs.entry(*e)?),
         A::OpenAutofillSettings => WsAction::OpenAutofillSettings,
+        A::Screenshots(on) => WsAction::Screenshots(*on),
         A::DeleteOldSnapshots => WsAction::DeleteOldSnapshots,
         A::DeleteSnapshot(id) => WsAction::DeleteSnapshot(hex(id)?),
         A::DeleteAllSnapshots => WsAction::DeleteAllSnapshots,

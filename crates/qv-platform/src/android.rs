@@ -37,7 +37,8 @@ pub struct AndroidState {
     pub background: Duration,
     /// Display is interactive and keyguard is not locked.
     pub screen_unlocked: bool,
-    /// FLAG_SECURE was observed on this window before enabling inputs.
+    /// FLAG_SECURE was observed on this window before enabling inputs, or
+    /// the user allowed screenshots in Settings (0008 §3, plan 0085).
     pub secure_window: bool,
 }
 #[derive(Default)]

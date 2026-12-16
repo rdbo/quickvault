@@ -112,7 +112,9 @@ release, but no longer gates the feature.
 - **Preferences.** The app keeps one non-secret preferences file in its
   private state directory:
   - the theme (dark, light or follow the system);
-  - the protection status the user last acknowledged.
+  - the protection status the user last acknowledged;
+  - on Android, whether screenshots are allowed (off by default; turning
+    it on asks first, 0008 §3).
 
   It is bounded (at most 256 bytes), parsed strictly, written to a mode-0600
   temporary file and renamed into place, and never followed through a link.
@@ -766,6 +768,8 @@ does not establish input cleanup, keystore enforcement or autofill-origin trust.
 
 ## Changelog
 
+- 2026-12-15: §1.8: the preferences file records whether screenshots are
+  allowed on an Android device (owner request, plan 0085).
 - 2026-12-12: §1.8: a fifth space, Notes (0016 §7; owner request, plan
   0083), with Ctrl+5.
 - 2026-12-12: §1.8: a fourth space, Files (0016 §6; owner request, plan

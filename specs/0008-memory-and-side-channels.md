@@ -100,7 +100,7 @@ query, as matching already does.
 | Channel | Rule |
 |---------|------|
 | Clipboard | Use sensitive/no-history flags, clear after 20 seconds only if still owned; flags cannot force all clipboard managers to comply |
-| Screenshots/recents | Android FLAG_SECURE; hide previews where supported; no universal desktop screenshot-prevention claim |
+| Screenshots/recents | Android FLAG_SECURE; hide previews where supported; no universal desktop screenshot-prevention claim. The user may allow screenshots on an Android device in Settings, after a confirmation that names what becomes capturable: the window then drops FLAG_SECURE, the recent-apps preview stays hidden where the OS can (Android 13+), and the QR scan window keeps FLAG_SECURE. Turning it off restores FLAG_SECURE; a window that should be protected and is not locks the vault as before |
 | Keyboard | Password/no-learning hints where supported; masked webview secret inputs are permitted; clear controls after use and on lock, with framework/OS memory limits documented |
 | Logs/crash reports | No plaintext, keys, recovery phrases, tokens or secret-bearing URLs; redact at type boundaries |
 | Temp files | No plaintext; explicit plaintext export is a separately confirmed operation to a user-selected path |
@@ -274,6 +274,9 @@ out of scope. Remotely supplied parser/rendering inputs remain in scope.
 
 ## Changelog
 
+- 2026-12-15: §3 Screenshots/recents row: an Android device setting allows
+  screenshots after a confirmation; recents stay hidden on Android 13+ and
+  the QR scan window stays protected (owner request, plan 0085).
 - 2026-12-03: §3 Autofill row: the app's own window is not offered to
   other autofill services (Android excludes the window and webview; the
   Windows and Linux webviews keep none), with Android's explicit-request

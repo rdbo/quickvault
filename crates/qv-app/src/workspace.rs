@@ -548,6 +548,9 @@ pub enum WsAction {
     AutofillLink(EntryHandle),
     /// Open the OS autofill-service settings.
     OpenAutofillSettings,
+    /// Allow (after a confirmation) or forbid screenshots on this device
+    /// (Android, 0008 §3).
+    Screenshots(bool),
     /// Delete snapshots taken before a password change.
     DeleteOldSnapshots,
     /// Delete one snapshot (0007 §3.3).
@@ -751,6 +754,8 @@ pub enum ConfirmKind {
     DeleteFolder(usize),
     /// Trash this many Done tasks (Tasks' *Clear done*).
     ClearDone(usize),
+    /// Allow screenshots of the app on this device (0008 §3).
+    AllowScreenshots,
 }
 struct Pending {
     kind: ConfirmKind,
@@ -1834,6 +1839,7 @@ impl Controller {
                 Some(ConfirmKind::ReducedQuick)
             }
             WsAction::AutofillLink(_) => Some(ConfirmKind::LinkApp),
+            WsAction::Screenshots(true) => Some(ConfirmKind::AllowScreenshots),
             WsAction::EmptyTrash => {
                 Some(ConfirmKind::EmptyTrash(self.holding(epoch, |s| {
                     s.snapshots_holding(DeletionTarget::Trash)

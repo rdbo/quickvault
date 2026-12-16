@@ -396,12 +396,14 @@ fn confirm(kind: ConfirmKind, seconds: u64, keep: bool) -> api::Confirm {
         ConfirmKind::LinkApp => "Link this app to the entry? QuickVault verified the app's package and signing certificate, but cannot tell whether the app belongs to the service. Link only an app you trust.".to_owned(),
         ConfirmKind::ReducedQuick => "Lower protection: your screen lock PIN, pattern or password would open this vault, so anyone who knows it could too. Use it instead of your fingerprint? Fingerprint unlock never falls back to it by itself.".to_owned(),
         ConfirmKind::LargeAttachment(n) => format!("This file is {}. Adding it takes a while and makes the vault that much larger, and previews of large files may be slow. Add it?", crate::views::human_size(n)),
+        ConfirmKind::AllowScreenshots => "Screenshots and screen recordings would show whatever QuickVault shows, such as revealed passwords and your recovery phrase, and apps that record the screen could capture it too. On Android 12 and older, the recent apps view may show it as well.".to_owned(),
         ConfirmKind::WeakPassword => "This password is weak and could be guessed by an attacker who obtains your vault file. Use it anyway?".to_owned(),
     };
     let (heading, yes) = match kind {
         ConfirmKind::RemoveAttachment(_) => ("Remove this file?", "Remove"),
         ConfirmKind::DeleteFolder(_) => ("Delete this folder?", "Move to trash"),
         ConfirmKind::ClearDone(_) => ("Clear done tasks?", "Move to trash"),
+        ConfirmKind::AllowScreenshots => ("Allow screenshots?", "Allow screenshots"),
         _ => ("", ""),
     };
     api::Confirm {

@@ -111,6 +111,8 @@ class MainActivity : TauriActivity() {
     @Volatile private var destroyed = false
     @Volatile private var hardened = false
     @Volatile private var secureWindow = false
+    // The user allowed screenshots in Settings (0008 §3, plan 0085).
+    @Volatile private var captureAllowed = false
     @Volatile private var lifecycleGeneration = 0L
     @Volatile private var screenGeneration = 0L
     private val screenEvents = object : android.content.BroadcastReceiver() {
@@ -201,6 +203,24 @@ class MainActivity : TauriActivity() {
     private var rootBackAt = 0L
     /** 0 dark, 1 light, 2 follow the system (crate::prefs::Theme). */
     fun qvTheme(mode: Int) = runOnUiThread { themeMode = mode; applyTheme() }
+    // Screenshots by the user's choice (0008 §3, plan 0085). The order keeps
+    // status bit 4 set through an intended change: allowing sets the choice
+    // before the flag goes; protecting adds the flag before the choice goes,
+    // so a flag that did not take clears bit 4 and the vault locks. Recents
+    // stay hidden where Android can (13+); FLAG_SECURE hides them otherwise.
+    fun qvAllowCapture(allow: Boolean) = runOnUiThread {
+        if (allow) {
+            captureAllowed = true
+            if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            secureWindow = window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+        } else {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            secureWindow = window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+            captureAllowed = false
+            if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(true)
+        }
+    }
     private fun applyTheme() {
         val systemNight = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val night = when (themeMode) { 1 -> false; 2 -> systemNight; else -> true }
@@ -219,12 +239,13 @@ class MainActivity : TauriActivity() {
         bars.isAppearanceLightNavigationBars = !night
     }
     // The page's full-screen element over the whole window, system bars
-    // hidden (a swipe shows them briefly). FLAG_SECURE covers it: it is a
-    // view of this activity's window, never a separate window.
+    // hidden (a swipe shows them briefly). FLAG_SECURE covers it (unless the
+    // user allowed screenshots): it is a view of this activity's window,
+    // never a separate window.
     private var fullView: View? = null
     private var fullCallback: WebChromeClient.CustomViewCallback? = null
     private fun showFull(view: View, callback: WebChromeClient.CustomViewCallback) {
-        if (fullView != null || !secureWindow) { callback.onCustomViewHidden(); return }
+        if (fullView != null || !(secureWindow || captureAllowed)) { callback.onCustomViewHidden(); return }
         val decor = window.decorView as? ViewGroup ?: run { callback.onCustomViewHidden(); return }
         fullView = view; fullCallback = callback
         view.setBackgroundColor(0xFF000000.toInt())
@@ -520,7 +541,7 @@ class MainActivity : TauriActivity() {
         var flags = 0
         if (foreground) flags = flags or 1
         if (power.isInteractive && !keyguard.isKeyguardLocked) flags = flags or 2
-        if (secureWindow) flags = flags or 4
+        if (secureWindow || captureAllowed) flags = flags or 4
         if (hardened) flags = flags or 8
         if (destroyed) flags = flags or 16
         return flags

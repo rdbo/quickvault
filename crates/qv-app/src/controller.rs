@@ -1400,6 +1400,23 @@ impl Controller {
         s.revision = s.revision.wrapping_add(1);
         saved.map_err(|_| AppError::Unavailable)
     }
+    /// Whether screenshots of the app are allowed on this device (Android,
+    /// 0008 §3).
+    pub fn screenshots(&self) -> bool {
+        self.prefs().screenshots
+    }
+    /// Allow or forbid screenshots and store the choice; the window follows
+    /// on the next render. A storage failure keeps the choice for this run.
+    pub fn set_screenshots(&self, on: bool) -> Result<(), AppError> {
+        let saved = {
+            let mut prefs = self.prefs();
+            prefs.screenshots = on;
+            prefs.save(&self.0.base)
+        };
+        let mut s = self.state();
+        s.revision = s.revision.wrapping_add(1);
+        saved.map_err(|_| AppError::Unavailable)
+    }
     /// Background work the polled UI drives (plan 0045): run the pending
     /// quick-unlock offer once the vault is open.
     pub fn pump(&self) {

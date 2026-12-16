@@ -7,6 +7,13 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-12-15: Added (owner request, design delegated, specs 0008 §3 and
+  0009 §1.8, plan 0085): on Android, Settings → Security has "Allow
+  screenshots". Turning it on asks first, since screenshots and screen
+  recordings then show whatever the app shows. The recent-apps preview
+  stays hidden on Android 13 and later, and the QR scan window stays
+  protected. Turning it off restores the protection without asking. The
+  choice is a device preference (off by default).
 - 2026-12-15: Changed (owner request, spec 0016 §3.3): Tasks' *Clear
   done* asks before moving the Done tasks shown to the trash, naming how
   many it moves; nothing asks when no Done task is shown.

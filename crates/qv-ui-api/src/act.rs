@@ -566,6 +566,7 @@ pub enum WsAct {
     AutofillCancel,
     AutofillLink(Ref),
     OpenAutofillSettings,
+    Screenshots(bool),
     DeleteOldSnapshots,
     DeleteSnapshot(String),
     DeleteAllSnapshots,

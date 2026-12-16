@@ -682,6 +682,7 @@ fn settings(body: Memo<Option<PageBody>>, pane: Pane) -> impl IntoView {
                 Some(SettingsBody::Overview(o)) => {
                     let theme = o.theme.clone();
                     let thumbs = o.thumbnails;
+                    let shots = o.screenshots;
                     view! {
                         <div class="group-t">"APPEARANCE"</div>
                         <div class="card">
@@ -716,6 +717,14 @@ fn settings(body: Memo<Option<PageBody>>, pane: Pane) -> impl IntoView {
                             <div class="set-row" id="settings-protection"><span class="si"><Svg icon=Icon::Shield/></span><span class="l"><b>"Device protection"</b><span>{o.detail.clone()}</span></span>
                                 <span class=format!("r {}", o.tone)>{o.level.clone()}</span>
                             </div>
+                            // 0008 §3: only Android keeps screenshots out; allowing them asks first.
+                            {crate::android().then(|| view! {
+                                <div class="set-row" id="settings-screenshots"><span class="si"><Svg icon=Icon::Image/></span>
+                                    <span class="l"><b>"Allow screenshots"</b><span>{if shots { "Screenshots and screen recording can capture what QuickVault shows" } else { "Screens are hidden from screenshots, screen recording and the recent apps view" }}</span></span>
+                                    <button class="sw" role="switch" id="screenshots-switch" aria-label="Allow screenshots" aria-checked=if shots { "true" } else { "false" }
+                                        on:click=move |_| ui().act(Act::Ws(WsAct::Screenshots(!shots)))></button>
+                                </div>
+                            })}
                             {settings_row(Icon::Finger, "Quick unlock and autofill", o.quick.clone(), Screen::Settings(Pane::Password), "settings-quick")}
                         </div>
                         <div class="group-t">"MASTER PASSWORD AND RECOVERY"</div>

@@ -992,6 +992,7 @@ fn settings(ctx: &mut Ctx<'_>, view: &View, pane: Pane) -> api::PageBody {
                 folder_change: cfg!(any(target_os = "linux", windows))
                     && !crate::documents::picker_missing(),
                 thumbnails: c.thumbnails(),
+                screenshots: c.screenshots(),
             }))
         }
         Pane::General => api::SettingsBody::General(c.settings_form(epoch).map(|f| api::General {

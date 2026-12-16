@@ -2,8 +2,8 @@
 
 //! The app's non-secret preferences file (0009 §1.8, plan 0040 R2): the theme,
 //! the protection status the user last acknowledged, whether quick unlock
-//! was turned off (plan 0045) and whether Files thumbnails are off (0016
-//! §6.5). Bounded, parsed
+//! was turned off (plan 0045), whether Files thumbnails are off (0016
+//! §6.5) and whether screenshots are allowed (0008 §3). Bounded, parsed
 //! strictly, never read through a link, written to a 0600 temporary file and
 //! renamed into place. Every failure falls back to the defaults.
 use qv_core::platform::{Evidence, ProtectionStatus};
@@ -56,6 +56,8 @@ pub struct Prefs {
     pub protection: Option<String>,
     /// Files thumbnails are turned off on this device (0016 §6.5).
     pub thumbnails_off: bool,
+    /// Screenshots of the app are allowed on this device (Android, 0008 §3).
+    pub screenshots: bool,
 }
 impl Prefs {
     /// Parse bounded bytes; unknown keys and malformed lines are ignored.
@@ -78,6 +80,7 @@ impl Prefs {
                     prefs.protection = Some(v.to_owned());
                 }
                 Some(("thumbnails", "off")) => prefs.thumbnails_off = true,
+                Some(("screenshots", "on")) => prefs.screenshots = true,
                 _ => {}
             }
         }
@@ -93,6 +96,9 @@ impl Prefs {
         }
         if self.thumbnails_off {
             out.push_str("thumbnails=off\n");
+        }
+        if self.screenshots {
+            out.push_str("screenshots=on\n");
         }
         out
     }
@@ -270,6 +276,18 @@ mod tests {
         assert!(off.thumbnails_off);
         assert_eq!(Prefs::parse(off.encode().as_bytes()), off);
         assert!(!Prefs::parse(b"thumbnails=no\n").thumbnails_off);
+        // Screenshots are allowed only by the exact line.
+        assert!(!p.screenshots);
+        let shots = Prefs::parse(b"screenshots=on\n");
+        assert!(shots.screenshots);
+        assert_eq!(Prefs::parse(shots.encode().as_bytes()), shots);
+        for other in [
+            &b"screenshots=yes\n"[..],
+            b"screenshots=On\n",
+            b"screenshots= on\n",
+        ] {
+            assert!(!Prefs::parse(other).screenshots);
+        }
         // Malformed values are ignored, not partially applied.
         let bad = Prefs::parse(b"theme=neon\nprotection=a b\nprotection=../x\n");
         assert_eq!(bad, Prefs::default());
@@ -285,6 +303,7 @@ mod tests {
             theme: Theme::System,
             protection: Some("a".repeat(MAX_FINGERPRINT)),
             thumbnails_off: true,
+            screenshots: true,
         };
         assert!(full.encode().len() <= MAX_PREFS);
         assert_eq!(Prefs::parse(full.encode().as_bytes()), full);
@@ -355,6 +374,7 @@ mod tests {
             theme: Theme::System,
             protection: Some("suwuhul1c1p0".into()),
             thumbnails_off: true,
+            screenshots: true,
         };
         p.save(&dir).unwrap();
         assert_eq!(Prefs::load(&dir), p);

@@ -124,6 +124,10 @@ fn render_loop() {
             // The system bars follow the app theme (JNI only on a change).
             #[cfg(target_os = "android")]
             crate::android::sync_theme(c.theme());
+            // The window allows screenshots only by the user's choice
+            // (0008 §3; JNI only on a change).
+            #[cfg(target_os = "android")]
+            crate::android::sync_screenshots(c.screenshots());
         }
         let snapshot = ACTIVE
             .get()

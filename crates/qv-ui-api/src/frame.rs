@@ -2068,6 +2068,8 @@ pub struct Overview {
     pub folder_change: bool,
     /// Files thumbnails are on for this device (0016 §6.5).
     pub thumbnails: bool,
+    /// Screenshots are allowed on this device (Android, 0008 §3).
+    pub screenshots: bool,
 }
 
 /// Name and retention.

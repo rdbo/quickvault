@@ -1644,6 +1644,7 @@ fn protection_acknowledgement_is_explicit_remembered_and_status_bound() {
         theme: Theme::Light,
         protection: Some("svwvhvl1c1p0".into()),
         thumbnails_off: false,
+        screenshots: false,
     }
     .save(&env.dir)
     .unwrap();
@@ -1652,6 +1653,37 @@ fn protection_acknowledgement_is_explicit_remembered_and_status_bound() {
     assert_eq!(again.theme(), Theme::Light);
     again.set_theme(Theme::System).unwrap();
     assert_eq!(Prefs::load(&env.dir).theme, Theme::System);
+    again.lock();
+}
+
+#[test]
+fn allowing_screenshots_asks_first_and_is_remembered() {
+    use crate::prefs::Prefs;
+    let _k = KDF.lock().unwrap_or_else(|p| p.into_inner());
+    let env = Env::unlocked();
+    assert!(!env.c.screenshots());
+    // Allowing asks (0008 §3); No leaves the window protected.
+    env.act(WsAction::Screenshots(true));
+    assert_eq!(
+        env.c.pending(env.epoch()),
+        Some(ConfirmKind::AllowScreenshots)
+    );
+    env.act(WsAction::Answer(false));
+    assert!(!env.c.screenshots());
+    assert!(!Prefs::load(&env.dir).screenshots);
+    env.act(WsAction::Screenshots(true));
+    env.act(WsAction::Answer(true));
+    assert_eq!(env.error(), None);
+    assert!(env.c.screenshots());
+    // Remembered across controllers through the preferences file.
+    assert!(Prefs::load(&env.dir).screenshots);
+    let again = Controller::new(env.dir.clone(), Arc::new(Platform(env.os.clone()))).unwrap();
+    assert!(again.screenshots());
+    // Forbidding them again does not ask.
+    env.act(WsAction::Screenshots(false));
+    assert_eq!(env.c.pending(env.epoch()), None);
+    assert!(!env.c.screenshots());
+    assert!(!Prefs::load(&env.dir).screenshots);
     again.lock();
 }
 
