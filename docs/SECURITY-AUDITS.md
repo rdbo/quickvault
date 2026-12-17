@@ -100,9 +100,11 @@ yet is under [Not yet audited](#not-yet-audited).
   capture (0075), editing protected values in place (0078), the Android
   autofill exclusion (0079), the 2.0 spaces (0080 Tasks and Canvas with
   the board scene parser, 0082 Files with thumbnails decoded without a
-  per-file action, 0083 Notes), the 30-day quick unlock (0081) and 2.1's
+  per-file action, 0083 Notes), the 30-day quick unlock (0081), 2.1's
   task duplicates and times (0084, which copies field values between
-  protected containers). Their fresh-context reviews are pending.
+  protected containers) and 2.2's Android screenshot setting (0085, which
+  clears `FLAG_SECURE` on request and changes the lock watcher's
+  protection rule). Their fresh-context reviews are pending.
 - **Dependencies** with no audit for the pinned version: the OPAQUE family
   (`opaque-ke`), `libcrux-kem` (X-Wing), `rusqlite` with its bundled SQLite,
   and the RustCrypto AEAD, hash, HKDF and Argon2 crates.

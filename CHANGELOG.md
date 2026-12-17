@@ -7,6 +7,12 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+## 2.2.0 — 2026-12-17
+
+- 2026-12-17: Version 2.2.0 (release notes: `docs/release-notes/2.2.0.md`):
+  an Android setting to allow screenshots (plan 0085), *Clear done* asks
+  first, and the release and CI fixes below. The vault, archive and
+  snapshot formats are unchanged (spec 0015). Android version code 20200.
 - 2026-12-15: Added (owner request, design delegated, specs 0008 §3 and
   0009 §1.8, plan 0085): on Android, Settings → Security has "Allow
   screenshots". Turning it on asks first, since screenshots and screen
