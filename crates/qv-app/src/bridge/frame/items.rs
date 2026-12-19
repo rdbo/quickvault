@@ -852,6 +852,7 @@ pub(super) fn viewer(ctx: &mut Ctx<'_>) -> Option<Box<api::Viewer>> {
         Kind::Audio => ("audio", "Audio"),
         Kind::Video => ("video", "Video"),
         Kind::Text => ("text", "Text"),
+        Kind::Pdf => ("pdf", "PDF"),
         Kind::Unsupported => ("file", "File"),
     };
     let direct = direct_files();
@@ -880,5 +881,30 @@ pub(super) fn viewer(ctx: &mut Ctx<'_>) -> Option<Box<api::Viewer>> {
         icon: convert::file_icon(&p.name, p.mime),
         direct_save: direct,
         pick_save: !direct && in_files && cfg!(target_os = "android"),
+        pdf: p.pdf.as_ref().map(|pdf| {
+            use crate::preview::PdfProblem as P;
+            api::PdfPages {
+                base: pdf.base.clone().map(Z::from),
+                sizes: pdf.pages.iter().map(|s| (s.width, s.height)).collect(),
+                total: pdf.total,
+                problem: pdf.problem.map(|p| match p {
+                    P::TooLarge => api::PdfProblem::TooLarge,
+                    P::Protected => api::PdfProblem::Protected,
+                    P::Damaged => api::PdfProblem::Damaged,
+                }),
+                find: pdf.find.as_ref().map(|f| api::PdfFind {
+                    serial: f.serial,
+                    hits: f
+                        .hits
+                        .iter()
+                        .map(|(page, rects)| api::PdfHit {
+                            page: *page,
+                            rects: rects.clone(),
+                        })
+                        .collect(),
+                    capped: f.capped,
+                }),
+            }
+        }),
     }))
 }

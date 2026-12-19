@@ -7,7 +7,7 @@
 //! No whole media attachment or plaintext response vector is retained. Sources
 //! revoke on close/navigation/lock; kernel and decoder copies remain best effort.
 use std::io::Write;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use qv_core::SecretBytes;
@@ -26,6 +26,8 @@ pub enum Kind {
     Video,
     /// UTF-8 text.
     Text,
+    /// A PDF, rendered page by page in Rust (plan 0086).
+    Pdf,
     /// Anything else: offer only "Save a copy".
     Unsupported,
 }
@@ -36,8 +38,9 @@ pub const TEXT_MAX: usize = 2 * 1024 * 1024;
 pub const TEXT_SHOWN: usize = 1024 * 1024;
 
 /// Identifies content from its leading bytes. Only the listed signatures are
-/// rendered; SVG, HTML, PDF and scripts are never anything but
+/// rendered; SVG, HTML and scripts are never anything but
 /// [`Kind::Unsupported`] (text that looks like markup still renders as text).
+/// PDFs are never shown by the engine: Rust renders their pages (plan 0086).
 pub fn sniff(b: &[u8]) -> (Kind, &'static str) {
     let at = |i: usize, sig: &[u8]| b.get(i..i + sig.len()) == Some(sig);
     if at(0, b"\x89PNG\r\n\x1a\n") {
@@ -99,8 +102,11 @@ pub fn sniff(b: &[u8]) -> (Kind, &'static str) {
     if at(0, b"\x1a\x45\xdf\xa3") {
         return (Kind::Video, "video/webm");
     }
-    // Documents and archives are never shown, not even as text.
-    if at(0, b"%PDF-") || at(0, b"PK\x03\x04") || at(0, b"\x7fELF") {
+    if at(0, b"%PDF-") {
+        return (Kind::Pdf, "application/pdf");
+    }
+    // Archives and programs are never shown, not even as text.
+    if at(0, b"PK\x03\x04") || at(0, b"\x7fELF") {
         return (Kind::Unsupported, "application/octet-stream");
     }
     // Text: valid UTF-8 whose head has no control characters other than
@@ -219,6 +225,7 @@ impl Prefix {
             text,
             cut,
             image,
+            pdf: None,
         })
     }
 }
@@ -250,7 +257,55 @@ pub(crate) struct Prepared {
     text: Option<Zeroizing<String>>,
     cut: bool,
     image: Option<ImageLoad>,
+    pdf: Option<PdfOpen>,
 }
+/// A PDF after its content was verified: the opened document, or why not.
+enum PdfOpen {
+    Pages(qv_pdf::Document),
+    Problem(PdfProblem),
+}
+/// Why a PDF preview shows no pages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PdfProblem {
+    /// Over [`qv_pdf::PDF_MAX`].
+    TooLarge,
+    /// Needs a password.
+    Protected,
+    /// Not readable.
+    Damaged,
+}
+/// The renderer's view of an open PDF.
+#[derive(Clone, PartialEq)]
+pub struct PdfView {
+    /// The page route prefix (`…/pdf/<token>`); pages are `<base>/<index>/<width>`.
+    /// Revocable capability; never logged or persisted.
+    pub base: Option<Zeroizing<String>>,
+    /// Sizes of the pages shown.
+    pub pages: Vec<qv_pdf::PageSize>,
+    /// The document's page count.
+    pub total: usize,
+    /// Why no pages show.
+    pub problem: Option<PdfProblem>,
+    /// The last search's matches (plan 0087).
+    pub find: Option<PdfFind>,
+}
+/// A search's matches in an open PDF (0003 §6.4, plan 0087).
+#[derive(Clone, PartialEq)]
+pub struct PdfFind {
+    /// Which search this is; the page restarts at the first match when it
+    /// changes.
+    pub serial: u64,
+    /// Each match: its page and its boxes in page points (origin top left).
+    pub hits: Vec<(u32, Vec<[f32; 4]>)>,
+    /// More matches exist than [`FIND_MAX`].
+    pub capped: bool,
+}
+/// Matches kept per search.
+pub const FIND_MAX: usize = 1_000;
+/// Extracted page text kept per open PDF, in bytes.
+const TEXT_CACHE_MAX: usize = 64 * 1024 * 1024;
+/// The newest search; an older one stops at its next page.
+static FIND_GEN: AtomicU64 = AtomicU64::new(0);
 /// A potentially expensive image decode that requires an explicit action.
 #[derive(Clone, Copy, PartialEq)]
 pub struct ImageLoad {
@@ -279,20 +334,52 @@ impl ImageLoad {
 }
 
 /// Verify by streaming and retain only a fixed prefix for content identification.
+/// A PDF is then read whole into protected memory and opened (0003 §6.4).
 pub(crate) fn prepare(
     session: &qv_core::Session,
     handle: qv_core::AttachmentHandle,
     size: u64,
     cancel: Option<&qv_core::CancelToken>,
 ) -> Result<Prepared, AppError> {
+    let unavailable = |e: qv_core::CoreError| match e {
+        qv_core::CoreError::Cancelled => AppError::from(e),
+        _ => AppError::PreviewUnavailable,
+    };
     let mut prefix = Prefix::new();
     session
         .save_attachment(handle, &mut prefix, cancel)
-        .map_err(|e| match e {
-            qv_core::CoreError::Cancelled => AppError::from(e),
-            _ => AppError::PreviewUnavailable,
-        })?;
-    prefix.finish(size)
+        .map_err(unavailable)?;
+    let mut prepared = prefix.finish(size)?;
+    if prepared.kind == Kind::Pdf {
+        prepared.pdf = Some(match usize::try_from(size) {
+            Ok(len) if len <= qv_pdf::PDF_MAX => {
+                // The hash was verified above; this second pass reads the
+                // individually authenticated chunks into one buffer.
+                let mut plain = SecretBytes::zeroed(len);
+                let mut at = 0;
+                while at < len {
+                    let count = (len - at).min(RANGE_MAX);
+                    let bytes = session
+                        .attachment_range(handle, at as u64, count, cancel)
+                        .map_err(unavailable)?;
+                    if bytes.len() != count {
+                        return Err(AppError::PreviewUnavailable);
+                    }
+                    plain.expose_secret_mut()[at..at + count]
+                        .copy_from_slice(bytes.expose_secret());
+                    at += count;
+                }
+                match qv_pdf::Document::open(plain) {
+                    Ok(doc) => PdfOpen::Pages(doc),
+                    Err(qv_pdf::PdfError::Protected) => PdfOpen::Problem(PdfProblem::Protected),
+                    Err(qv_pdf::PdfError::TooLarge) => PdfOpen::Problem(PdfProblem::TooLarge),
+                    Err(_) => PdfOpen::Problem(PdfProblem::Damaged),
+                }
+            }
+            _ => PdfOpen::Problem(PdfProblem::TooLarge),
+        });
+    }
+    Ok(prepared)
 }
 
 /// The renderer's bounded view of the active preview.
@@ -318,6 +405,8 @@ pub struct PreviewView {
     pub cut: bool,
     /// Image decode awaiting explicit consent for this attachment.
     pub image_load: Option<ImageLoad>,
+    /// A PDF's pages.
+    pub pdf: Option<PdfView>,
     /// Position among the entry's attachments.
     pub index: usize,
     /// Attachment count.
@@ -332,9 +421,80 @@ struct Source {
     mime: &'static str,
     revoked: AtomicBool,
     allowed: AtomicBool,
+    /// An open PDF's document and rendered pages.
+    pdf: Option<PdfPages>,
+}
+/// Rendered PNG pages kept at most, in bytes.
+const PDF_CACHE_MAX: usize = 96 * 1024 * 1024;
+/// An open PDF: renders run one at a time under the document's lock.
+// Read by the media scheme (`desktop`) and tests only.
+#[cfg_attr(not(any(test, feature = "desktop")), allow(dead_code))]
+struct PdfPages {
+    /// Pages shown, so a route check never waits for a render.
+    count: usize,
+    doc: Mutex<qv_pdf::Document>,
+    cache: Mutex<PageCache>,
+    text: Mutex<TextCache>,
+}
+/// Extracted page text, least recently used first (plan 0087).
+#[derive(Default)]
+struct TextCache {
+    pages: Vec<(usize, Arc<qv_pdf::PageText>)>,
+    bytes: usize,
+}
+impl TextCache {
+    fn get(&mut self, index: usize) -> Option<Arc<qv_pdf::PageText>> {
+        let at = self.pages.iter().position(|(i, _)| *i == index)?;
+        let page = self.pages.remove(at);
+        let text = Arc::clone(&page.1);
+        self.pages.push(page);
+        Some(text)
+    }
+    fn put(&mut self, index: usize, text: Arc<qv_pdf::PageText>) {
+        if self.get(index).is_some() {
+            return;
+        }
+        self.bytes += text.bytes();
+        self.pages.push((index, text));
+        while self.bytes > TEXT_CACHE_MAX && self.pages.len() > 1 {
+            let (_, old) = self.pages.remove(0);
+            self.bytes -= old.bytes();
+        }
+    }
+}
+/// Recently rendered pages, least recently used first.
+#[derive(Default)]
+struct PageCache {
+    pages: Vec<(usize, u32, Arc<SecretBytes>)>,
+    bytes: usize,
+}
+#[cfg_attr(not(any(test, feature = "desktop")), allow(dead_code))]
+impl PageCache {
+    fn get(&mut self, index: usize, width: u32) -> Option<Arc<SecretBytes>> {
+        let at = self
+            .pages
+            .iter()
+            .position(|(i, w, _)| *i == index && *w == width)?;
+        let page = self.pages.remove(at);
+        let png = Arc::clone(&page.2);
+        self.pages.push(page);
+        Some(png)
+    }
+    fn put(&mut self, index: usize, width: u32, png: Arc<SecretBytes>) {
+        if self.get(index, width).is_some() {
+            return;
+        }
+        self.bytes += png.len();
+        self.pages.push((index, width, png));
+        // The newest page always stays (one page is at most PIXELS_MAX × 3
+        // bytes and PNG overhead, under the bound).
+        while self.bytes > PDF_CACHE_MAX && self.pages.len() > 1 {
+            let (_, _, old) = self.pages.remove(0);
+            self.bytes -= old.len();
+        }
+    }
 }
 impl Source {
-    #[cfg(any(test, feature = "ui"))]
     fn available(&self) -> bool {
         !self.revoked.load(Ordering::SeqCst)
             && self.allowed.load(Ordering::SeqCst)
@@ -396,6 +556,7 @@ pub(crate) struct Opened {
     pub(crate) text: Option<Zeroizing<String>>,
     pub(crate) cut: bool,
     pub(crate) image_load: Option<ImageLoad>,
+    pub(crate) pdf: Option<PdfView>,
 }
 pub(crate) fn open(
     prepared: Prepared,
@@ -421,40 +582,78 @@ pub(crate) fn open(
         text: prepared.text,
         cut: prepared.cut,
         image_load: prepared.image,
+        pdf: None,
     };
-    if matches!(prepared.kind, Kind::Image | Kind::Audio | Kind::Video) {
-        let token = SecretBytes::random(16).map_err(|_| AppError::Unavailable)?;
-        let mut route = Zeroizing::new(String::with_capacity(41));
-        route.push_str("/preview/");
-        for byte in token.expose_secret() {
-            route.push(char::from(b"0123456789abcdef"[usize::from(byte >> 4)]));
-            route.push(char::from(b"0123456789abcdef"[usize::from(byte & 15)]));
+    let pages = match prepared.pdf {
+        Some(PdfOpen::Pages(doc)) => {
+            opened.pdf = Some(PdfView {
+                base: None,
+                pages: doc.pages().to_vec(),
+                total: doc.total_pages(),
+                problem: None,
+                find: None,
+            });
+            Some(PdfPages {
+                count: doc.pages().len(),
+                doc: Mutex::new(doc),
+                cache: Mutex::new(PageCache::default()),
+                text: Mutex::new(TextCache::default()),
+            })
         }
-        // The in-process `qvmedia` scheme (plan 0071, 0003 §6.4).
-        #[cfg(feature = "desktop")]
-        {
-            opened.src = Some(crate::bridge::media::url(&route));
+        Some(PdfOpen::Problem(problem)) => {
+            opened.pdf = Some(PdfView {
+                base: None,
+                pages: Vec::new(),
+                total: 0,
+                problem: Some(problem),
+                find: None,
+            });
+            None
         }
-        #[cfg(not(feature = "desktop"))]
-        {
-            opened.src = Some(route);
-        }
-        let source = Arc::new(Source {
-            session,
-            handle,
-            total: size,
-            mime: prepared.mime,
-            revoked: AtomicBool::new(false),
-            allowed: AtomicBool::new(prepared.image.is_none()),
-        });
-        *ACTIVE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Active { token, source });
+        None => None,
+    };
+    let prefix = match prepared.kind {
+        Kind::Image | Kind::Audio | Kind::Video => "/preview/",
+        Kind::Pdf if pages.is_some() => "/pdf/",
+        _ => return Ok(opened),
+    };
+    let token = SecretBytes::random(16).map_err(|_| AppError::Unavailable)?;
+    let mut route = Zeroizing::new(String::with_capacity(41));
+    route.push_str(prefix);
+    for byte in token.expose_secret() {
+        route.push(char::from(b"0123456789abcdef"[usize::from(byte >> 4)]));
+        route.push(char::from(b"0123456789abcdef"[usize::from(byte & 15)]));
     }
+    // The in-process `qvmedia` scheme (plan 0071, 0003 §6.4).
+    #[cfg(feature = "desktop")]
+    let route = crate::bridge::media::url(&route);
+    match opened.pdf.as_mut() {
+        Some(view) => view.base = Some(route),
+        None => opened.src = Some(route),
+    }
+    let source = Arc::new(Source {
+        session,
+        handle,
+        total: size,
+        mime: prepared.mime,
+        revoked: AtomicBool::new(false),
+        allowed: AtomicBool::new(prepared.image.is_none()),
+        pdf: pages,
+    });
+    *ACTIVE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Active { token, source });
     Ok(opened)
 }
 /// Revoke all cloned streams before dropping their protected token/state.
+/// A PDF's rendered pages go at once; its document when the last render
+/// in progress ends.
 pub(crate) fn close() {
     if let Some(active) = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner).take() {
         active.source.revoked.store(true, Ordering::SeqCst);
+        if let Some(pdf) = &active.source.pdf {
+            *pdf.cache.lock().unwrap_or_else(PoisonError::into_inner) = PageCache::default();
+            *pdf.text.lock().unwrap_or_else(PoisonError::into_inner) = TextCache::default();
+        }
+        FIND_GEN.fetch_add(1, Ordering::SeqCst);
     }
 }
 /// Explicit image consent is bound to the exact attachment, never another preview.
@@ -499,8 +698,15 @@ pub(crate) fn test_range(path: &str, offset: u64, length: usize) -> Option<Secre
 
 #[cfg(any(test, feature = "ui"))]
 fn source(path: &str) -> Option<Arc<Source>> {
-    use ctutils::CtEq;
     let token = path.strip_prefix("/preview/")?;
+    let source = lookup(token)?;
+    source.pdf.is_none().then_some(source)
+}
+/// The active preview whose token is `token` (32 lowercase hex digits),
+/// while it is available.
+#[cfg(any(test, feature = "ui"))]
+fn lookup(token: &str) -> Option<Arc<Source>> {
+    use ctutils::CtEq;
     if token.len() != 32 {
         return None;
     }
@@ -529,6 +735,84 @@ fn source(path: &str) -> Option<Arc<Source>> {
     }
     Some(Arc::clone(&active.source))
 }
+/// A PDF page route `/pdf/<token>/<index>/<width>`: the open PDF's source,
+/// the page and the width, each checked.
+#[cfg(any(test, feature = "desktop"))]
+fn pdf_route(path: &str) -> Option<(Arc<Source>, usize, u32)> {
+    let mut parts = path.strip_prefix("/pdf/")?.split('/');
+    let (token, index, width) = (parts.next()?, parts.next()?, parts.next()?);
+    let number = |s: &str, max: usize| {
+        (!s.is_empty() && s.len() <= max && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse::<u32>().ok())
+            .flatten()
+    };
+    let index = usize::try_from(number(index, 4)?).ok()?;
+    let width = number(width, 4)?;
+    if parts.next().is_some()
+        || width == 0
+        || width > qv_pdf::WIDTH_MAX
+        || !width.is_multiple_of(qv_pdf::WIDTH_STEP)
+    {
+        return None;
+    }
+    let source = lookup(token)?;
+    let pages = source.pdf.as_ref()?.count;
+    (index < pages).then_some((source, index, width))
+}
+/// A PDF page's PNG: from the cache, or rendered now (one render at a
+/// time). Rendering is deterministic, so a page evicted while the page
+/// reads it renders to the same bytes again.
+#[cfg(any(test, feature = "desktop"))]
+fn pdf_page(path: &str) -> Option<Arc<SecretBytes>> {
+    let (source, index, width) = pdf_route(path)?;
+    let pdf = source.pdf.as_ref()?;
+    let cached = pdf
+        .cache
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(index, width);
+    if let Some(png) = cached {
+        return Some(png);
+    }
+    let png = {
+        let mut doc = pdf.doc.lock().ok()?;
+        // A request that waited for another render may find the preview
+        // closed or locked meanwhile.
+        if !source.available() {
+            return None;
+        }
+        Arc::new(doc.render_png(index, width).ok()?)
+    };
+    if !source.available() {
+        return None;
+    }
+    pdf.cache
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .put(index, width, Arc::clone(&png));
+    Some(png)
+}
+/// A PDF page's type and size, rendering it if needed.
+#[cfg(any(test, feature = "desktop"))]
+pub(crate) fn describe_pdf(path: &str) -> Option<(&'static str, u64)> {
+    let png = pdf_page(path)?;
+    Some(("image/png", png.len() as u64))
+}
+/// One range of a PDF page's PNG, at most [`RANGE_MAX`] bytes.
+#[cfg(any(test, feature = "desktop"))]
+pub(crate) fn read_pdf(path: &str, offset: u64, length: usize) -> Option<SecretBytes> {
+    if length > RANGE_MAX {
+        return None;
+    }
+    let png = pdf_page(path)?;
+    let start = usize::try_from(offset).ok()?;
+    let end = start.checked_add(length).filter(|end| *end <= png.len())?;
+    let mut bytes = SecretBytes::zeroed(length);
+    bytes
+        .expose_secret_mut()
+        .copy_from_slice(&png.expose_secret()[start..end]);
+    Some(bytes)
+}
 /// The active preview's type and size, for the in-process media scheme.
 #[cfg(feature = "desktop")]
 pub(crate) fn describe(path: &str) -> Option<(&'static str, u64)> {
@@ -553,6 +837,72 @@ pub(crate) fn read(path: &str, offset: u64, length: usize) -> Option<SecretBytes
         )
         .ok()?;
     Some(bytes)
+}
+
+/// Starts a new search: any older one stops at its next page. Returns its
+/// serial.
+pub(crate) fn new_search() -> u64 {
+    FIND_GEN.fetch_add(1, Ordering::SeqCst) + 1
+}
+/// Whether `serial` is still the newest search.
+pub(crate) fn search_current(serial: u64) -> bool {
+    FIND_GEN.load(Ordering::SeqCst) == serial
+}
+/// Finds `query` in the open PDF `handle`, page by page, taking the
+/// document's lock for one page at a time so page images keep rendering.
+/// Extracted text is cached for the next search. `None` when the query is
+/// empty or too long, when the preview closed or locked, or when a newer
+/// search started.
+pub(crate) fn find(handle: qv_core::AttachmentHandle, query: &str, serial: u64) -> Option<PdfFind> {
+    let query = qv_pdf::Query::new(query)?;
+    let source = {
+        let active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+        let source = &active.as_ref()?.source;
+        (source.handle == handle).then(|| Arc::clone(source))?
+    };
+    let pdf = source.pdf.as_ref()?;
+    let mut hits = Vec::new();
+    let mut capped = false;
+    for index in 0..pdf.count {
+        if !search_current(serial) || !source.available() {
+            return None;
+        }
+        let cached = pdf
+            .text
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(index);
+        let text = match cached {
+            Some(text) => text,
+            None => {
+                let Ok(text) = pdf.doc.lock().ok()?.page_text(index) else {
+                    continue;
+                };
+                let text = Arc::new(text);
+                pdf.text
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .put(index, Arc::clone(&text));
+                text
+            }
+        };
+        let room = FIND_MAX - hits.len();
+        let mut found = text.find(&query, room + 1);
+        if found.len() > room {
+            found.truncate(room);
+            capped = true;
+        }
+        let page = u32::try_from(index).ok()?;
+        hits.extend(found.into_iter().map(|boxes| (page, boxes)));
+        if capped {
+            break;
+        }
+    }
+    (search_current(serial) && source.available()).then_some(PdfFind {
+        serial,
+        hits,
+        capped,
+    })
 }
 
 pub(crate) fn image_dimensions(bytes: &[u8], mime: &str) -> Option<(u32, u32)> {
@@ -669,9 +1019,14 @@ mod tests {
             Kind::Text
         );
         assert_eq!(sniff(b"<!doctype html><script>x</script>").0, Kind::Text);
+        assert_eq!(
+            sniff(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3"),
+            (Kind::Pdf, "application/pdf")
+        );
+        // Only at the start: a later `%PDF-` is not a PDF.
+        assert_eq!(sniff(b" %PDF-1.7").0, Kind::Text);
         for refused in [
-            &b"%PDF-1.7\n%\xe2\xe3\xcf\xd3"[..],
-            b"\0\0\0\x20ftypqt  ",
+            &b"\0\0\0\x20ftypqt  "[..],
             b"\0\0\0\x18ftypqt  \0\0\0\0qt  isom",
             // A compatible brand past the box size does not count.
             b"\0\0\0\x14ftyp3gp4\0\0\0\x003gp4isom",
@@ -740,6 +1095,271 @@ mod tests {
         prefix.write_all(b"\xff\xd8\xff").unwrap();
         assert!(prefix.finish(3).unwrap().image.is_some());
     }
+    /// A small PDF with a 200 × 100 and a 100 × 100 page.
+    fn two_page_pdf() -> Vec<u8> {
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+        ];
+        let mut out = b"%PDF-1.4\n".to_vec();
+        let mut offsets = Vec::new();
+        for (i, object) in objects.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend(format!("{} 0 obj\n{object}\nendobj\n", i + 1).as_bytes());
+        }
+        let xref = out.len();
+        out.extend(b"xref\n0 5\n0000000000 65535 f \n");
+        for offset in offsets {
+            out.extend(format!("{offset:010} 00000 n \n").as_bytes());
+        }
+        out.extend(
+            format!("trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").as_bytes(),
+        );
+        out
+    }
+
+    /// Opens `bytes` as a preview in `env` and returns it.
+    fn open_bytes(
+        env: &crate::workspace_tests::Env,
+        bytes: &[u8],
+    ) -> (Arc<qv_core::Session>, Opened) {
+        let entry = env.read(|s| s.save_entry(s.new_entry(s.root()?, "note", "doc")?));
+        let handle = env
+            .read(|s| s.add_attachment(entry, "doc.pdf", "application/pdf", &mut &bytes[..], None));
+        let session = env.c.with_ws(env.epoch(), |_, s| Arc::clone(s)).unwrap();
+        let prepared = prepare(&session, handle, bytes.len() as u64, None).unwrap();
+        let opened = open(
+            prepared,
+            Arc::downgrade(&session),
+            handle,
+            bytes.len() as u64,
+        )
+        .unwrap();
+        (session, opened)
+    }
+
+    /// The route part of a page URL.
+    fn route(base: &str) -> String {
+        base[base.find("/pdf/").unwrap()..].to_owned()
+    }
+
+    // 0012 §1: Hostile PDF attachments
+    #[test]
+    fn pdf_pages_render_on_checked_routes_until_close_or_lock() {
+        let _g = crate::workspace_tests::KDF
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let env = crate::workspace_tests::Env::unlocked();
+        let pdf = two_page_pdf();
+        let (session, opened) = open_bytes(&env, &pdf);
+        assert_eq!(opened.kind, Kind::Pdf);
+        assert!(opened.src.is_none());
+        let view = opened.pdf.unwrap();
+        assert_eq!(view.problem, None);
+        assert_eq!(view.total, 2);
+        assert_eq!(
+            view.pages
+                .iter()
+                .map(|p| (p.width, p.height))
+                .collect::<Vec<_>>(),
+            [(200, 100), (100, 100)]
+        );
+        let base = route(&view.base.unwrap());
+        assert_eq!(base.len(), "/pdf/".len() + 32);
+        // A page: PNG, read back whole in ranges.
+        let page = format!("{base}/0/256");
+        let (mime, total) = describe_pdf(&page).unwrap();
+        assert_eq!(mime, "image/png");
+        let total = usize::try_from(total).unwrap();
+        let mut png = Vec::new();
+        let mut at = 0;
+        while at < total {
+            let n = (total - at).min(1000);
+            png.extend_from_slice(read_pdf(&page, at as u64, n).unwrap().expose_secret());
+            at += n;
+        }
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+        // IHDR: 256 × 128.
+        assert_eq!(&png[16..24], &[0, 0, 1, 0, 0, 0, 0, 128]);
+        assert!(read_pdf(&page, total as u64 - 1, 2).is_none());
+        assert!(read_pdf(&page, u64::MAX, 1).is_none());
+        assert!(read_pdf(&page, 0, RANGE_MAX + 1).is_none());
+        assert!(describe_pdf(&format!("{base}/1/512")).is_some());
+        // Malformed or out-of-range routes are refused.
+        for bad in [
+            format!("{base}/2/256"),
+            format!("{base}/0/0"),
+            format!("{base}/0/300"),
+            format!("{base}/0/4352"),
+            format!("{base}/0/256/0"),
+            format!("{base}/0/"),
+            format!("{base}/0"),
+            format!("{base}//256"),
+            format!("{base}/-1/256"),
+            format!("{base}/+1/256"),
+            format!("{base}/00000/256"),
+            format!("{base}/0/0256x"),
+            "/pdf/00000000000000000000000000000000/0/256".to_owned(),
+            format!("{}/0/256", base.to_uppercase()),
+            format!("/preview/{}", &base["/pdf/".len()..]),
+        ] {
+            assert!(describe_pdf(&bad).is_none(), "{bad}");
+            assert!(read_pdf(&bad, 0, 1).is_none(), "{bad}");
+        }
+        // The PDF's token is no media source.
+        assert!(source(&format!("/preview/{}", &base["/pdf/".len()..])).is_none());
+        close();
+        assert!(describe_pdf(&page).is_none() && read_pdf(&page, 0, 1).is_none());
+        // Lock revokes too.
+        let (_, opened) = open_bytes(&env, &pdf);
+        let page = format!("{}/0/256", route(&opened.pdf.unwrap().base.unwrap()));
+        assert!(describe_pdf(&page).is_some());
+        session.lock();
+        assert!(describe_pdf(&page).is_none() && read_pdf(&page, 0, 1).is_none());
+        close();
+    }
+
+    // 0012 §1: Hostile PDF attachments
+    #[test]
+    fn unreadable_protected_and_oversized_pdfs_show_why() {
+        let _g = crate::workspace_tests::KDF
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let env = crate::workspace_tests::Env::unlocked();
+        let problem = |bytes: &[u8]| {
+            let (_, opened) = open_bytes(&env, bytes);
+            assert_eq!(opened.kind, Kind::Pdf);
+            let view = opened.pdf.unwrap();
+            assert!(view.base.is_none() && view.pages.is_empty() && !active());
+            view.problem
+        };
+        assert_eq!(problem(b"%PDF-1.7 broken"), Some(PdfProblem::Damaged));
+        let mut protected = two_page_pdf();
+        let at = protected
+            .windows(b"/Root 1 0 R".len())
+            .position(|w| w == b"/Root 1 0 R")
+            .unwrap();
+        // An /Encrypt dictionary only a password opens. The cross-reference
+        // offsets stay valid: it is inserted after every object.
+        let encrypt = format!(
+            "/Encrypt << /Filter /Standard /V 2 /R 3 /Length 128 /P -4 /O <{}> /U <{}> >> /ID [<{id}> <{id}>] ",
+            "5a".repeat(32),
+            "c3".repeat(32),
+            id = "0123456789abcdef0123456789abcdef"
+        );
+        protected.splice(at..at, encrypt.bytes());
+        assert_eq!(problem(&protected), Some(PdfProblem::Protected));
+        let mut big = vec![b' '; qv_pdf::PDF_MAX + 1];
+        big[..9].copy_from_slice(b"%PDF-1.7\n");
+        assert_eq!(problem(&big), Some(PdfProblem::TooLarge));
+    }
+
+    /// A PDF whose pages show these texts in Helvetica.
+    fn text_pdf(texts: &[&str]) -> Vec<u8> {
+        let n = texts.len();
+        let kids: Vec<String> = (0..n).map(|i| format!("{} 0 R", 3 + 2 * i)).collect();
+        let mut objects = vec![
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" ")),
+        ];
+        for (i, text) in texts.iter().enumerate() {
+            objects.push(format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {} 0 R \
+                 /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>",
+                4 + 2 * i
+            ));
+            let content = format!("BT /F1 12 Tf 72 700 Td ({text}) Tj ET");
+            objects.push(format!(
+                "<< /Length {} >>\nstream\n{content}\nendstream",
+                content.len()
+            ));
+        }
+        let mut out = b"%PDF-1.4\n".to_vec();
+        let mut offsets = Vec::new();
+        for (i, object) in objects.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend(format!("{} 0 obj\n{object}\nendobj\n", i + 1).as_bytes());
+        }
+        let xref = out.len();
+        out.extend(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+        for offset in offsets {
+            out.extend(format!("{offset:010} 00000 n \n").as_bytes());
+        }
+        out.extend(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+                objects.len() + 1
+            )
+            .as_bytes(),
+        );
+        out
+    }
+
+    #[test]
+    fn find_lists_matches_by_page_until_superseded_or_closed() {
+        let _g = crate::workspace_tests::KDF
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let env = crate::workspace_tests::Env::unlocked();
+        let many = "a ".repeat(FIND_MAX + 5);
+        let (_, opened) = open_bytes(&env, &text_pdf(&["alpha beta", "Beta gamma", &many]));
+        assert!(opened.pdf.unwrap().find.is_none());
+        let handle = ACTIVE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .unwrap()
+            .source
+            .handle;
+        let serial = new_search();
+        let found = find(handle, "BETA", serial).unwrap();
+        assert_eq!(found.serial, serial);
+        assert!(!found.capped);
+        assert_eq!(
+            found.hits.iter().map(|(page, _)| *page).collect::<Vec<_>>(),
+            [0, 1]
+        );
+        let [x0, y0, x1, y1] = found.hits[0].1[0];
+        assert!(x0 > 72.0 && x1 > x0 && y0 > 80.0 && y1 < 96.0);
+        // Repeated searches use the cached text and agree.
+        let again = new_search();
+        assert_eq!(find(handle, "beta", again).unwrap().hits, found.hits);
+        // At most FIND_MAX matches.
+        let capped = find(handle, "a", new_search()).unwrap();
+        assert!(capped.capped);
+        assert_eq!(capped.hits.len(), FIND_MAX);
+        // An empty or too long query, a newer search or another
+        // attachment finds nothing.
+        assert!(find(handle, "  ", new_search()).is_none());
+        assert!(find(handle, &"x".repeat(300), new_search()).is_none());
+        let old = new_search();
+        new_search();
+        assert!(find(handle, "beta", old).is_none());
+        close();
+        assert!(find(handle, "beta", new_search()).is_none());
+    }
+
+    #[test]
+    fn page_cache_keeps_the_most_recent_pages_within_its_bound() {
+        let page = |mib: usize| Arc::new(SecretBytes::zeroed(mib * 1024 * 1024));
+        let mut cache = PageCache::default();
+        cache.put(0, 256, page(40));
+        cache.put(1, 256, page(40));
+        assert!(cache.get(0, 256).is_some());
+        // Page 1 is now the least recently used and goes first.
+        cache.put(2, 256, page(40));
+        assert!(cache.get(1, 256).is_none());
+        assert!(cache.get(0, 256).is_some() && cache.get(2, 256).is_some());
+        assert_eq!(cache.bytes, 80 * 1024 * 1024);
+        // One page over the bound still stays, alone.
+        cache.put(3, 4096, page(100));
+        assert_eq!(cache.pages.len(), 1);
+        assert!(cache.get(3, 4096).is_some());
+        assert!(cache.get(3, 256).is_none());
+    }
+
     #[test]
     fn source_checks_capability_ranges_and_revocation_even_after_clone() {
         let _g = crate::workspace_tests::KDF

@@ -163,9 +163,35 @@ the stored MIME or name, and only an allow-list is rendered:
 - images: PNG, JPEG, GIF, WebP;
 - audio: MP3, Ogg, WAV, FLAC, MP4 audio (M4A/AAC);
 - video: MP4, WebM;
-- UTF-8 text without NUL bytes, shown as text (never as markup).
+- UTF-8 text without NUL bytes, shown as text (never as markup);
+- PDF documents (owner request, 2026-12-17; plan 0086), rendered page by
+  page to PNG images in memory by the app's own Rust renderer (`qv-pdf`,
+  no script engine, no plugin, no system fonts, files or network), up to
+  64 MiB, the first 2,000 pages, each page image at most 3,072 × 4,096
+  pixels. A password-protected PDF is not opened (save a copy instead).
+  Because a PDF is read at random, its preview holds the whole verified
+  content in one protected buffer while it is open: a bounded exception to
+  the rule above, made only on the explicit action. The content's hash is
+  verified first; a second pass reads its authenticated ranges into that
+  buffer, and only then is it parsed. Page images are served on the
+  scheme below under the preview's token, rendered one at a time on demand
+  and cached in protected buffers (at most 96 MiB); everything is dropped
+  on close, navigation, lock and hiding. Limits: the renderer runs in the
+  app process, which holds the unlocked session (WebKit decodes preview
+  images in its own process), and its dependencies contain `unsafe` SIMD
+  and codec code; a hostile PDF can exhaust memory or CPU until the app is
+  closed, and the renderer's intermediate buffers (decompressed streams,
+  glyph caches) are ordinary heap with best-effort cleanup (0008 §4.4).
+  Panics in the renderer are contained and shown as an unreadable document.
+  *Find* (owner request, 2026-12-17; plan 0087) searches the shown pages'
+  text, including invisible OCR text: the renderer extracts each page's
+  characters with their boxes (at most 100,000 per page), kept in protected
+  memory in Rust and cached up to 64 MiB per open PDF; queries are at most
+  256 characters and match ignoring case and runs of white space; at most
+  1,000 matches. Only match boxes and counts reach the renderer, which
+  draws them over the pages; the text never does.
 
-SVG, HTML, PDF, scripts and every other type are not rendered. The plaintext
+SVG, HTML, scripts and every other type are not rendered. The plaintext
 never touches the disk unless the user saves a copy: no temporary or cache
 file, no external app, no remote fetch. Browser-compatible playback may use the
 app's in-process media scheme (`qvmedia`, 0008 §4), with an unguessable
@@ -301,6 +327,11 @@ searchable. Paging MUST NOT silently omit records, fields or conflicts.
 
 ## Changelog
 
+- 2026-12-17: §6.4: Find in a PDF preview, with its bounds (owner request,
+  design delegated; plan 0087).
+- 2026-12-17: §6.4: PDF documents are previewed, rendered page by page in
+  memory by the app's Rust renderer, with their bounds and limits (owner
+  request, design delegated; 0016 Open Question 8, plan 0086).
 - 2026-12-12: §5.1: `memo` shows in the Notes space (owner request; 0016
   §7, plan 0083).
 - 2026-12-12: §6.5: a capture may also be saved as a new Files file (owner

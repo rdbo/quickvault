@@ -345,7 +345,8 @@ with the folder each is in.
   0003 §6.5, saved as a new file in the shown folder (owner request,
   2026-12-12).
 - *Open*: a file opens in the viewer (0003 §6.4) with Save a copy; a folder
-  opens it. On Android, Save a copy asks where with the system's document
+  opens it. The viewer shows images, PDFs (page by page, owner request
+  2026-12-17), audio, video and text. On Android, Save a copy asks where with the system's document
   picker, suggesting the file's name, and then saves there.
 - *Rename* and *Move to…* (a chooser of folders; a folder cannot move into
   itself or below itself), from a tile's menu (the ⋯ button, a right-click
@@ -488,8 +489,8 @@ unlocked, and it is not kept in the searchable view cache (§7.2).
    owner request 2026-12-12).
 7. Naming colour labels (for example Red as "Work"): the names would need a
    vault-wide place to live, which entries alone do not give.
-8. Files: previewing PDFs (not rendered today, 0003 §6.4; the owner sees it
-   as a feature of its own).
+8. Files: PDF thumbnails (PDFs open in the viewer since plan 0086, 0003
+   §6.4, but thumbnails stay images and videos, §6.4).
 9. Notes: moving a Vault secure note (`note`) into Notes, and back. The
    Notes page shows only the title and text, so a protected field would be
    out of sight; a recommendation is to offer the move only for secure
@@ -499,6 +500,14 @@ unlocked, and it is not kept in the searchable view cache (§7.2).
 11. Tasks: the total time spent in Doing across several stints, and a log
     of a task's past moves (each move would grow the entry, which syncs
     and versions whole).
+12. PDFs: opening password-protected PDFs (a password prompt, and keeping
+    that password in protected memory), and text selection, copying and
+    links inside the viewer (Find is 0003 §6.4, plan 0087).
+13. PDFs: rendering in a separate, sandboxed process that holds no vault
+    key (a re-executed helper with resource limits on Linux, an isolated
+    service on Android), so a renderer bug cannot reach the unlocked
+    session and a hostile PDF cannot exhaust the app's memory (0003 §6.4
+    limits). Recommendation: do it before the next outside audit.
 
 ## Changelog
 
@@ -538,3 +547,9 @@ unlocked, and it is not kept in the searchable view cache (§7.2).
   time ("3h").
 - 2026-12-15: Owner request: §3.3 *Clear done* asks first, naming how
   many Done tasks it moves to the trash.
+- 2026-12-17: §6.3 *Open* shows PDFs (owner request, design delegated; 0003
+  §6.4, plan 0086). Open Question 8 now covers PDF thumbnails; new Open
+  Questions 12 (protected PDFs, search, links) and 13 (renderer process
+  isolation).
+- 2026-12-17: Open Question 12 no longer covers search: PDFs have Find
+  (0003 §6.4, plan 0087).

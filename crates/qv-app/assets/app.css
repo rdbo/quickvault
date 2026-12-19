@@ -1021,6 +1021,49 @@ body:has(.pop-scrim) .toasts,body:has(.pop-scrim) .receipt{z-index:29}
 .v-cut{color:#a0601c}
 .v-pre{flex:1;margin:0;padding:18px 22px;overflow:auto;font:13px/1.6 ui-monospace,"JetBrains Mono",monospace;white-space:pre}
 .v-pre.wrap{white-space:pre-wrap;overflow-wrap:anywhere}
+/* PDFs (plans 0086, 0088): white pages in a scrolling column; --z is the
+   zoom over fit width or, with .fit-page, over a whole page in the view's
+   height (--vh, from player.js; --ar, the first page's shape). The page
+   bar floats over the column's foot, so the column ends below it. */
+.v-pdf{position:relative;align-self:stretch;width:100%;overflow:auto;outline:none;touch-action:pan-x pan-y;overscroll-behavior:contain;animation:imgIn .3s ease-out}
+.v-pdf-col{width:calc(min(100%,880px) * var(--z,1));margin:0 auto;padding:4px 0 76px;display:flex;flex-direction:column;gap:14px}
+.v-pdf.fit-page .v-pdf-col{width:calc(min(100%,(var(--vh,100vh) - 76px) * var(--ar,.75)) * var(--z,1))}
+.v-page{position:relative;width:100%;background:#fff;border-radius:3px;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden}
+/* A loading page shows its number. */
+.v-page::after{content:attr(data-qv-n);position:absolute;inset:0;display:grid;place-items:center;color:rgba(0,0,0,.16);font-size:32px;font-weight:600;font-variant-numeric:tabular-nums;pointer-events:none}
+.v-page:has(img[src])::after,.v-page[data-qv-failed]::after{content:none}
+/* The sheet is the page itself (image and highlights); a turned view turns it inside the turned box (--k: page width / height). */
+.v-sheet{position:absolute;inset:0}
+.v-pdf[data-qv-turn="1"] .v-sheet,.v-pdf[data-qv-turn="3"] .v-sheet{inset:auto;left:50%;top:50%;width:calc(100% * var(--k,1));height:calc(100% / var(--k,1));transform:translate(-50%,-50%) rotate(90deg)}
+.v-pdf[data-qv-turn="3"] .v-sheet{transform:translate(-50%,-50%) rotate(-90deg)}
+.v-pdf[data-qv-turn="2"] .v-sheet{transform:rotate(180deg)}
+.v-page img{display:block;width:100%;height:100%;user-select:none}
+.v-page img:not([src]){visibility:hidden}
+.v-page-failed{display:none;position:absolute;inset:0;place-items:center;padding:16px;text-align:center;color:#6b665c;font-size:13px}
+.v-page[data-qv-failed] .v-page-failed{display:grid}
+.v-pdf-cut{margin:4px 0 0;text-align:center;color:rgba(238,242,243,.65);font-size:13px}
+.v-pdf-bar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:2px;padding:5px;border:1px solid rgba(255,255,255,.14);border-radius:14px;background:rgba(22,26,28,.94);box-shadow:0 10px 30px rgba(0,0,0,.5);white-space:nowrap}
+.v-pdf-bar .v-btn{flex:none;border-color:transparent;background:transparent}
+.v-pdf-bar .v-btn:hover{background:rgba(255,255,255,.12)}
+.v-pdf-bar .v-btn.on{border-color:var(--t);color:var(--t)}
+.v-pdf-bar .v-btn:disabled{opacity:.35;background:transparent}
+.v-sep{flex:none;width:1px;height:20px;margin:0 5px;background:rgba(255,255,255,.14)}
+.v-pg{display:flex;align-items:center;gap:7px;padding:0 6px;font-size:13px;color:rgba(238,242,243,.7);font-variant-numeric:tabular-nums}
+.v-pg-in{box-sizing:content-box;height:26px;padding:0 4px;border:1px solid rgba(255,255,255,.18);border-radius:7px;background:rgba(255,255,255,.08);color:#eef2f3;font:inherit;font-variant-numeric:tabular-nums;text-align:center}
+.v-pg-in:focus{outline:none;border-color:var(--t)}
+/* Find in a PDF (plan 0087): highlights are SVG boxes over the page image. */
+.v-hits{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.v-hit{fill:hsla(48,100%,50%,.38);stroke:none}
+.v-hit.cur{fill:hsla(28,100%,52%,.5);stroke:hsl(28,100%,45%);stroke-width:1}
+.v-find{display:flex;align-items:center;gap:8px;margin:0 16px 8px;padding:6px 6px 6px 12px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:rgba(255,255,255,.06);flex:none}
+.v-find>.ico{color:rgba(238,242,243,.6);flex:none}
+.v-find input{flex:1;min-width:0;height:30px;border:0;background:transparent;color:inherit;font-size:14px;outline:none}
+.v-find-count{font-size:12.5px;color:rgba(238,242,243,.7);white-space:nowrap;font-variant-numeric:tabular-nums}
+.v-find .v-btn{flex:none}
+.v-zoom{display:flex;align-items:center;gap:2px;flex:none}
+.v-top .v-btn{flex:none}
+.v-zoom .v-btn{font-size:15px}
+.v-zoom #viewer-zoom-fit{min-width:58px;padding:0 6px;justify-content:center;font-size:13px;font-variant-numeric:tabular-nums}
 .v-none{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:380px;text-align:center}
 .v-none-glyph{width:84px;height:84px;border-radius:24px;display:grid;place-items:center;background:rgba(255,255,255,.07);color:rgba(238,242,243,.75)}
 .v-none span{color:rgba(238,242,243,.65);font-size:13px;line-height:1.5}
@@ -1041,6 +1084,13 @@ body:has(.pop-scrim) .toasts,body:has(.pop-scrim) .receipt{z-index:29}
   /* The arrows get their own strip under the media, clear of the player's controls. */
   .viewer:not(.full) .v-stage:has(>.v-nav){padding-bottom:56px}
   .v-btn .v-lbl{display:none}
+  .viewer:has(.v-pdf) .v-stage{padding-left:0;padding-right:0}
+  .v-pdf-col{width:calc((100% - 32px) * var(--z,1));gap:10px}
+  .v-pdf.fit-page .v-pdf-col{width:calc(min(100% - 32px,(var(--vh,100vh) - 76px) * var(--ar,.75)) * var(--z,1))}
+  /* Phones zoom by pinching; the bar keeps pages, fit and rotate, and sits in the arrows' strip when there is one. */
+  .v-pdf-bar .v-zoom{display:none}
+  .viewer:not(.full) .v-stage:has(>.v-nav)>.v-pdf-bar{bottom:6px}
+  .v-find{margin:0 10px 6px}
   .v-img img,.v-video .v-player{max-height:calc(100vh - 200px)}
   .v-volume{display:none}
   .shelf-row{grid-template-columns:repeat(2,minmax(0,1fr))}

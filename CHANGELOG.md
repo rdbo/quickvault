@@ -7,6 +7,43 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-12-18: Fixed and added (owner feedback, design delegated, spec 0009
+  §1.8, plan 0088): PDF viewer. Ctrl+scroll now zooms, keeping the spot
+  under the pointer in place; pinch zoom's result now reaches the page.
+  Escape and the close button now close only Find (the document stays
+  open), and Ctrl+F in the viewer no longer also opens the command bar
+  behind it. New: a page bar over the pages with previous/next page, a page
+  number field (type a page, Enter), zoom, Fit page and Rotate (R). The
+  indicators keep a fixed width. Zoom keeps the middle of the view in
+  place. In Fit page, Page Up/Down and Space move by whole pages. Find shows
+  "Searching…" while a query is pending; F3 and Ctrl+G step through
+  matches. Pages show their number while they load. Fixed: pages near the
+  view could stay blank after their images were cleared outside the page
+  loader; such a page now loads its image again.
+- 2026-12-17: Fixed and added (owner feedback, design delegated, spec 0003
+  §6.4, plan 0087): PDF zoom now works. The app's content security policy
+  drops inline `style` attributes, so the zoom level and each page box's
+  shape never applied; they are now set through the CSSOM. Zoom also goes
+  below Fit, to 75 % and 50 %. New: Find in a PDF (the search button or
+  Ctrl+F). Matches ignore case, can span line breaks, include the invisible
+  text of scanned PDFs that were OCR'd, and are highlighted on the pages
+  with "N of M" and next/previous (Enter, Shift+Enter). The text is
+  extracted in Rust and stays there; the page receives only the match
+  boxes. At most 1,000 matches per search.
+
+- 2026-12-17: Added (owner request, design delegated, specs 0003 §6.4,
+  0016 §6 and 0012 §1, plan 0086): PDFs open in the viewer. QuickVault's
+  own Rust renderer (`hayro`, in the new key-free `qv-pdf` crate) draws each
+  page to an image in memory as it scrolls into view; there is no script
+  engine, plugin or temporary file. Pages scroll in one column with zoom
+  (buttons, `+`/`-`/`0`, pinch on touch screens) and a page indicator. PDFs
+  up to 64 MB open, showing the first 2,000 pages; larger, password-protected
+  and unreadable PDFs say so and offer Save a copy. The renderer runs in the
+  app process with bounds (0003 §6.4 lists its limits); a sandboxed renderer
+  process is 0016 Open Question 13. New fuzz target `pdf_render`; `deny.toml`
+  allows the exact versions of `brotli`, `alloc-no-stdlib`, `alloc-stdlib`
+  (BSD-3-Clause) and `zlib-rs` (Zlib) that hayro needs.
+
 ## 2.2.0 — 2026-12-17
 
 - 2026-12-17: Version 2.2.0 (release notes: `docs/release-notes/2.2.0.md`):

@@ -2003,11 +2003,14 @@ fn attachments_preview_from_memory_and_close_with_their_screen() {
         Some("line one\nline two")
     );
     assert!(p.src.is_none() && crate::preview::test_range(&route, 0, png.len()).is_none());
-    // Next: a PDF is never rendered.
+    // Next: an unreadable PDF says so and serves nothing (plan 0086).
     env.act(WsAction::PreviewStep(1));
     let p = preview(&env).unwrap();
-    assert_eq!(p.kind, crate::preview::Kind::Unsupported);
+    assert_eq!(p.kind, crate::preview::Kind::Pdf);
     assert!(p.src.is_none() && p.text.is_none());
+    let pdf = p.pdf.unwrap();
+    assert_eq!(pdf.problem, Some(crate::preview::PdfProblem::Damaged));
+    assert!(pdf.base.is_none() && pdf.pages.is_empty());
     // And around to the first again.
     env.act(WsAction::PreviewStep(1));
     assert_eq!(preview(&env).unwrap().index, 0);

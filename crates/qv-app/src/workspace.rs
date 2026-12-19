@@ -327,6 +327,8 @@ pub enum WsField {
     NoteTitle,
     /// The open note's text.
     NoteText,
+    /// Find in the open PDF (0003 §6.4, plan 0087).
+    PdfQuery,
 }
 impl WsField {
     fn limit(self, multiline: bool) -> usize {
@@ -336,7 +338,8 @@ impl WsField {
             | Self::TaskQuery
             | Self::BoardQuery
             | Self::FileQuery
-            | Self::NoteQuery => QUERY_MAX,
+            | Self::NoteQuery
+            | Self::PdfQuery => QUERY_MAX,
             Self::Path => PATH_MAX,
             Self::Notes | Self::Replacement(_) | Self::TotpInput | Self::TaskNotes => MULTI_MAX,
             Self::FileText => crate::files::TEXT_MAX,
@@ -588,6 +591,8 @@ pub enum WsAction {
     TotpOpen(Option<u16>),
     /// Check the setup input once typing pauses.
     TotpCheck,
+    /// Find the query in the open PDF once typing pauses (plan 0087).
+    PdfFind,
     /// Settings for a setup key.
     TotpOptions(qv_core::KeyOptions),
     /// Store the checked input in the form.

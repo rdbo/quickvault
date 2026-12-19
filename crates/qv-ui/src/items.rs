@@ -14,9 +14,15 @@ use qv_ui_api::{
     MenuField, Picker, RowCopy, Screen, Shell as S, UiOp, WsAct, WsField,
 };
 use std::collections::BTreeSet;
+use wasm_bindgen::JsCast;
 
 /// The largest image the viewer reads into renderer memory (0003 §6.4).
 const IMAGE_MAX: u64 = 64 * 1024 * 1024;
+/// PDF zoom levels; [`PDF_FIT`] fits the page column (plans 0086, 0087).
+/// player.js keeps the same list for pinch zoom.
+const PDF_ZOOMS: [f32; 8] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0];
+/// The level that fits the page column.
+const PDF_FIT: usize = 2;
 
 const MASK: &str = "••••••••";
 
@@ -1143,7 +1149,7 @@ fn AttachmentsScreen(inner: Memo<Option<DetailInner>>) -> impl IntoView {
         {back_bar(false)}
         <div class="detail-inner fade-in">
             {sub_back()}
-            <div class="hero"><span class="tile h1"><Svg icon=Icon::Attach large=true/></span><div><h1>"Files"</h1><p class="muted">"Encrypted in this vault, up to 2 GiB each. QuickVault shows images, audio, video and text itself and never opens a file in another app."</p></div></div>
+            <div class="hero"><span class="tile h1"><Svg icon=Icon::Attach large=true/></span><div><h1>"Files"</h1><p class="muted">"Encrypted in this vault, up to 2 GiB each. QuickVault shows images, PDFs, audio, video and text itself and never opens a file in another app."</p></div></div>
             <div class="files">
                 {move || rows.get().is_empty().then(|| view! {
                     <div class="files-empty"><Svg icon=Icon::Attach large=true/><b>"No files yet"</b><span>"Add one below, or take a photo or recording."</span></div>
@@ -1205,6 +1211,136 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
     let v = field(s, None, |s| s.viewer.as_deref().cloned());
     let actual = RwSignal::new(false);
     let wrap = RwSignal::new(true);
+    // A PDF's zoom level (an index into PDF_ZOOMS) over fit width or fit
+    // page, and its quarter turns; back to Fit, upright, for each file.
+    let zoom = RwSignal::new(PDF_FIT);
+    let fit_page = RwSignal::new(false);
+    let turn = RwSignal::new(0u8);
+    let key = Memo::new(move |_| v.with(|v| v.as_ref().map(|v| v.key.clone())));
+    Effect::new(move |_| {
+        key.track();
+        zoom.set(PDF_FIT);
+        fit_page.set(false);
+        turn.set(0);
+    });
+    let is_pdf = Memo::new(move |_| v.with(|v| v.as_ref().is_some_and(|v| v.kind == "pdf")));
+    // Find (plan 0087). Its matches stay out of `shown`, which builds the
+    // pages: a new result must not rebuild the page boxes and reload their
+    // images, only the highlights.
+    let shown = Memo::new(move |_| {
+        v.with(|v| {
+            v.clone().map(|mut v| {
+                if let Some(pdf) = v.pdf.as_mut() {
+                    pdf.find = None;
+                }
+                v
+            })
+        })
+    });
+    let found = Memo::new(move |_| {
+        v.with(|v| {
+            v.as_ref()
+                .and_then(|v| v.pdf.as_ref())
+                .and_then(|p| p.find.clone())
+        })
+    });
+    let find_open = RwSignal::new(false);
+    // A query typed and not answered yet ("Searching…").
+    let asked = RwSignal::new(false);
+    Effect::new(move |_| {
+        found.track();
+        asked.set(false);
+    });
+    // Closing Find gives the keys back to the pages.
+    let close_find = move || {
+        find_open.set(false);
+        asked.set(false);
+        focus_pages();
+    };
+    // The serial of the last result when the bar opened: older results
+    // belong to an earlier query and stay hidden.
+    let find_from = RwSignal::new(0u64);
+    let current = RwSignal::new(0usize);
+    let hits = Memo::new(move |_| {
+        found.with(|f| {
+            f.as_ref()
+                .filter(|f| find_open.get() && f.serial > find_from.get())
+                .cloned()
+        })
+    });
+    // Matches by page: (match index, boxes).
+    let by_page = Memo::new(move |_| {
+        hits.with(|f| {
+            let mut pages = HitsByPage::new();
+            for (i, hit) in f.iter().flat_map(|f| f.hits.iter()).enumerate() {
+                pages
+                    .entry(hit.page)
+                    .or_default()
+                    .push((i, hit.rects.clone()));
+            }
+            pages
+        })
+    });
+    let open_find = move || {
+        if !find_open.get_untracked() {
+            find_from.set(found.with_untracked(|f| f.as_ref().map_or(0, |f| f.serial)));
+            find_open.set(true);
+        } else if let Some(Ok(input)) = document()
+            .get_element_by_id("pdf-query")
+            .map(|input| input.dyn_into::<web_sys::HtmlInputElement>())
+        {
+            let _ = input.focus();
+            input.select();
+        }
+    };
+    let step_match = move |d: isize| {
+        let n = hits.with_untracked(|f| f.as_ref().map_or(0, |f| f.hits.len()));
+        if n > 0 {
+            current.update(|c| *c = (*c as isize + d).rem_euclid(n as isize) as usize);
+        }
+    };
+    // A new result starts at its first match; the current match is
+    // scrolled to the middle of the pages.
+    Effect::new(move |_| {
+        let serial = hits.with(|f| f.as_ref().map(|f| f.serial));
+        if serial.is_some() {
+            current.set(0);
+        }
+    });
+    Effect::new(move |_| {
+        let at = current.get();
+        if hits.with(|f| f.as_ref().is_none_or(|f| f.hits.is_empty())) {
+            return;
+        }
+        request_animation_frame(move || {
+            let doc = document();
+            let (Some(view), Ok(Some(hit))) = (
+                doc.query_selector(".viewer .v-pdf").ok().flatten(),
+                doc.query_selector(&format!(".viewer [data-qv-hit=\"{at}\"]")),
+            ) else {
+                return;
+            };
+            let (r, box_) = (
+                hit.get_bounding_client_rect(),
+                view.get_bounding_client_rect(),
+            );
+            view.scroll_by_with_x_and_y(
+                r.left() + r.width() / 2.0 - box_.left() - box_.width() / 2.0,
+                r.top() + r.height() / 2.0 - box_.top() - box_.height() / 2.0,
+            );
+        });
+    });
+    Effect::new(move |_| {
+        key.track();
+        find_open.set(false);
+    });
+    let zoom_by = move |d: i8| {
+        zoom.update(|z| {
+            *z = z
+                .saturating_add_signed(isize::from(d))
+                .min(PDF_ZOOMS.len() - 1)
+        });
+    };
     // Window full screen for video (WebKitGTK's native video full screen
     // draws black, plan 0057); leaving the viewer restores the window.
     let full = RwSignal::new(false);
@@ -1219,11 +1355,18 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
     });
     let close = move || ui().act(Act::Ws(WsAct::ClosePreview));
     let many = Memo::new(move |_| v.with(|v| v.as_ref().is_some_and(|v| v.count > 1)));
+    // Escape leaves full screen, then Find, then the viewer. The viewer is
+    // modal: the app's search shortcuts never open behind it.
     let keys = move |e: web_sys::KeyboardEvent| match e.key().as_str() {
         "Escape" if full.get_untracked() => {
             e.stop_propagation();
             e.prevent_default();
             set_full(false);
+        }
+        "Escape" if find_open.get_untracked() => {
+            e.stop_propagation();
+            e.prevent_default();
+            close_find();
         }
         "Escape" => {
             e.stop_propagation();
@@ -1237,6 +1380,48 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
         "ArrowRight" if many.get_untracked() => {
             e.stop_propagation();
             ui().act(Act::Ws(WsAct::PreviewStep(1)));
+        }
+        "+" | "=" if is_pdf.get_untracked() && !in_field(&e) => {
+            e.prevent_default();
+            zoom_by(1);
+        }
+        "-" if is_pdf.get_untracked() && !in_field(&e) => {
+            e.prevent_default();
+            zoom_by(-1);
+        }
+        "0" if is_pdf.get_untracked() && !in_field(&e) => {
+            e.prevent_default();
+            zoom.set(PDF_FIT);
+        }
+        "r" | "R"
+            if is_pdf.get_untracked()
+                && !in_field(&e)
+                && !(e.ctrl_key() || e.meta_key() || e.alt_key()) =>
+        {
+            e.prevent_default();
+            turn.update(|t| *t = (*t + if e.shift_key() { 3 } else { 1 }) % 4);
+        }
+        "f" | "F" | "k" | "K" if e.ctrl_key() || e.meta_key() => {
+            e.stop_propagation();
+            e.prevent_default();
+            if is_pdf.get_untracked() && e.key().eq_ignore_ascii_case("f") {
+                open_find();
+            }
+        }
+        // Next and previous match, as in browsers.
+        "F3" if is_pdf.get_untracked() => {
+            e.stop_propagation();
+            e.prevent_default();
+            if find_open.get_untracked() {
+                step_match(if e.shift_key() { -1 } else { 1 });
+            } else {
+                open_find();
+            }
+        }
+        "g" | "G" if (e.ctrl_key() || e.meta_key()) && find_open.get_untracked() => {
+            e.stop_propagation();
+            e.prevent_default();
+            step_match(if e.shift_key() { -1 } else { 1 });
         }
         _ => {}
     };
@@ -1280,7 +1465,7 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
         }
     };
     move || {
-        v.get().map(|p| {
+        shown.get().map(|p| {
             let linux = ui().platform() == qv_ui_api::Platform::Linux;
             let android = crate::android();
             let id = p.id;
@@ -1363,6 +1548,103 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
                             </div>
                         </div>
                     }.into_any(),
+                    ("pdf", _, _) => match p.pdf.clone() {
+                        Some(pdf) if pdf.problem.is_none() && pdf.base.is_some() => {
+                            let base = pdf.base.as_ref().map(|b| b.to_string()).unwrap_or_default();
+                            let shown = pdf.sizes.len();
+                            let total = pdf.total;
+                            // Fit page sizes the column by the first page's shape.
+                            let (w0, h0) = pdf.sizes.first().map_or((1.0, 1.0), |&(w, h)| (f32::from(w.max(1)), f32::from(h.max(1))));
+                            let digits = shown.to_string().len();
+                            // Pages are boxes of the page's shape, so nothing moves
+                            // when their images arrive; player.js loads the images
+                            // of pages near the view (plan 0086). A turned page's
+                            // box takes the turned shape and its sheet (image and
+                            // highlights) turns inside it (plan 0088).
+                            view! {
+                                <div class=move || if fit_page.get() { "v-pdf fit-page" } else { "v-pdf" } tabindex="0" data-qv-pdf=base
+                                    data-qv-zoom=move || PDF_ZOOMS[zoom.get()].to_string()
+                                    data-qv-turn=move || turn.get().to_string()
+                                    // The CSP drops inline style attributes; `style:`
+                                    // sets the property through the CSSOM (plan 0087).
+                                    style:--z=move || PDF_ZOOMS[zoom.get()].to_string()
+                                    style:--ar=move || if turn.get() % 2 == 1 { (h0 / w0).to_string() } else { (w0 / h0).to_string() }
+                                    on:click=stop
+                                    // Pinch and Ctrl+wheel zoom end here (player.js).
+                                    on:change=move |e: web_sys::Event| {
+                                        e.stop_propagation();
+                                        let level = event_target::<web_sys::Element>(&e)
+                                            .get_attribute("data-qv-pinch")
+                                            .and_then(|l| l.parse::<usize>().ok());
+                                        if let Some(level) = level.filter(|l| *l < PDF_ZOOMS.len()) {
+                                            zoom.set(level);
+                                        }
+                                    }>
+                                    <div class="v-pdf-col">
+                                        {pdf.sizes.iter().enumerate().map(|(i, &(w, h))| {
+                                            let (w, h) = (w.max(1), h.max(1));
+                                            view! {
+                                                <div class="v-page" data-qv-page=i.to_string() data-qv-n=(i + 1).to_string()
+                                                    style:aspect-ratio=move || if turn.get() % 2 == 1 { format!("{h} / {w}") } else { format!("{w} / {h}") }
+                                                    style:--k=(f32::from(w) / f32::from(h)).to_string()>
+                                                    <div class="v-sheet">
+                                                        <img alt=format!("Page {}", i + 1) draggable="false"/>
+                                                        {move || page_hits(by_page, current, i, w, h)}
+                                                    </div>
+                                                    <span class="v-page-failed">{format!("Page {} couldn't be shown", i + 1)}</span>
+                                                </div>
+                                            }
+                                        }).collect_view()}
+                                        {(total > shown).then(|| view! {
+                                            <p class="v-pdf-cut">{format!("Showing the first {shown} of {total} pages. Save a copy to see them all.")}</p>
+                                        })}
+                                    </div>
+                                </div>
+                                // Pages and zoom, over the foot of the pages. player.js
+                                // wires the page buttons and field and keeps them current.
+                                <div class="v-pdf-bar" role="toolbar" aria-label="Pages and zoom" on:click=stop>
+                                    <button class="v-btn icon v-pg-prev" id="viewer-page-prev" type="button" aria-label="Previous page" title="Previous page"><Svg icon=Icon::Up/></button>
+                                    <label class="v-pg">
+                                        <input class="v-pg-in" id="viewer-page" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"
+                                            aria-label="Page number" maxlength=digits.to_string() value="1" style:width=format!("{}ch", digits.max(2) + 1)/>
+                                        <span>{format!("of {}", grouped(shown))}</span>
+                                    </label>
+                                    <button class="v-btn icon v-pg-next" id="viewer-page-next" type="button" aria-label="Next page" title="Next page"><Svg icon=Icon::ChevronDown/></button>
+                                    <div class="v-zoom" role="group" aria-label="Zoom">
+                                        <span class="v-sep"></span>
+                                        <button class="v-btn icon" id="viewer-zoom-out" type="button" aria-label="Zoom out" title="Zoom out (−, Ctrl+scroll)" disabled=move || zoom.get() == 0
+                                            on:click=move |_| zoom_by(-1)>"−"</button>
+                                        <button class="v-btn" id="viewer-zoom-fit" type="button" title="Back to fit (0)"
+                                            on:click=move |_| zoom.set(PDF_FIT)>
+                                            {move || if zoom.get() == PDF_FIT { "Fit".to_owned() } else { format!("{}%", (PDF_ZOOMS[zoom.get()] * 100.0).round()) }}
+                                        </button>
+                                        <button class="v-btn icon" id="viewer-zoom-in" type="button" aria-label="Zoom in" title="Zoom in (+, Ctrl+scroll)" disabled=move || zoom.get() + 1 == PDF_ZOOMS.len()
+                                            on:click=move |_| zoom_by(1)>"+"</button>
+                                    </div>
+                                    <span class="v-sep"></span>
+                                    <button class=move || if fit_page.get() { "v-btn icon on" } else { "v-btn icon" } id="viewer-fit-page" type="button"
+                                        aria-label="Fit page" title="Fit page" aria-pressed=move || if fit_page.get() { "true" } else { "false" }
+                                        on:click=move |_| { fit_page.update(|f| *f = !*f); zoom.set(PDF_FIT); }><Svg icon=Icon::FitPage/></button>
+                                    <button class="v-btn icon" id="viewer-rotate" type="button" aria-label="Rotate clockwise" title="Rotate (R)"
+                                        on:click=move |_| turn.update(|t| *t = (*t + 1) % 4)><Svg icon=Icon::Rotate/></button>
+                                </div>
+                            }.into_any()
+                        }
+                        pdf => {
+                            let (title, text) = match pdf.and_then(|p| p.problem) {
+                                Some(qv_ui_api::PdfProblem::TooLarge) => ("This PDF is too large to preview", "QuickVault previews PDFs up to 64 MB. Save a copy to open it in another app."),
+                                Some(qv_ui_api::PdfProblem::Protected) => ("This PDF is password-protected", "QuickVault can't open protected PDFs yet. Save a copy to open it in another app."),
+                                _ => ("This PDF can't be shown", "It may be damaged or use features QuickVault doesn't support. Save a copy to open it in another app."),
+                            };
+                            view! {
+                                <div class="v-none" on:click=stop>
+                                    <div class="v-none-glyph"><Svg icon=Icon::File large=true/></div>
+                                    <b>{title}</b>
+                                    <span>{text}</span>
+                                </div>
+                            }.into_any()
+                        }
+                    },
                     ("text", _, Some(text)) => view! {
                         <div class="v-text" on:click=stop>
                             <div class="v-text-meta"><span>{format!("{} lines", p.lines)}</span>{p.cut.then(|| view! { <span class="v-cut">"Showing the first 1 MB"</span> })}</div>
@@ -1373,13 +1655,14 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
                         <div class="v-none" on:click=stop>
                             <div class="v-none-glyph"><Svg icon=Icon::File large=true/></div>
                             <b>"No preview for this kind of file"</b>
-                            <span>"QuickVault shows images, audio, video and text. Other files never open here; save a copy to use them in another app."</span>
+                            <span>"QuickVault shows images, PDFs, audio, video and text. Other files never open here; save a copy to use them in another app."</span>
                         </div>
                     }.into_any(),
                 }
             };
             let is_image = p.kind == "image";
             let is_text = p.kind == "text";
+            let pages = p.pdf.as_ref().is_some_and(|pdf| pdf.problem.is_none());
             let index = p.index;
             let count = p.count;
             view! {
@@ -1397,6 +1680,10 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
                                 {move || if actual.get() { "Fit" } else { "1:1" }}
                             </button>
                         })}
+                        {pages.then(|| view! {
+                            <button class=move || if find_open.get() { "v-btn icon on" } else { "v-btn icon" } id="viewer-find" aria-label="Find in this PDF" title="Find (Ctrl+F)"
+                                on:click=move |e: web_sys::MouseEvent| { e.stop_propagation(); if find_open.get_untracked() { close_find() } else { open_find() } }><Svg icon=Icon::Search/></button>
+                        })}
                         {is_text.then(|| view! {
                             <button class=move || if wrap.get() { "v-btn on" } else { "v-btn" } id="viewer-wrap" aria-pressed=move || if wrap.get() { "true" } else { "false" }
                                 on:click=move |e: web_sys::MouseEvent| { e.stop_propagation(); wrap.update(|w| *w = !*w); }>"Wrap"</button>
@@ -1404,6 +1691,48 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
                         <button class="v-btn" id="viewer-save" on:click=save><Svg icon=Icon::Archive/><span class="v-lbl">"Save a copy"</span></button>
                         <button class="v-btn icon" id="viewer-close" aria-label="Close preview" title="Close (Esc)" on:click=move |e: web_sys::MouseEvent| { e.stop_propagation(); close(); }><Svg icon=Icon::Close large=true/></button>
                     </div>
+                    {move || (pages && find_open.get()).then(|| {
+                        let count = move || hits.with(|f| match f {
+                            _ if asked.get() => "Searching…".to_owned(),
+                            None => String::new(),
+                            Some(f) if f.hits.is_empty() => "No matches".to_owned(),
+                            Some(f) => format!(
+                                "{} of {}{}",
+                                grouped(current.get() + 1),
+                                grouped(f.hits.len()),
+                                if f.capped { "+" } else { "" }
+                            ),
+                        });
+                        let none = move || hits.with(|f| f.as_ref().is_none_or(|f| f.hits.is_empty()));
+                        view! {
+                            // Keys typed here stay here: arrows, + and - edit the
+                            // query, Escape closes only the bar.
+                            <div class="v-find" role="search" on:click=stop
+                                on:input=move |e: web_sys::Event| asked.set(!event_target_value(&e).is_empty())
+                                on:keydown=move |e: web_sys::KeyboardEvent| {
+                                e.stop_propagation();
+                                let ctrl = e.ctrl_key() || e.meta_key();
+                                match e.key().as_str() {
+                                    "Escape" => { e.prevent_default(); close_find(); }
+                                    "Enter" | "F3" => { e.prevent_default(); step_match(if e.shift_key() { -1 } else { 1 }); }
+                                    "g" | "G" if ctrl => { e.prevent_default(); step_match(if e.shift_key() { -1 } else { 1 }); }
+                                    "f" | "F" if ctrl => { e.prevent_default(); open_find(); }
+                                    "k" | "K" if ctrl => e.prevent_default(),
+                                    _ => {}
+                                }
+                            }>
+                                <Svg icon=Icon::Search/>
+                                <Input field=WsField::PdfQuery label="Find in this PDF" kind=Kind::Line bare=true autofocus=true rate=true placeholder="Find in this PDF"/>
+                                <span class="v-find-count" aria-live="polite">{count}</span>
+                                <button class="v-btn icon" id="viewer-find-prev" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled=none
+                                    on:click=move |_| step_match(-1)>"↑"</button>
+                                <button class="v-btn icon" id="viewer-find-next" aria-label="Next match" title="Next match (Enter)" disabled=none
+                                    on:click=move |_| step_match(1)>"↓"</button>
+                                <button class="v-btn icon" id="viewer-find-close" aria-label="Close find" title="Close (Esc)"
+                                    on:click=move |e: web_sys::MouseEvent| { e.stop_propagation(); close_find(); }><Svg icon=Icon::Close/></button>
+                            </div>
+                        }
+                    })}
                     <div class="v-stage">
                         {(count > 1).then(|| view! { <button class="v-nav prev" aria-label="Previous file" on:click=step(-1)><Svg icon=Icon::Back large=true/></button> })}
                         {stage}
@@ -1417,4 +1746,66 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
             }
         })
     }
+}
+
+/// Whether a key went to a text field (it keeps its keys).
+fn in_field(e: &web_sys::KeyboardEvent) -> bool {
+    e.target()
+        .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+        .and_then(|t| t.closest("input, textarea, select").ok().flatten())
+        .is_some()
+}
+
+/// Moves the keys to an open PDF's pages.
+fn focus_pages() {
+    if let Some(Ok(view)) = document()
+        .query_selector(".viewer .v-pdf")
+        .ok()
+        .flatten()
+        .map(|v| v.dyn_into::<web_sys::HtmlElement>())
+    {
+        let _ = view.focus();
+    }
+}
+
+/// Find's matches by page: each match's index and boxes.
+type HitsByPage = std::collections::BTreeMap<u32, Vec<(usize, Vec<[f32; 4]>)>>;
+
+/// A number with thousands separators ("1,000").
+fn grouped(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Find's highlights on one PDF page: boxes in page points over the page
+/// image, drawn as SVG (no inline styles under the CSP; plan 0087).
+fn page_hits(
+    by_page: Memo<HitsByPage>,
+    current: RwSignal<usize>,
+    page: usize,
+    w: u16,
+    h: u16,
+) -> Option<impl IntoView> {
+    let page = u32::try_from(page).ok()?;
+    let hits = by_page.with(|m| m.get(&page).cloned())?;
+    let at = current.get();
+    Some(view! {
+        <svg class="v-hits" viewBox=format!("0 0 {w} {h}") preserveAspectRatio="none" aria-hidden="true">
+            {hits.into_iter().flat_map(|(i, rects)| {
+                rects.into_iter().enumerate().map(move |(n, [x0, y0, x1, y1])| view! {
+                    <rect class=if i == at { "v-hit cur" } else { "v-hit" }
+                        data-qv-hit=(n == 0).then(|| i.to_string())
+                        x=(x0 - 1.0).to_string() y=(y0 - 1.0).to_string()
+                        width=(x1 - x0 + 2.0).to_string() height=(y1 - y0 + 2.0).to_string() rx="1.5"/>
+                })
+            }).collect_view()}
+        </svg>
+    })
 }

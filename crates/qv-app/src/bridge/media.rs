@@ -92,13 +92,15 @@ pub(crate) trait Source {
     fn read(&self, path: &str, offset: u64, length: usize) -> Option<qv_core::SecretBytes>;
 }
 
-/// The app's open preview (`preview.rs`), the recording under review in
+/// The app's open preview (`preview.rs`, with a PDF's page images), the recording under review in
 /// the capture sheet (`capture.rs`, plan 0075), or Files thumbnails
 /// (`thumbs.rs`, plan 0082).
 pub(crate) struct Preview;
 impl Source for Preview {
     fn describe(&self, path: &str) -> Option<(&'static str, u64)> {
-        if path.starts_with("/capture/") {
+        if path.starts_with("/pdf/") {
+            crate::preview::describe_pdf(path)
+        } else if path.starts_with("/capture/") {
             crate::capture::describe(path)
         } else if path.starts_with("/thumb/") || path.starts_with("/make/") {
             crate::thumbs::describe(path)
@@ -107,7 +109,9 @@ impl Source for Preview {
         }
     }
     fn read(&self, path: &str, offset: u64, length: usize) -> Option<qv_core::SecretBytes> {
-        if path.starts_with("/capture/") {
+        if path.starts_with("/pdf/") {
+            crate::preview::read_pdf(path, offset, length)
+        } else if path.starts_with("/capture/") {
             crate::capture::read(path, offset, length)
         } else if path.starts_with("/thumb/") || path.starts_with("/make/") {
             crate::thumbs::read(path, offset, length)
@@ -133,7 +137,7 @@ pub(crate) fn serve(request: &Request<Vec<u8>>, source: &dyn Source) -> Response
         Some(_) => return refused(StatusCode::FORBIDDEN, None),
     };
     let path = request.uri().path();
-    if !["/preview/", "/capture/", "/thumb/", "/make/"]
+    if !["/preview/", "/pdf/", "/capture/", "/thumb/", "/make/"]
         .iter()
         .any(|p| path.starts_with(p))
         || path.len() > 64
@@ -184,6 +188,8 @@ pub(crate) fn serve(request: &Request<Vec<u8>>, source: &dyn Source) -> Response
     if let Some(o) = cors {
         r = r
             .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, o)
+            // A PDF page's size is known only from its first range (plan 0086).
+            .header(header::ACCESS_CONTROL_EXPOSE_HEADERS, "Content-Range")
             .header(header::VARY, "Origin");
     }
     r.body(body).unwrap_or_default()
@@ -301,6 +307,18 @@ mod tests {
         assert_eq!(
             r.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
             app_origin()
+        );
+        // The page reads a PDF page's size from Content-Range (plan 0086).
+        assert_eq!(
+            r.headers()[header::ACCESS_CONTROL_EXPOSE_HEADERS],
+            "Content-Range"
+        );
+        // With no PDF open, the app's source has no page route.
+        let page = "/pdf/0123456789abcdef0123456789abcdef/0/256";
+        assert!(Preview.describe(page).is_none());
+        assert_eq!(
+            ask("GET", "/pdfs/0123456789abcdef/0/256", &[]).status(),
+            404
         );
         assert!(url("/preview/x").ends_with("/preview/x"));
     }

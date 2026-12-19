@@ -86,6 +86,7 @@ fn ws_field(f: api::WsField) -> WsField {
         F::FileName => WsField::FileName,
         F::FileText => WsField::FileText,
         F::NoteQuery => WsField::NoteQuery,
+        F::PdfQuery => WsField::PdfQuery,
         F::NoteTitle => WsField::NoteTitle,
         F::NoteText => WsField::NoteText,
     }
@@ -196,6 +197,7 @@ fn ws_back(c: &Controller, epoch: FormEpoch, refs: &Refs, a: &api::WsAct) -> Opt
         A::RatePassword => WsAction::RatePassword,
         A::TotpOpen(target) => WsAction::TotpOpen(*target),
         A::TotpCheck => WsAction::TotpCheck,
+        A::PdfFind => WsAction::PdfFind,
         A::TotpOptions(o) => WsAction::TotpOptions(convert::totp_options_back(*o)),
         A::TotpAdd => WsAction::TotpAdd,
         A::TotpClose => WsAction::TotpClose,

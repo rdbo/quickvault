@@ -275,7 +275,8 @@ pub(crate) fn Input(
     #[prop(optional, into)]
     show: Signal<bool>,
     /// Ask Rust once typing pauses: a new master password is rated (plan
-    /// 0072), a two-factor setup input checked (plan 0073).
+    /// 0072), a two-factor setup input checked (plan 0073), a PDF searched
+    /// (plan 0087).
     #[prop(optional)]
     rate: bool,
     /// Rust's fill for a protected editor input: (serial, value), plan 0078.
@@ -285,10 +286,11 @@ pub(crate) fn Input(
     let shown = RwSignal::new(false);
     // What a pause asks Rust: a two-factor setup input is checked, a new
     // master password rated (plans 0072, 0073).
-    let pause = paused(Act::Ws(if field == WsField::TotpInput {
-        WsAct::TotpCheck
-    } else {
-        WsAct::RatePassword
+    // Find in a PDF searches once typing pauses (plan 0087).
+    let pause = paused(Act::Ws(match field {
+        WsField::TotpInput => WsAct::TotpCheck,
+        WsField::PdfQuery => WsAct::PdfFind,
+        _ => WsAct::RatePassword,
     }));
     let id = field.dom_id();
     let limit = field.limit(kind == Kind::Multi).to_string();

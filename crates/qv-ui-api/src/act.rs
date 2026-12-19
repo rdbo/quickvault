@@ -88,6 +88,7 @@ pub enum WsField {
     NoteQuery,
     NoteTitle,
     NoteText,
+    PdfQuery,
 }
 
 impl WsField {
@@ -139,6 +140,7 @@ impl WsField {
             Self::NoteQuery => "note-query".into(),
             Self::NoteTitle => "note-title".into(),
             Self::NoteText => "note-text".into(),
+            Self::PdfQuery => "pdf-query".into(),
         }
     }
 
@@ -150,7 +152,8 @@ impl WsField {
             | Self::TaskQuery
             | Self::BoardQuery
             | Self::FileQuery
-            | Self::NoteQuery => QUERY_MAX,
+            | Self::NoteQuery
+            | Self::PdfQuery => QUERY_MAX,
             Self::Path => PATH_MAX,
             Self::Notes | Self::Replacement(_) | Self::TotpInput | Self::TaskNotes => MULTI_MAX,
             Self::FileText | Self::NoteText => FILE_TEXT_MAX,
@@ -584,6 +587,7 @@ pub enum WsAct {
     RatePassword,
     TotpOpen(Option<u16>),
     TotpCheck,
+    PdfFind,
     TotpOptions(TotpOptions),
     TotpAdd,
     TotpClose,

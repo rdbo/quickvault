@@ -132,6 +132,8 @@ pub(crate) fn path(icon: Icon) -> &'static str {
         Icon::Redo => "M10.5 4.5l3 3-3 3M13.5 7.5H6a3.5 3.5 0 0 0 0 7h2",
         Icon::Calendar => "M3 4h10v9.5H3zM3 7h10M5.5 2.5V5M10.5 2.5V5",
         Icon::Pin => "M6 2.5h4M7 2.5v4L4.5 9h7L9 6.5v-4M8 9v4.5",
+        Icon::FitPage => "M4.5 2.5h7v11h-7zM8 5v6M6.5 6.5L8 5l1.5 1.5M6.5 9.5L8 11l1.5-1.5",
+        Icon::Rotate => "M13.5 8A5.5 5.5 0 1 1 11.9 4.1M12.5 1.8v2.7H9.8",
         Icon::Link => {
             "M6.8 9.2a2.5 2.5 0 0 0 3.5 0l2-2a2.5 2.5 0 0 0-3.5-3.5l-.6.6M9.2 6.8a2.5 2.5 0 0 0-3.5 0l-2 2a2.5 2.5 0 0 0 3.5 3.5l.6-.6"
         }

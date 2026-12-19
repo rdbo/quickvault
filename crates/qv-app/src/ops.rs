@@ -467,6 +467,7 @@ pub(crate) fn run(
                 Ok(())
             })
             .ok_or(AppError::InvalidInput)?,
+        WsAction::PdfFind => pdf_find(c, epoch),
         WsAction::TotpCheck => c
             .with_ws(epoch, |ws, _| {
                 // Disjoint fields: the input is read in place.
@@ -1134,6 +1135,8 @@ pub(crate) fn run(
                     };
                     match crate::preview::open(prepared, weak, handle, size) {
                         Ok(o) => {
+                            // Each preview starts without a Find query.
+                            ws.inputs.remove(&WsField::PdfQuery);
                             ws.preview = Some(crate::preview::PreviewView {
                                 handle,
                                 entry,
@@ -1145,6 +1148,7 @@ pub(crate) fn run(
                                 text: o.text,
                                 cut: o.cut,
                                 image_load: o.image_load,
+                                pdf: o.pdf,
                                 index,
                                 count,
                             })
@@ -1906,4 +1910,66 @@ impl Workspace {
             false,
         );
     }
+}
+
+/// Finds the typed query in the open PDF on a thread of its own, so typing
+/// on and other actions never wait for it; a newer query stops an older
+/// search (0003 §6.4, plan 0087). An empty query clears the matches.
+fn pdf_find(c: &Controller, epoch: FormEpoch) -> Result<(), AppError> {
+    let serial = crate::preview::new_search();
+    let search = c
+        .with_ws(epoch, |ws, _| {
+            let preview = ws.preview.as_mut()?;
+            let pdf = preview.pdf.as_mut().filter(|pdf| pdf.problem.is_none())?;
+            let query = ws
+                .inputs
+                .get(&WsField::PdfQuery)
+                .map(|q| {
+                    zeroize::Zeroizing::new(String::from_utf8_lossy(q.expose_secret()).into_owned())
+                })
+                .unwrap_or_default();
+            if qv_pdf::Query::new(&query).is_none() {
+                pdf.find = None;
+                return Some(None);
+            }
+            Some(Some((preview.handle, query)))
+        })
+        .flatten()
+        .ok_or(AppError::InvalidInput)?;
+    let Some((handle, query)) = search else {
+        return Ok(());
+    };
+    let generation = c.state().lock_gen;
+    let controller = c.clone();
+    std::thread::Builder::new()
+        .name("qv-app-find".into())
+        .spawn(move || {
+            let Some(found) = crate::preview::find(handle, &query, serial) else {
+                return;
+            };
+            drop(query);
+            let mut state = controller.state();
+            if state.epoch != epoch.0
+                || state.lock_gen != generation
+                || state.phase != crate::controller::Phase::Unlocked
+                || !crate::preview::search_current(serial)
+            {
+                return;
+            }
+            let Some(pdf) = state
+                .workspace
+                .as_mut()
+                .and_then(|ws| ws.preview.as_mut())
+                .filter(|p| p.handle == handle)
+                .and_then(|p| p.pdf.as_mut())
+            else {
+                return;
+            };
+            pdf.find = Some(found);
+            state.revision = state.revision.wrapping_add(1);
+            drop(state);
+            crate::controller::wake_ui();
+        })
+        .map(|_| ())
+        .map_err(|_| AppError::Unavailable)
 }

@@ -47,6 +47,7 @@ cryptographic audit or platform validation have been completed here.
 | Impossible generator | 0010: feasibility and bounded retries | Empty required class, too few positions and exhausted retries yield errors |
 | Ambiguous trust boundary | 0008/architecture: explicit trusted client | Review every plaintext allocation, renderer and privileged bridge operation |
 | Server-visible record linkage | 0004 §2.2: envelopes carry only object ID/profile/ciphertext | Inspect every server request and stored row: no record/version/attachment ID, chunk index or kind |
+| Hostile PDF attachments | 0003 §6.4: content hash verified before parsing; bounded size, pages and pixels; panics contained; key-free renderer crate | Fuzz open and render; malformed, truncated, oversized, encrypted and degenerate page boxes; page routes refused after close and lock |
 | Hostile files from sync folders | 0004 §6: authenticated archives, no SQLite ingestion | Fuzz archive prefix/header/frame lengths; truncated, reordered, extra and substituted frames; no SQLite open on exchange paths |
 | Exchange-file password guessing | 0004 §6.4: no password slot by default | Exchange archives contain no slot; self-contained backup requires explicit choice |
 | Password-slot partitioning oracle | 0002 §3.2: KEK commitment | Multi-key AEAD slot is rejected as wrong password before decryption |
@@ -183,6 +184,7 @@ implementation evidence, not claims that this repository already has them.
 
 ## Changelog
 
+- 2026-12-17: §1 adds the "Hostile PDF attachments" row (PDF previews, 0003 §6.4, plan 0086).
 - 2026-11-29: §1 "Swap/hibernation leaks" and "Webview exposure" rows add the in-app capture checks (plan 0075).
 - 2026-11-18: §1 "Mobile deferred" and "Webview exposure" rows name the webview framework generically and the Tauri bridge (plan 0071); requirements unchanged.
 - 2026-11-16: §3 records the 1.0 format freeze (0015, plan 0064) and its host-only benchmark evidence.

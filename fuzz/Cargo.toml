@@ -19,6 +19,7 @@ libfuzzer-sys = "=0.4.13"
 qv-crypto = { path = "../crates/qv-crypto", version = "=2.2.0" }
 qv-encoding = { path = "../crates/qv-encoding", version = "=2.2.0" }
 qv-model = { path = "../crates/qv-model", version = "=2.2.0" }
+qv-pdf = { path = "../crates/qv-pdf", version = "=2.2.0" }
 qv-protocol = { path = "../crates/qv-protocol", version = "=2.2.0" }
 qv-store = { path = "../crates/qv-store", version = "=2.2.0" }
 
@@ -101,6 +102,13 @@ bench = false
 [[bin]]
 name = "lan_qr"
 path = "fuzz_targets/lan_qr.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_render"
+path = "fuzz_targets/pdf_render.rs"
 test = false
 doc = false
 bench = false

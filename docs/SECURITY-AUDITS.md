@@ -104,7 +104,9 @@ yet is under [Not yet audited](#not-yet-audited).
   task duplicates and times (0084, which copies field values between
   protected containers) and 2.2's Android screenshot setting (0085, which
   clears `FLAG_SECURE` on request and changes the lock watcher's
-  protection rule). Their fresh-context reviews are pending.
+  protection rule) and the PDF viewer (0086: hostile PDFs parsed and
+  rendered in the app process by `hayro`, whose SIMD and codec dependencies
+  use `unsafe`). Their fresh-context reviews are pending.
 - **Dependencies** with no audit for the pinned version: the OPAQUE family
   (`opaque-ke`), `libcrux-kem` (X-Wing), `rusqlite` with its bundled SQLite,
   and the RustCrypto AEAD, hash, HKDF and Argon2 crates.

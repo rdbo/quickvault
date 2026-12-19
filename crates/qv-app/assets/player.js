@@ -86,6 +86,251 @@ function loadImage(img){
         })
         .catch(()=>{if(blobs.get(img)===held){dropBlob(img);img.setAttribute("data-qv-failed","true");}});
 }
+// PDF previews (0003 §6.4, plan 0086). Rust renders each page to PNG on the
+// media scheme at `<base>/<page>/<width>` (width a multiple of 256, at most
+// 4096); a page's size is known only from its first range. Pages load as they
+// come near the view and drop their image again when far away, so renderer
+// memory stays bounded. On zoom a page keeps its image until the sharper one
+// has loaded (no blank page) and the point at the middle of the view (or
+// under the pointer, for Ctrl+wheel) stays put. A turned view (plan 0088)
+// renders each page at its box's height.
+const PDF_STEP=256,PDF_WIDTH_MAX=4096,PDF_ZOOMS=[.5,.75,1,1.25,1.5,2,3,4];
+const pdfViews=new WeakMap();
+async function fetchSized(source,held,max){
+    const response=await fetch(source,{cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",
+        signal:held.abort.signal,headers:{Range:`bytes=0-${CHUNK-1}`}});
+    const head=new Uint8Array(await response.arrayBuffer());
+    const total=Number(/^bytes 0-\d+\/(\d+)$/.exec(response.headers.get("Content-Range")||"")?.[1]);
+    if(response.status!==206||!Number.isSafeInteger(total)||total<=0||total>max||head.byteLength!==Math.min(CHUNK,total)){
+        head.fill(0);throw new Error("range");
+    }
+    const out=new Uint8Array(total);
+    out.set(head);head.fill(0);
+    if(total>CHUNK){
+        const rest=await fetchRange(source,held,CHUNK,total).catch(error=>{out.fill(0);throw error;});
+        out.set(rest,CHUNK);rest.fill(0);
+    }
+    return out;
+}
+function pdfWidth(box,turned){
+    const rect=box.getBoundingClientRect();
+    const px=(turned?rect.height:rect.width)*(window.devicePixelRatio||1);
+    return Math.min(PDF_WIDTH_MAX,Math.max(PDF_STEP,Math.ceil(px/PDF_STEP)*PDF_STEP));
+}
+function showPage(state,box){
+    const img=box.querySelector("img");
+    if(!img||document.hidden)return;
+    const width=pdfWidth(box,Number(state.view.getAttribute("data-qv-turn")||0)%2===1);
+    if(Number(box.getAttribute("data-qv-width")||0)>=width&&img.hasAttribute("src"))return;
+    const pending=state.pending.get(box);
+    if(pending?.width===width)return;
+    pending?.abort.abort();
+    const held={abort:new AbortController(),url:null,width,wipe(){}};
+    state.pending.set(box,held);
+    fetchSized(`${state.base}/${box.getAttribute("data-qv-page")}/${width}`,held,IMAGE_MAX)
+        .then(bytes=>{
+            if(state.pending.get(box)!==held){bytes.fill(0);return;}
+            state.pending.delete(box);
+            if(!img.isConnected||document.hidden){bytes.fill(0);return;}
+            held.url=URL.createObjectURL(new Blob([bytes],{type:"image/png"}));
+            bytes.fill(0);
+            const old=blobs.get(img);
+            blobs.set(img,held);
+            // The old image shows until the new one has decoded.
+            const swap=()=>{if(old&&old!==blobs.get(img)){old.abort.abort();if(old.url)URL.revokeObjectURL(old.url);}};
+            img.addEventListener("load",swap,{once:true});
+            img.addEventListener("error",swap,{once:true});
+            img.src=held.url;
+            box.setAttribute("data-qv-width",String(width));
+            box.removeAttribute("data-qv-failed");
+        })
+        .catch(()=>{
+            if(state.pending.get(box)!==held)return;
+            state.pending.delete(box);
+            if(!img.hasAttribute("src"))box.setAttribute("data-qv-failed","true");
+        });
+}
+function hidePage(state,box){
+    state.pending.get(box)?.abort.abort();
+    state.pending.delete(box);
+    const img=box.querySelector("img");
+    if(img){dropBlob(img);img.removeAttribute("src");}
+    box.removeAttribute("data-qv-width");
+}
+const pdfLevel=zoom=>{let level=0;PDF_ZOOMS.forEach((z,i)=>{if(Math.abs(z-zoom)<Math.abs(PDF_ZOOMS[level]-zoom))level=i;});return level;};
+function wirePdf(view){
+    const column=view.querySelector(".v-pdf-col");
+    if(pdfViews.has(view)||!column)return;
+    const state={view,base:view.getAttribute("data-qv-pdf")||"",pending:new Map(),near:new Set(),anchor:null,focus:null,asked:null,page:0,queued:false,timer:0};
+    pdfViews.set(view,state);
+    const boxes=column.getElementsByClassName("v-page");
+    const near=new IntersectionObserver(entries=>{
+        for(const entry of entries){
+            if(entry.isIntersecting){state.near.add(entry.target);showPage(state,entry.target);}
+            else{state.near.delete(entry.target);hidePage(state,entry.target);}
+        }
+    },{root:view,rootMargin:"150% 0px"});
+    for(const box of boxes)near.observe(box);
+    // A page near the view that loses its image some other way (app.js
+    // clears viewer images when the form changes or a node is moved) asks
+    // for it again; hidePage takes a page out of `near` first.
+    let healing=false;
+    new MutationObserver(records=>{
+        if(healing||!records.some(r=>!r.target.hasAttribute("src")))return;
+        healing=true;
+        requestAnimationFrame(()=>{
+            healing=false;
+            for(const box of state.near)if(!box.querySelector("img")?.hasAttribute("src"))showPage(state,box);
+        });
+    }).observe(column,{subtree:true,attributes:true,attributeFilter:["src"]});
+    // A point of the view as a place on a page: the page, how far down it,
+    // and how far across the column; zoom puts that place back at the point.
+    const anchorAt=(px,py)=>{
+        const y=view.scrollTop+py;
+        let lo=0,hi=boxes.length-1;
+        while(lo<hi){const mid=(lo+hi+1)>>1;if(boxes[mid].offsetTop<=y)lo=mid;else hi=mid-1;}
+        const box=boxes[lo];
+        if(!box)return null;
+        return {index:lo,y:(y-box.offsetTop)/Math.max(1,box.offsetHeight),
+            x:(view.scrollLeft+px-column.offsetLeft)/Math.max(1,column.offsetWidth),px,py};
+    };
+    const restore=()=>{
+        const a=state.focus||state.anchor;
+        state.focus=null;
+        const box=a&&boxes[a.index];
+        if(!box)return;
+        view.scrollTop=box.offsetTop+a.y*box.offsetHeight-a.py;
+        view.scrollLeft=column.offsetLeft+a.x*column.offsetWidth-a.px;
+    };
+    // The page bar (items.rs): previous, next, and the page number field.
+    const bar=view.closest(".viewer")?.querySelector(".v-pdf-bar");
+    const field=bar?.querySelector(".v-pg-in"),prev=bar?.querySelector(".v-pg-prev"),next=bar?.querySelector(".v-pg-next");
+    const last=boxes.length-1;
+    // A page starts just below the top of the view (clear of the bar at
+    // the foot when it fits).
+    state.goTo=index=>{
+        const box=boxes[Math.max(0,Math.min(last,index))];
+        if(box)view.scrollTop=box.offsetTop-8;
+    };
+    const show=()=>{
+        if(field&&document.activeElement!==field)field.value=String(state.page+1);
+        if(prev)prev.disabled=state.page<=0;
+        if(next)next.disabled=state.page>=last;
+    };
+    // The current page: the one at the middle of the view; the first at
+    // the top and the last at the end.
+    const track=()=>{
+        state.queued=false;
+        state.anchor=anchorAt(view.clientWidth/2,view.clientHeight/2);
+        if(!state.anchor)return;
+        state.page=view.scrollTop<=1?0:view.scrollTop+view.clientHeight>=view.scrollHeight-2?last:state.anchor.index;
+        show();
+    };
+    view.addEventListener("scroll",()=>{if(!state.queued){state.queued=true;requestAnimationFrame(track);}},{passive:true});
+    prev?.addEventListener("click",()=>state.goTo(state.page-1));
+    next?.addEventListener("click",()=>state.goTo(state.page+1));
+    if(field){
+        field.addEventListener("focus",()=>field.select());
+        field.addEventListener("input",()=>{const digits=field.value.replace(/\D/g,"");if(digits!==field.value)field.value=digits;});
+        field.addEventListener("blur",show);
+        // The field keeps its keys (digits and - must not zoom); Enter goes
+        // to the page, Escape puts the current one back.
+        field.addEventListener("keydown",event=>{
+            if(event.ctrlKey||event.metaKey||event.altKey)return;
+            event.stopPropagation();
+            if(event.key==="Enter"){
+                event.preventDefault();
+                const n=parseInt(field.value,10);
+                if(Number.isSafeInteger(n))state.goTo(n-1);
+                view.focus();
+            }else if(event.key==="Escape"){
+                event.preventDefault();
+                view.focus();
+            }
+        });
+    }
+    // Zoom, rotation or a new view size: put the anchored place back, then
+    // ask for sharper images once the size settles. Fit page follows the
+    // view's height (--vh).
+    const height=()=>view.style.setProperty("--vh",`${view.clientHeight}px`);
+    height();
+    new ResizeObserver(height).observe(view);
+    let width=column.offsetWidth,tall=column.offsetHeight;
+    new ResizeObserver(()=>{
+        if(column.offsetWidth===width&&column.offsetHeight===tall)return;
+        width=column.offsetWidth;tall=column.offsetHeight;
+        state.asked=null;
+        restore();
+        clearTimeout(state.timer);
+        state.timer=setTimeout(()=>{for(const b of state.near)showPage(state,b);},150);
+    }).observe(column);
+    track();
+    // A zoom level from here goes to the page as a `change` (items.rs);
+    // it bubbles to Leptos's delegated listener.
+    const zoomTo=level=>{
+        view.setAttribute("data-qv-pinch",String(level));
+        view.dispatchEvent(new Event("change",{bubbles:true}));
+    };
+    // Ctrl+wheel (a mouse notch or a touchpad's run of small steps) moves
+    // one zoom level, keeping the place under the pointer.
+    let wheel=0;
+    view.addEventListener("wheel",event=>{
+        if(!event.ctrlKey&&!event.metaKey)return;
+        event.preventDefault();
+        wheel+=event.deltaY*(event.deltaMode===1?40:event.deltaMode===2?400:1);
+        if(Math.abs(wheel)<50)return;
+        const step=wheel<0?1:-1;
+        wheel=0;
+        const now=state.asked??pdfLevel(Number(view.getAttribute("data-qv-zoom")||1));
+        const level=Math.max(0,Math.min(PDF_ZOOMS.length-1,now+step));
+        if(level===now)return;
+        const rect=view.getBoundingClientRect();
+        state.focus=anchorAt(event.clientX-rect.left,event.clientY-rect.top);
+        state.asked=level;
+        zoomTo(level);
+    },{passive:false});
+    // Pinch zoom on touch screens: the column scales while the fingers move;
+    // on release the page gets the nearest zoom level.
+    let pinch=null;
+    const spread=touches=>Math.hypot(touches[0].clientX-touches[1].clientX,touches[0].clientY-touches[1].clientY);
+    view.addEventListener("touchstart",event=>{
+        if(event.touches.length===2)pinch={start:Math.max(1,spread(event.touches)),ratio:1};
+    },{passive:true});
+    view.addEventListener("touchmove",event=>{
+        if(!pinch||event.touches.length!==2)return;
+        event.preventDefault();
+        pinch.ratio=Math.min(4,Math.max(.25,spread(event.touches)/pinch.start));
+        column.style.transformOrigin=`50% ${view.scrollTop+view.clientHeight/2}px`;
+        column.style.transform=`scale(${pinch.ratio})`;
+    },{passive:false});
+    const release=()=>{
+        if(!pinch)return;
+        const want=Number(view.getAttribute("data-qv-zoom")||1)*pinch.ratio;
+        pinch=null;
+        column.style.transform="";
+        column.style.transformOrigin="";
+        zoomTo(pdfLevel(want));
+    };
+    view.addEventListener("touchend",event=>{if(event.touches.length<2)release();});
+    view.addEventListener("touchcancel",release);
+}
+// Keys scroll an open PDF, unless a control has them.
+document.addEventListener("keydown",event=>{
+    if(event.ctrlKey||event.metaKey||event.altKey||!(event.target instanceof Element))return;
+    const view=document.querySelector(".viewer .v-pdf");
+    if(!view||event.target.closest("button,input,textarea,select"))return;
+    // Fitted to whole pages, the page keys move by a page.
+    const state=pdfViews.get(view);
+    const paging={PageDown:1,PageUp:-1," ":event.shiftKey?-1:1};
+    if(state?.goTo&&view.classList.contains("fit-page")&&event.key in paging){
+        event.preventDefault();state.goTo(state.page+paging[event.key]);return;
+    }
+    const page=view.clientHeight*.9;
+    const moves={ArrowDown:[0,60],ArrowUp:[0,-60],PageDown:[0,page],PageUp:[0,-page]," ":[0,event.shiftKey?-page:page]};
+    if(event.key in moves){event.preventDefault();view.scrollBy({left:moves[event.key][0],top:moves[event.key][1]});}
+    else if(event.key==="Home"){event.preventDefault();view.scrollTo({top:0});}
+    else if(event.key==="End"){event.preventDefault();view.scrollTo({top:view.scrollHeight});}
+});
 function loadSource(node){if(node instanceof HTMLImageElement)loadImage(node);else loadBlob(node);}
 function loadBlobs(records){
     for(const record of records){
@@ -98,6 +343,8 @@ function loadBlobs(records){
             for(const img of node.querySelectorAll("img[data-qv-lazy]"))lazy.observe(img);
             if(node.matches(".thumb-maker"))watchMaker(node);
             for(const m of node.querySelectorAll(".thumb-maker"))watchMaker(m);
+            if(node.matches(".v-pdf"))wirePdf(node);
+            for(const view of node.querySelectorAll(".v-pdf"))wirePdf(view);
         }
     }
 }

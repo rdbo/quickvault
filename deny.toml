@@ -162,3 +162,29 @@ allow = ["BSL-1.0"]
 name = "base16"
 version = "=0.2.1"
 allow = ["CC0-1.0"]
+
+# Plan 0086 (PDF previews; owner request, design delegated): hayro-cmap
+# decompresses hayro's own built-in CMap tables (compiled-in data, never PDF
+# input) with brotli. BSD-3-Clause is compatible with AGPL-3.0-or-later.
+[[licenses.exceptions]]
+name = "brotli"
+version = "=8.0.4"
+allow = ["BSD-3-Clause", "MIT"]
+
+# Plan 0086: brotli's allocator helpers.
+[[licenses.exceptions]]
+name = "alloc-no-stdlib"
+version = "=2.0.4"
+allow = ["BSD-3-Clause"]
+
+# Plan 0086: brotli's allocator helpers.
+[[licenses.exceptions]]
+name = "alloc-stdlib"
+version = "=0.2.4"
+allow = ["BSD-3-Clause"]
+
+# Plan 0086: hayro-syntax's deflate decoder (Zlib, compatible).
+[[licenses.exceptions]]
+name = "zlib-rs"
+version = "=0.6.8"
+allow = ["Zlib"]

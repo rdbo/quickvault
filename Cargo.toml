@@ -18,6 +18,10 @@ chacha20poly1305 = { version = "=0.11.0", default-features = false, features = [
 clap = { version = "=4.6.7", default-features = false, features = ["std", "help", "usage", "error-context"] }
 ctutils = { version = "=0.4.5", default-features = false }
 getrandom = "=0.4.3"
+# PDF previews (0003 §6.4, plan 0086): the pure-Rust renderer, with its
+# embedded standard fonts and CMaps; PNG output for the page images.
+hayro = "=0.10.0"
+png = "=0.18.1"
 hkdf = "=0.13.0"
 libcrux-kem = { version = "=0.0.10", default-features = false, features = ["std"] }
 hmac = { version = "=0.13.0", features = ["zeroize"] }
@@ -31,6 +35,7 @@ qv-core = { path = "crates/qv-core", version = "=2.2.0" }
 qv-crypto = { path = "crates/qv-crypto", version = "=2.2.0" }
 qv-encoding = { path = "crates/qv-encoding", version = "=2.2.0" }
 qv-model = { path = "crates/qv-model", version = "=2.2.0" }
+qv-pdf = { path = "crates/qv-pdf", version = "=2.2.0" }
 qv-store = { path = "crates/qv-store", version = "=2.2.0" }
 qv-platform = { path = "crates/qv-platform", version = "=2.2.0" }
 qv-protocol = { path = "crates/qv-protocol", version = "=2.2.0" }

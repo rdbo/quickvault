@@ -90,6 +90,8 @@ pub enum Icon {
     Calendar,
     Link,
     Pin,
+    FitPage,
+    Rotate,
 }
 
 /// The platform the backend runs on.
@@ -1268,7 +1270,7 @@ pub struct Viewer {
     pub entry: Ref,
     /// Name.
     pub name: Z,
-    /// `image`, `audio`, `video`, `text` or `file`.
+    /// `image`, `audio`, `video`, `text`, `pdf` or `file`.
     pub kind: String,
     /// Kind name.
     pub kind_name: String,
@@ -1300,6 +1302,56 @@ pub struct Viewer {
     pub direct_save: bool,
     /// Android, in Files: choose where, then the copy is saved (0016 §6.3).
     pub pick_save: bool,
+    /// A PDF's pages (plan 0086).
+    pub pdf: Option<PdfPages>,
+}
+
+/// A PDF in the viewer: page images are `<base>/<index>/<width>` on the
+/// media scheme, `width` a multiple of 256 up to 4,096 pixels.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct PdfPages {
+    /// The page route prefix; absent when `problem` is set.
+    pub base: Option<Z>,
+    /// Each shown page's width and height in points, after rotation.
+    pub sizes: Vec<(u16, u16)>,
+    /// The document's page count (more than `sizes` when cut).
+    pub total: usize,
+    /// Why no pages show.
+    pub problem: Option<PdfProblem>,
+    /// The last Find's matches (plan 0087).
+    pub find: Option<PdfFind>,
+}
+
+/// Find's matches in a PDF: only boxes, never the text.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct PdfFind {
+    /// Changes with each search.
+    pub serial: u64,
+    /// Each match in reading order.
+    pub hits: Vec<PdfHit>,
+    /// More matches exist than are listed.
+    pub capped: bool,
+}
+
+/// One match: its page and its boxes in page points (origin top left), as
+/// `[x0, y0, x1, y1]`.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct PdfHit {
+    /// Page index.
+    pub page: u32,
+    /// One box per line the match spans.
+    pub rects: Vec<[f32; 4]>,
+}
+
+/// Why a PDF shows no pages.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub enum PdfProblem {
+    /// Larger than the viewer opens.
+    TooLarge,
+    /// Needs a password.
+    Protected,
+    /// Not readable.
+    Damaged,
 }
 
 /// A confirmation.

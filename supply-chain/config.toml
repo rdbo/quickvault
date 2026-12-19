@@ -22,6 +22,11 @@ url = "https://raw.githubusercontent.com/mozilla/supply-chain/main/audits.toml"
 [imports.zcash]
 url = "https://raw.githubusercontent.com/zcash/rust-ecosystem/main/supply-chain/audits.toml"
 
+[[exemptions.ab_glyph_rasterizer]]
+version = "0.1.10"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
 [[exemptions.aead]]
 version = "0.6.1"
 criteria = "safe-to-deploy"
@@ -30,6 +35,16 @@ notes = "Plan0050: AEAD traits used by the pinned record/attachment cipher. Exac
 [[exemptions.aho-corasick]]
 version = "1.1.5"
 criteria = "safe-to-deploy"
+
+[[exemptions.alloc-no-stdlib]]
+version = "2.0.4"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.alloc-stdlib]]
+version = "0.2.4"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.android_system_properties]]
 version = "0.1.6"
@@ -58,6 +73,11 @@ notes = "Plan 0047: exact-version development baseline; unaudited debt, not cert
 version = "0.6.0"
 criteria = "safe-to-deploy"
 notes = "Plan0050: password-derived keys with explicitly pinned Argon2id profiles; the 0.5 family bridges OPAQUE, the 0.6 family implements the main profile. Exact-version development exemption inherited from the approved baseline, not an independent crate/composition audit. Review and current advisory reachability remain release debt under specs/0012 section3 and plans/0048-security-release-validation/DEPENDENCY-REVIEW.md."
+
+[[exemptions.arrayvec]]
+version = "0.7.9"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.async-io]]
 version = "2.6.0"
@@ -167,6 +187,16 @@ version = "0.12.1"
 criteria = "safe-to-deploy"
 notes = "Plan0050: digest block buffering. Exact-version development exemption inherited from the approved baseline, not an independent crate/composition audit. Review and current advisory reachability remain release debt under specs/0012 section3 and plans/0048-security-release-validation/DEPENDENCY-REVIEW.md."
 
+[[exemptions.brotli]]
+version = "8.0.4"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.brotli-decompressor]]
+version = "5.0.3"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
 [[exemptions.bs58]]
 version = "0.5.1"
 criteria = "safe-to-deploy"
@@ -176,6 +206,11 @@ notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects
 version = "1.25.2"
 criteria = "safe-to-deploy"
 notes = "Plan 0030: owner-delegated app dependency development baseline (2026-11-01); unperformed audit recorded as debt, not certification or release/security approval."
+
+[[exemptions.bytemuck_derive]]
+version = "1.12.1"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.bytes]]
 version = "1.12.1"
@@ -280,6 +315,11 @@ notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects
 version = "1.0.3"
 criteria = "safe-to-deploy"
 notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.color]]
+version = "0.3.3"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.combine]]
 version = "4.6.9"
@@ -590,6 +630,11 @@ version = "0.4.11"
 criteria = "safe-to-deploy"
 notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
+[[exemptions.euclid]]
+version = "0.22.14"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
 [[exemptions.event-listener]]
 version = "5.4.2"
 criteria = "safe-to-deploy"
@@ -609,6 +654,16 @@ notes = "Plan 0075 D17: selected by zxcvbn 3.1.2 (was 0.18.0). Exact-version dev
 version = "2.5.0"
 criteria = "safe-to-deploy"
 notes = "Plan 0029: owner-delegated Linux D-Bus dependency baseline; audit debt, not an audit or release/security approval. See plans/0029-linux-platform/DEPENDENCIES.md."
+
+[[exemptions.fearless_simd]]
+version = "1.3.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.fearless_simd_macros]]
+version = "0.1.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.ff]]
 version = "0.13.1"
@@ -638,6 +693,11 @@ notes = "Plan 0030: owner-delegated app dependency development baseline (2026-11
 version = "0.2.0"
 criteria = "safe-to-deploy"
 notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.font-types]]
+version = "0.12.7"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.foreign-types-macros]]
 version = "0.2.4"
@@ -753,6 +813,11 @@ version = "0.18.1"
 criteria = "safe-to-deploy"
 notes = "Plan 0030: owner-delegated app dependency development baseline (2026-11-01); unperformed audit recorded as debt, not certification or release/security approval."
 
+[[exemptions.glifo]]
+version = "0.5.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
 [[exemptions.glob]]
 version = "0.3.4"
 criteria = "safe-to-deploy"
@@ -798,6 +863,11 @@ version = "1.3.0"
 criteria = "safe-to-deploy"
 notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
+[[exemptions.guillotiere]]
+version = "0.7.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
 [[exemptions.hashbrown]]
 version = "0.12.3"
 criteria = "safe-to-deploy"
@@ -837,6 +907,51 @@ notes = "Plan 0036: reached only through libcrux cfg(hax)/cfg(valgrind_ct_test) 
 version = "0.4.2"
 criteria = "safe-to-deploy"
 notes = "Plan 0036: reached only through libcrux cfg(hax)/cfg(valgrind_ct_test) verification tooling or optional features, not compiled into QuickVault builds; audit debt, not an audit."
+
+[[exemptions.hayro]]
+version = "0.10.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.hayro-ccitt]]
+version = "0.6.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.hayro-cmap]]
+version = "0.1.2"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.hayro-font]]
+version = "0.6.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.hayro-interpret]]
+version = "0.10.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.hayro-jbig2]]
+version = "0.5.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.hayro-jpeg2000]]
+version = "0.6.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.hayro-postscript]]
+version = "0.2.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.hayro-syntax]]
+version = "0.10.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.hermit-abi]]
 version = "0.5.3"
@@ -1096,6 +1211,11 @@ version = "0.2.19"
 criteria = "safe-to-deploy"
 notes = "Plan 0030: owner-delegated app dependency development baseline (2026-11-01); unperformed audit recorded as debt, not certification or release/security approval."
 
+[[exemptions.kurbo]]
+version = "0.13.2"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
 [[exemptions.lazy_static]]
 version = "1.5.1"
 criteria = "safe-to-deploy"
@@ -1214,6 +1334,11 @@ version = "0.39.1"
 criteria = "safe-to-deploy"
 notes = "Plan 0047: owner-approved SQLite advisory repair (2026-11-09); carry forward the existing exact development baseline as unaudited debt, not certification or release approval."
 
+[[exemptions.linebender_resource_handle]]
+version = "0.1.1"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
 [[exemptions.link-section]]
 version = "0.19.4"
 criteria = "safe-to-deploy"
@@ -1289,6 +1414,11 @@ notes = "Plan 0030: owner-delegated app dependency development baseline (2026-11
 version = "1.2.5"
 criteria = "safe-to-deploy"
 notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.moxcms]]
+version = "0.8.2"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.muda]]
 version = "0.20.0"
@@ -1470,6 +1600,11 @@ version = "0.2.3"
 criteria = "safe-to-deploy"
 notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
+[[exemptions.peniko]]
+version = "0.6.1"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
 [[exemptions.phf]]
 version = "0.13.1"
 criteria = "safe-to-deploy"
@@ -1519,6 +1654,11 @@ notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects
 version = "0.14.0"
 criteria = "safe-to-deploy"
 notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.pic-scale]]
+version = "0.7.17"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.pin-project]]
 version = "1.1.13"
@@ -1553,6 +1693,11 @@ notes = "Plan 0029: owner-delegated Linux D-Bus dependency baseline; audit debt,
 version = "0.9.1"
 criteria = "safe-to-deploy"
 notes = "Plan0050: AEAD authenticator. Exact-version development exemption inherited from the approved baseline, not an independent crate/composition audit. Review and current advisory reachability remain release debt under specs/0012 section3 and plans/0048-security-release-validation/DEPENDENCY-REVIEW.md."
+
+[[exemptions.polycool]]
+version = "0.4.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.portable-atomic]]
 version = "1.15.0"
@@ -1636,6 +1781,11 @@ notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects
 version = "1.12.0"
 criteria = "safe-to-run"
 
+[[exemptions.pxfm]]
+version = "0.2.2"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
 [[exemptions.qrcodegen-no-heap]]
 version = "1.8.1"
 criteria = "safe-to-deploy"
@@ -1693,6 +1843,16 @@ notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects
 version = "0.4.4"
 criteria = "safe-to-deploy"
 notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.read-fonts]]
+version = "0.46.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.read-fonts]]
+version = "0.47.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.redox_syscall]]
 version = "0.5.18"
@@ -1926,6 +2086,16 @@ version = "1.0.4"
 criteria = "safe-to-deploy"
 notes = "Plan 0030: owner-delegated app dependency development baseline (2026-11-01); unperformed audit recorded as debt, not certification or release/security approval."
 
+[[exemptions.skrifa]]
+version = "0.49.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.skrifa]]
+version = "0.50.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
 [[exemptions.slab]]
 version = "0.4.12"
 criteria = "safe-to-deploy"
@@ -1936,8 +2106,9 @@ criteria = "safe-to-deploy"
 notes = "Plan 0030: owner-delegated app dependency development baseline (2026-11-01); unperformed audit recorded as debt, not certification or release/security approval."
 
 [[exemptions.smallvec]]
-version = "1.16.3"
+version = "1.16.6"
 criteria = "safe-to-deploy"
+notes = "Plan 0086: kurbo (hayro, PDF previews) needs 1.16.6; was 1.16.3. Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.socket2]]
 version = "0.6.5"
@@ -2268,6 +2439,16 @@ notes = "Plan 0030: owner-delegated app dependency development baseline (2026-11
 version = "1.29.0"
 criteria = "safe-to-deploy"
 notes = "Plan 0029: owner-delegated Linux D-Bus dependency baseline; audit debt, not an audit or release/security approval. See plans/0029-linux-platform/DEPENDENCIES.md."
+
+[[exemptions.vello_common]]
+version = "0.4.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.vello_cpu]]
+version = "0.4.0"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.version-compare]]
 version = "0.2.1"
@@ -2628,6 +2809,16 @@ notes = "Plan 0030: owner-delegated app dependency development baseline (2026-11
 version = "0.2.2"
 criteria = "safe-to-deploy"
 notes = "Plan 0029: owner-delegated Linux D-Bus dependency baseline; audit debt, not an audit or release/security approval. See plans/0029-linux-platform/DEPENDENCIES.md."
+
+[[exemptions.zune-core]]
+version = "0.5.5"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.zune-jpeg]]
+version = "0.5.17"
+criteria = "safe-to-deploy"
+notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.zxcvbn]]
 version = "3.1.2"
