@@ -153,6 +153,10 @@ fn ws_back(c: &Controller, epoch: FormEpoch, refs: &Refs, a: &api::WsAct) -> Opt
         A::LoadPreview(a) => WsAction::LoadPreview(refs.attachment(*a)?),
         A::PreviewStep(d) => WsAction::PreviewStep((*d).clamp(-1, 1)),
         A::ClosePreview => WsAction::ClosePreview,
+        A::ArchiveFolder(a, f) => WsAction::ArchiveFolder(refs.attachment(*a)?, *f),
+        A::ArchiveOpen(a, i) => WsAction::ArchiveOpen(refs.attachment(*a)?, *i),
+        A::ArchiveBack => WsAction::ArchiveBack,
+        A::ArchiveToFiles(a) => WsAction::ArchiveToFiles(refs.attachment(*a)?),
         A::EmptyTrash => WsAction::EmptyTrash,
         A::PurgeExpired => WsAction::PurgeExpired,
         A::RestoreHistory(e, v, resolve) => {
@@ -296,7 +300,11 @@ fn attachment_name(c: &Controller, epoch: FormEpoch, h: qv_core::AttachmentHandl
     if let Some(p) = c.peek(epoch, |ws| ws.preview.clone()).flatten()
         && p.handle == h
     {
-        return p.name.to_string();
+        // While a file of an archive is shown, the attachment is the archive.
+        return match &p.archive {
+            Some(view) => view.name.to_string(),
+            None => p.name.to_string(),
+        };
     }
     if let Some(Screen::Attachments(e) | Screen::Entry(e)) = c.screen(epoch)
         && let Some(Ok(rows)) = c.read(epoch, |s| crate::views::attachments(s, e))
@@ -351,6 +359,14 @@ fn pick(c: &Controller, epoch: FormEpoch, refs: &Refs, p: &api::Pick) -> Result<
                     Pick::Save(attachment_name(c, epoch, h)),
                     "Save the attachment",
                     WsAction::SaveAttachment(h),
+                )
+            }
+            api::Pick::SaveArchiveFile(a, i) => {
+                let h = refs.attachment(*a).ok_or(UiError::NotFound)?;
+                ws(
+                    Pick::Save(crate::archive::suggested_name(c, epoch, h, *i)),
+                    "Save the file",
+                    WsAction::SaveArchiveFile(h, *i),
                 )
             }
             api::Pick::RestoreSnapshot(id) => ws(
@@ -610,6 +626,11 @@ fn handle_act(
                             .flatten();
                         (PickKind::Any, true)
                     }
+                    api::AndroidPick::SaveArchiveFile(a, i) => {
+                        let h = refs.attachment(a).ok_or(missing)?;
+                        title = Some(crate::archive::suggested_name(c, epoch, h, i));
+                        (PickKind::Any, true)
+                    }
                 };
                 // Files acts once the choice arrives (0016 §6.3).
                 let after = match k {
@@ -620,6 +641,9 @@ fn handle_act(
                     api::AndroidPick::SaveCopy(a) => refs
                         .attachment(a)
                         .map(|h| (WsAction::SaveAttachment(h), true)),
+                    api::AndroidPick::SaveArchiveFile(a, i) => refs
+                        .attachment(a)
+                        .map(|h| (WsAction::SaveArchiveFile(h, i), true)),
                     _ => None,
                 };
                 // Only a choice asked now may run it, never an older one.

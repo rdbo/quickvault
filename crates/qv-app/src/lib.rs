@@ -3,6 +3,7 @@
 //! Shared Android/Linux app, using core as its only vault boundary.
 #[cfg(all(feature = "ui", target_os = "android"))]
 mod android;
+pub mod archive;
 pub mod autofill;
 pub mod board;
 pub mod boards;

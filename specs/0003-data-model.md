@@ -190,6 +190,29 @@ the stored MIME or name, and only an allow-list is rendered:
   256 characters and match ignoring case and runs of white space; at most
   1,000 matches. Only match boxes and counts reach the renderer, which
   draws them over the pages; the text never does.
+- archives (owner request, 2026-12-19; plan 0089): ZIP (entries stored or
+  deflated, ZIP64), TAR (ustar, GNU, PAX), plain or inside a gzip, xz,
+  bzip2 or zstd stream, and a single gzip, xz, bzip2 or zstd file, shown
+  as a folder of files. After the content's hash is verified, the app's
+  own key-free reader (`qv-archive`) lists the archive from its
+  authenticated ranges: at most 20,000 entries and 4 MiB of names; a path
+  at most 4,096 bytes and each part at most 255; entries with `..` parts,
+  longer names, links, devices and FIFOs are not listed (the viewer counts
+  them); a ZIP central directory of at most 64 MiB, whose entries may not
+  overlap; at most 16 GiB decompressed per pass through a compressed
+  stream. Opening one of its files is an explicit action: the file is
+  decompressed into one protected buffer of at most 64 MiB, its declared
+  size and (ZIP) CRC-32 checked, and held only while it is shown (a second
+  bounded exception to "never collect"); its type is then identified and
+  shown under this allow-list. An archive inside an archive, a
+  password-protected ZIP entry, a split archive and ZIP methods other than
+  stored and deflate are not opened. ZIP-based documents (a top-level
+  `[Content_Types].xml`, or a first entry named `mimetype`) are not
+  listed. RAR is not supported (owner decision, 2026-12-19). Limits as for
+  PDFs: decompression runs in the app process; a hostile archive can cost
+  CPU time up to the bounds above, per pass, until it is cancelled or the
+  preview closed; decompressor buffers are ordinary heap with best-effort
+  cleanup (0008 §4.4).
 
 SVG, HTML, scripts and every other type are not rendered. The plaintext
 never touches the disk unless the user saves a copy: no temporary or cache
@@ -327,6 +350,10 @@ searchable. Paging MUST NOT silently omit records, fields or conflicts.
 
 ## Changelog
 
+- 2026-12-19: §6.4: archives (ZIP, TAR plain or compressed, single
+  compressed files) are previewed as folders; a file inside opens in
+  protected memory up to 64 MiB; bounds and limits; RAR is not supported
+  (owner request and decision, design delegated; plan 0089).
 - 2026-12-17: §6.4: Find in a PDF preview, with its bounds (owner request,
   design delegated; plan 0087).
 - 2026-12-17: §6.4: PDF documents are previewed, rendered page by page in

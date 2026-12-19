@@ -19,7 +19,7 @@ fn ws(a: WsAct) {
     ui().act(Act::Ws(a));
 }
 
-fn kind_icon(k: FileKind) -> Icon {
+pub(crate) fn kind_icon(k: FileKind) -> Icon {
     match k {
         FileKind::Image => Icon::Image,
         FileKind::Video => Icon::Video,

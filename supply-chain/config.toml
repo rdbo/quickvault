@@ -217,6 +217,11 @@ version = "1.12.1"
 criteria = "safe-to-deploy"
 notes = "Plan 0030: owner-delegated app dependency development baseline (2026-11-01); unperformed audit recorded as debt, not certification or release/security approval."
 
+[[exemptions.bzip2]]
+version = "0.6.1"
+criteria = "safe-to-deploy"
+notes = "Plan 0089: archive previews, decompressor dependency tree. Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
 [[exemptions.cairo-rs]]
 version = "0.18.5"
 criteria = "safe-to-deploy"
@@ -1250,6 +1255,11 @@ version = "0.8.8"
 criteria = "safe-to-deploy"
 notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
+[[exemptions.libbz2-rs-sys]]
+version = "0.2.8"
+criteria = "safe-to-deploy"
+notes = "Plan 0089: archive previews, decompressor dependency tree. Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
 [[exemptions.libc]]
 version = "0.2.191"
 criteria = "safe-to-deploy"
@@ -1361,6 +1371,11 @@ notes = "Plan 0030: owner-delegated app dependency development baseline (2026-11
 [[exemptions.log]]
 version = "0.4.34"
 criteria = "safe-to-deploy"
+
+[[exemptions.lzma-rust2]]
+version = "0.26.1"
+criteria = "safe-to-deploy"
+notes = "Plan 0089: archive previews, decompressor dependency tree. Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.mach2]]
 version = "0.7.0"
@@ -1915,6 +1930,11 @@ notes = "Plan0050: memory/filesystem/process OS boundaries; 1.1.5 -> 1.1.6 in pl
 version = "1.0.23"
 criteria = "safe-to-deploy"
 
+[[exemptions.ruzstd]]
+version = "0.9.1"
+criteria = "safe-to-deploy"
+notes = "Plan 0089: archive previews, decompressor dependency tree. Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
 [[exemptions.same-file]]
 version = "1.0.6"
 criteria = "safe-to-deploy"
@@ -2381,6 +2401,11 @@ notes = "Plan 0030: owner-delegated app dependency development baseline (2026-11
 version = "0.2.5"
 criteria = "safe-to-deploy"
 notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
+
+[[exemptions.twox-hash]]
+version = "2.1.5"
+criteria = "safe-to-deploy"
+notes = "Plan 0089: archive previews, decompressor dependency tree. Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.typed-builder]]
 version = "0.23.2"

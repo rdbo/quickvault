@@ -192,3 +192,5 @@ jobs:
         run: cargo +"$NIGHTLY" fuzz run lan_qr -- -max_total_time=60 -max_len=65536
       - name: Fuzz pdf_render (60 s)
         run: cargo +"$NIGHTLY" fuzz run pdf_render -- -max_total_time=60 -max_len=262144
+      - name: Fuzz zip_tar_read (60 s)
+        run: cargo +"$NIGHTLY" fuzz run zip_tar_read -- -max_total_time=60 -max_len=262144

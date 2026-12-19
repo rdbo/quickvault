@@ -22,6 +22,13 @@ getrandom = "=0.4.3"
 # embedded standard fonts and CMaps; PNG output for the page images.
 hayro = "=0.10.0"
 png = "=0.18.1"
+# Archive previews (0003 §6.4, plan 0089): the decompressors; the ZIP and
+# TAR readers are QuickVault's own (qv-archive).
+bzip2 = "=0.6.1"
+crc32fast = "=1.5.3"
+flate2 = "=1.1.10"
+lzma-rust2 = { version = "=0.26.1", default-features = false, features = ["std", "xz"] }
+ruzstd = { version = "=0.9.1", default-features = false, features = ["std", "hash"] }
 hkdf = "=0.13.0"
 libcrux-kem = { version = "=0.0.10", default-features = false, features = ["std"] }
 hmac = { version = "=0.13.0", features = ["zeroize"] }
@@ -34,6 +41,7 @@ sha2-opaque = { package = "sha2", version = "=0.10.9", default-features = false 
 qv-core = { path = "crates/qv-core", version = "=2.2.0" }
 qv-crypto = { path = "crates/qv-crypto", version = "=2.2.0" }
 qv-encoding = { path = "crates/qv-encoding", version = "=2.2.0" }
+qv-archive = { path = "crates/qv-archive", version = "=2.2.0" }
 qv-model = { path = "crates/qv-model", version = "=2.2.0" }
 qv-pdf = { path = "crates/qv-pdf", version = "=2.2.0" }
 qv-store = { path = "crates/qv-store", version = "=2.2.0" }

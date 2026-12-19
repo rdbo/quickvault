@@ -1355,6 +1355,14 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
     });
     let close = move || ui().act(Act::Ws(WsAct::ClosePreview));
     let many = Memo::new(move |_| v.with(|v| v.as_ref().is_some_and(|v| v.count > 1)));
+    // A file of an archive is shown (plan 0089).
+    let in_file = Memo::new(move |_| {
+        v.with(|v| {
+            v.as_ref()
+                .and_then(|v| v.archive.as_ref())
+                .is_some_and(|a| a.open.is_some())
+        })
+    });
     // Escape leaves full screen, then Find, then the viewer. The viewer is
     // modal: the app's search shortcuts never open behind it.
     let keys = move |e: web_sys::KeyboardEvent| match e.key().as_str() {
@@ -1367,6 +1375,12 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
             e.stop_propagation();
             e.prevent_default();
             close_find();
+        }
+        // A file opened from an archive goes back to its listing first.
+        "Escape" if in_file.get_untracked() => {
+            e.stop_propagation();
+            e.prevent_default();
+            ui().act(Act::Ws(WsAct::ArchiveBack));
         }
         "Escape" => {
             e.stop_propagation();
@@ -1473,9 +1487,20 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
             let name = p.name.to_string();
             let direct = p.direct_save;
             let pick_save = p.pick_save;
+            let archive = p.archive.clone();
+            let open_file = archive.as_ref().and_then(|a| a.open);
+            // A file of an archive saves through the save dialog or Android's
+            // picker; where neither exists, Add to Files is the way out.
+            let can_save = open_file.is_none() || direct || android;
             let save = move |e: web_sys::MouseEvent| {
                 e.stop_propagation();
-                if pick_save {
+                if let Some(i) = open_file {
+                    if direct {
+                        ui().act(Act::Pick(qv_ui_api::Pick::SaveArchiveFile(id, i)));
+                    } else {
+                        ui().act(Act::AndroidPick(qv_ui_api::AndroidPick::SaveArchiveFile(id, i)));
+                    }
+                } else if pick_save {
                     ui().act(Act::AndroidPick(qv_ui_api::AndroidPick::SaveCopy(id)));
                 } else if direct {
                     ui().act(Act::Pick(qv_ui_api::Pick::SaveAttachment(id)));
@@ -1487,7 +1512,29 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
             let src = p.src.as_ref().map(|s| s.to_string()).unwrap_or_default();
             let mime = p.mime.clone();
             let size = p.size.to_string();
-            let stage = if let Some(desc) = p.image_load.clone() {
+            let stage = if let Some(a) = archive.as_ref().filter(|a| a.problem.is_some()) {
+                let (title, text) = match a.problem {
+                    Some(qv_ui_api::ArchiveProblem::Split) => ("This is one part of a split archive", "QuickVault can't open split archives. Save a copy to open it in another app."),
+                    _ => ("This archive can't be opened", "It may be damaged or use features QuickVault doesn't support. Save a copy to open it in another app."),
+                };
+                view! {
+                    <div class="v-none" on:click=stop>
+                        <div class="v-none-glyph"><Svg icon=Icon::Archive large=true/></div>
+                        <b>{title}</b>
+                        <span>{text}</span>
+                    </div>
+                }.into_any()
+            } else if archive.as_ref().is_some_and(|a| a.too_large) {
+                view! {
+                    <div class="v-none" on:click=stop>
+                        <div class="v-none-glyph"><Svg icon=Icon::File large=true/></div>
+                        <b>"Too large to preview here"</b>
+                        <span>"QuickVault previews files in archives up to 64 MB. Save a copy, or add the archive to Files."</span>
+                    </div>
+                }.into_any()
+            } else if let Some(a) = archive.clone().filter(|a| p.kind == "archive" && a.open.is_none()) {
+                archive_stage(id, a)
+            } else if let Some(desc) = p.image_load.clone() {
                 view! {
                     <div class="v-none" on:click=stop>
                         <div class="v-none-glyph"><Svg icon=Icon::File large=true/></div>
@@ -1671,6 +1718,13 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
                     role="dialog" aria-modal="true" aria-label=format!("Preview of {name}") tabindex="-1" autofocus=true
                     on:keydown=keys on:click=move |_| close()>
                     <div class="v-top">
+                        {archive.as_ref().filter(|a| a.open.is_some()).map(|a| {
+                            let label = format!("Back to {}", a.name.as_str());
+                            view! {
+                                <button class="v-btn icon" id="viewer-back" type="button" aria-label=label.clone() title=format!("{label} (Esc)")
+                                    on:click=move |e: web_sys::MouseEvent| { e.stop_propagation(); ui().act(Act::Ws(WsAct::ArchiveBack)); }><Svg icon=Icon::Back/></button>
+                            }
+                        })}
                         <span class="v-badge"><Svg icon=p.icon/></span>
                         <div class="v-title"><b>{p.name.to_string()}</b><span>{format!("{} · {}", p.kind_name, p.size_label)}{(count > 1).then(|| format!(" · {} of {}", index + 1, count))}</span></div>
                         <span class="sp"></span>
@@ -1688,7 +1742,9 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
                             <button class=move || if wrap.get() { "v-btn on" } else { "v-btn" } id="viewer-wrap" aria-pressed=move || if wrap.get() { "true" } else { "false" }
                                 on:click=move |e: web_sys::MouseEvent| { e.stop_propagation(); wrap.update(|w| *w = !*w); }>"Wrap"</button>
                         })}
-                        <button class="v-btn" id="viewer-save" on:click=save><Svg icon=Icon::Archive/><span class="v-lbl">"Save a copy"</span></button>
+                        {can_save.then(|| view! {
+                            <button class="v-btn" id="viewer-save" on:click=save><Svg icon=Icon::Archive/><span class="v-lbl">"Save a copy"</span></button>
+                        })}
                         <button class="v-btn icon" id="viewer-close" aria-label="Close preview" title="Close (Esc)" on:click=move |e: web_sys::MouseEvent| { e.stop_propagation(); close(); }><Svg icon=Icon::Close large=true/></button>
                     </div>
                     {move || (pages && find_open.get()).then(|| {
@@ -1746,6 +1802,76 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
             }
         })
     }
+}
+
+/// An archive's listing in the viewer: one folder at a time, a path back,
+/// Add to Files (plan 0089).
+fn archive_stage(id: qv_ui_api::Ref, a: qv_ui_api::ArchiveView) -> AnyView {
+    let folder = move |to: u32| {
+        move |e: web_sys::MouseEvent| {
+            e.stop_propagation();
+            ui().act(Act::Ws(WsAct::ArchiveFolder(id, to)));
+        }
+    };
+    let at_top = a.path.is_empty();
+    let empty = a.rows.is_empty();
+    let last = a.path.len();
+    view! {
+        <div class="v-arch" on:click=|e: web_sys::MouseEvent| e.stop_propagation()>
+            <div class="v-arch-head">
+                <nav class="v-arch-path" aria-label="Folders in the archive">
+                    <button class="v-crumb" type="button" aria-current=at_top.then_some("location") on:click=folder(0)>
+                        <Svg icon=Icon::Archive/><span>{a.name.to_string()}</span>
+                    </button>
+                    {a.path.iter().enumerate().map(|(n, (to, part))| view! {
+                        <span class="v-crumb-sep" aria-hidden="true">"›"</span>
+                        <button class="v-crumb" type="button" aria-current=(n + 1 == last).then_some("location") on:click=folder(*to)>
+                            <span>{part.to_string()}</span>
+                        </button>
+                    }).collect_view()}
+                </nav>
+                <span class="v-arch-sum">{a.summary.clone()}</span>
+                <button class="v-btn" id="viewer-add-files" type="button" title="Add this archive's folders and files to Files"
+                    on:click=move |e: web_sys::MouseEvent| { e.stop_propagation(); ui().act(Act::Ws(WsAct::ArchiveToFiles(id))); }>
+                    <Svg icon=Icon::Folder/><span class="v-lbl">"Add to Files"</span>
+                </button>
+            </div>
+            <ul class="v-arch-list" aria-label="Contents">
+                {a.rows.iter().map(|r| {
+                    let row = r.id;
+                    let (icon, detail, ok) = match (r.folder, r.state) {
+                        (true, _) => (Icon::Folder, r.detail.clone(), true),
+                        (false, qv_ui_api::ArchiveState::Ok) => (crate::files::kind_icon(r.kind), r.detail.clone(), true),
+                        (false, qv_ui_api::ArchiveState::Protected) => (Icon::Lock, "Password-protected".to_owned(), false),
+                        (false, qv_ui_api::ArchiveState::Unsupported) => (crate::files::kind_icon(r.kind), "Can't be opened here".to_owned(), false),
+                    };
+                    let is_folder = r.folder;
+                    view! {
+                        <li>
+                            <button class=if is_folder { "v-arch-row folder" } else { "v-arch-row" } type="button" disabled=!ok
+                                on:click=move |e: web_sys::MouseEvent| {
+                                    e.stop_propagation();
+                                    ui().act(Act::Ws(if is_folder { WsAct::ArchiveFolder(id, row) } else { WsAct::ArchiveOpen(id, row) }));
+                                }>
+                                <span class="v-arch-ico"><Svg icon/></span>
+                                <span class="v-arch-name">{r.name.to_string()}</span>
+                                <span class="v-arch-detail">{detail}</span>
+                            </button>
+                        </li>
+                    }
+                }).collect_view()}
+                {empty.then(|| view! { <li class="v-arch-empty">"This folder is empty."</li> })}
+            </ul>
+            {(a.more > 0 || a.hidden > 0 || a.cut).then(|| view! {
+                <p class="v-arch-note">
+                    {(a.more > 0).then(|| format!("{} more items in this folder aren't listed. ", grouped(a.more)))}
+                    {(a.hidden > 0).then(|| if a.hidden == 1 { "1 item isn't shown (a link or an unsafe name). ".to_owned() } else { format!("{} items aren't shown (links or unsafe names). ", grouped(a.hidden)) })}
+                    {a.cut.then_some("The archive is too large to list in full.")}
+                </p>
+            })}
+        </div>
+    }
+    .into_any()
 }
 
 /// Whether a key went to a text field (it keeps its keys).

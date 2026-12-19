@@ -28,6 +28,9 @@ pub enum Kind {
     Text,
     /// A PDF, rendered page by page in Rust (plan 0086).
     Pdf,
+    /// A ZIP or TAR archive or a compressed file, listed as folders
+    /// (plan 0089).
+    Archive,
     /// Anything else: offer only "Save a copy".
     Unsupported,
 }
@@ -105,8 +108,12 @@ pub fn sniff(b: &[u8]) -> (Kind, &'static str) {
     if at(0, b"%PDF-") {
         return (Kind::Pdf, "application/pdf");
     }
-    // Archives and programs are never shown, not even as text.
-    if at(0, b"PK\x03\x04") || at(0, b"\x7fELF") {
+    // Archives are listed by the app's own reader (plan 0089).
+    if qv_archive::detect(b).is_some() {
+        return (Kind::Archive, "application/octet-stream");
+    }
+    // Programs are never shown, not even as text.
+    if at(0, b"\x7fELF") {
         return (Kind::Unsupported, "application/octet-stream");
     }
     // Text: valid UTF-8 whose head has no control characters other than
@@ -226,6 +233,7 @@ impl Prefix {
             cut,
             image,
             pdf: None,
+            archive: None,
         })
     }
 }
@@ -258,6 +266,12 @@ pub(crate) struct Prepared {
     cut: bool,
     image: Option<ImageLoad>,
     pdf: Option<PdfOpen>,
+    archive: Option<ArchiveOpen>,
+}
+/// An archive after its listing pass (plan 0089).
+enum ArchiveOpen {
+    Listed(qv_archive::Index),
+    Problem(crate::archive::ArchiveProblem),
 }
 /// A PDF after its content was verified: the opened document, or why not.
 enum PdfOpen {
@@ -379,7 +393,57 @@ pub(crate) fn prepare(
             _ => PdfOpen::Problem(PdfProblem::TooLarge),
         });
     }
+    if prepared.kind == Kind::Archive {
+        // The hash was verified above; the listing reads authenticated
+        // ranges of the same attachment version (plan 0089).
+        match crate::archive::list(session, handle, size, cancel)? {
+            crate::archive::Listed::Index(index) => {
+                prepared.archive = Some(ArchiveOpen::Listed(index));
+            }
+            crate::archive::Listed::Problem(p) => prepared.archive = Some(ArchiveOpen::Problem(p)),
+            crate::archive::Listed::Document => {
+                (prepared.kind, prepared.mime) = (Kind::Unsupported, "application/octet-stream");
+            }
+        }
+    }
     Ok(prepared)
+}
+
+/// A file opened from an archive (plan 0089): identified and prepared from
+/// its bytes in protected memory as an attachment is from its stream. A
+/// PDF keeps the bytes as its document; media keep them as the source.
+pub(crate) fn prepare_bytes(
+    bytes: SecretBytes,
+) -> Result<(Prepared, Option<SecretBytes>), AppError> {
+    let mut prefix = Prefix::new();
+    for piece in bytes.expose_secret().chunks(RANGE_MAX) {
+        prefix
+            .write_all(piece)
+            .map_err(|_| AppError::PreviewUnavailable)?;
+    }
+    let mut prepared = prefix.finish(bytes.len() as u64)?;
+    match prepared.kind {
+        Kind::Pdf => {
+            prepared.pdf = Some(if bytes.len() > qv_pdf::PDF_MAX {
+                PdfOpen::Problem(PdfProblem::TooLarge)
+            } else {
+                match qv_pdf::Document::open(bytes) {
+                    Ok(doc) => PdfOpen::Pages(doc),
+                    Err(qv_pdf::PdfError::Protected) => PdfOpen::Problem(PdfProblem::Protected),
+                    Err(qv_pdf::PdfError::TooLarge) => PdfOpen::Problem(PdfProblem::TooLarge),
+                    Err(_) => PdfOpen::Problem(PdfProblem::Damaged),
+                }
+            });
+            Ok((prepared, None))
+        }
+        // An archive inside an archive is not opened (0003 §6.4).
+        Kind::Archive => {
+            (prepared.kind, prepared.mime) = (Kind::Unsupported, "application/octet-stream");
+            Ok((prepared, None))
+        }
+        Kind::Image | Kind::Audio | Kind::Video => Ok((prepared, Some(bytes))),
+        Kind::Text | Kind::Unsupported => Ok((prepared, None)),
+    }
 }
 
 /// The renderer's bounded view of the active preview.
@@ -407,7 +471,11 @@ pub struct PreviewView {
     pub image_load: Option<ImageLoad>,
     /// A PDF's pages.
     pub pdf: Option<PdfView>,
-    /// Position among the entry's attachments.
+    /// An archive's listing, also while one of its files is shown
+    /// (plan 0089).
+    pub archive: Option<crate::archive::ArchiveView>,
+    /// Position among the entry's attachments (in an archive: among the
+    /// open file's folder's files).
     pub index: usize,
     /// Attachment count.
     pub count: usize,
@@ -423,6 +491,9 @@ struct Source {
     allowed: AtomicBool,
     /// An open PDF's document and rendered pages.
     pdf: Option<PdfPages>,
+    /// A file opened from an archive: its bytes, served instead of the
+    /// attachment's (plan 0089).
+    memory: Option<SecretBytes>,
 }
 /// Rendered PNG pages kept at most, in bytes.
 const PDF_CACHE_MAX: usize = 96 * 1024 * 1024;
@@ -507,6 +578,19 @@ impl Source {
             .checked_add(length)
             .filter(|end| *end <= self.total)
             .ok_or_else(unavailable)?;
+        if let Some(memory) = &self.memory {
+            for piece in memory.expose_secret()[offset as usize..end as usize].chunks(RANGE_MAX) {
+                if !self.available() {
+                    return Err(unavailable());
+                }
+                output.write_all(piece)?;
+            }
+            return if self.available() {
+                Ok(())
+            } else {
+                Err(unavailable())
+            };
+        }
         let mut at = offset;
         while at < end {
             if !self.available() {
@@ -545,7 +629,11 @@ impl Source {
 struct Active {
     token: SecretBytes,
     source: Arc<Source>,
+    /// The open archive, kept while one of its files is shown (plan 0089).
+    archive: Option<Arc<crate::archive::OpenArchive>>,
 }
+/// Serials for opened archives.
+static ARCHIVE_SERIAL: AtomicU64 = AtomicU64::new(0);
 static ACTIVE: Mutex<Option<Active>> = Mutex::new(None);
 
 /// The new preview's bounded renderer fields.
@@ -557,14 +645,120 @@ pub(crate) struct Opened {
     pub(crate) cut: bool,
     pub(crate) image_load: Option<ImageLoad>,
     pub(crate) pdf: Option<PdfView>,
+    /// An archive's listing, or why there is none.
+    pub(crate) archive:
+        Option<Result<Arc<crate::archive::OpenArchive>, crate::archive::ArchiveProblem>>,
 }
 pub(crate) fn open(
-    prepared: Prepared,
+    mut prepared: Prepared,
     session: Weak<qv_core::Session>,
     handle: qv_core::AttachmentHandle,
     size: u64,
 ) -> Result<Opened, AppError> {
     close();
+    let archive = match prepared.archive.take() {
+        Some(ArchiveOpen::Listed(index)) => Some(Ok(Arc::new(crate::archive::OpenArchive {
+            index,
+            handle,
+            total: size,
+            serial: ARCHIVE_SERIAL.fetch_add(1, Ordering::SeqCst) + 1,
+        }))),
+        Some(ArchiveOpen::Problem(p)) => Some(Err(p)),
+        None => None,
+    };
+    let keep = archive.as_ref().and_then(|a| a.as_ref().ok()).cloned();
+    let mut opened = install(prepared, session, handle, size, None, keep)?;
+    opened.archive = archive;
+    Ok(opened)
+}
+/// Shows file bytes from the open archive `serial` of attachment `handle`
+/// in its place (plan 0089): a new source and token; the archive stays.
+pub(crate) fn open_file(
+    prepared: Prepared,
+    memory: Option<SecretBytes>,
+    handle: qv_core::AttachmentHandle,
+    serial: u64,
+) -> Result<Opened, AppError> {
+    let (session, archive) = {
+        let active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+        let active = active.as_ref().ok_or(AppError::PreviewUnavailable)?;
+        let archive = active
+            .archive
+            .as_ref()
+            .filter(|a| a.handle == handle && a.serial == serial)
+            .ok_or(AppError::PreviewUnavailable)?;
+        (active.source.session.clone(), Arc::clone(archive))
+    };
+    let size = memory.as_ref().map_or(0, |m| m.len() as u64);
+    retire();
+    install(prepared, session, handle, size, memory, Some(archive))
+}
+/// Back from a file to the open archive's listing: the file's source and
+/// token go; the archive stays.
+pub(crate) fn show_listing(handle: qv_core::AttachmentHandle, serial: u64) -> Result<(), AppError> {
+    let (session, archive) = {
+        let active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+        let active = active.as_ref().ok_or(AppError::PreviewUnavailable)?;
+        let archive = active
+            .archive
+            .as_ref()
+            .filter(|a| a.handle == handle && a.serial == serial)
+            .ok_or(AppError::PreviewUnavailable)?;
+        (active.source.session.clone(), Arc::clone(archive))
+    };
+    retire();
+    let listing = Prepared {
+        kind: Kind::Archive,
+        mime: "application/octet-stream",
+        text: None,
+        cut: false,
+        image: None,
+        pdf: None,
+        archive: None,
+    };
+    install(listing, session, handle, archive.total, None, Some(archive)).map(|_| ())
+}
+/// The open archive of attachment `handle`, if it is the one shown.
+pub(crate) fn archive(
+    handle: qv_core::AttachmentHandle,
+) -> Option<Arc<crate::archive::OpenArchive>> {
+    let guard = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
+    let active = guard.as_ref()?;
+    if !active_ok(&active.source) {
+        return None;
+    }
+    active
+        .archive
+        .as_ref()
+        .filter(|a| a.handle == handle)
+        .cloned()
+}
+fn active_ok(source: &Source) -> bool {
+    !source.revoked.load(Ordering::SeqCst)
+        && source.session.upgrade().is_some_and(|s| !s.is_locked())
+}
+/// Revokes the shown source (a file of an archive, or its listing) and
+/// drops its caches; the caller installs the next one.
+fn retire() {
+    if let Some(active) = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner).take() {
+        active.source.revoked.store(true, Ordering::SeqCst);
+        if let Some(pdf) = &active.source.pdf {
+            *pdf.cache.lock().unwrap_or_else(PoisonError::into_inner) = PageCache::default();
+            *pdf.text.lock().unwrap_or_else(PoisonError::into_inner) = TextCache::default();
+        }
+        FIND_GEN.fetch_add(1, Ordering::SeqCst);
+    }
+}
+/// Installs `prepared` as the shown preview with a fresh token: its routes,
+/// its PDF document, its memory bytes, and the archive it belongs to.
+fn install(
+    prepared: Prepared,
+    session: Weak<qv_core::Session>,
+    handle: qv_core::AttachmentHandle,
+    size: u64,
+    memory: Option<SecretBytes>,
+    archive: Option<Arc<crate::archive::OpenArchive>>,
+) -> Result<Opened, AppError> {
     // Linux plays media from renderer memory (0003 §6.4): an MP4 streams
     // around the playback position, anything else is held whole, so it is
     // bounded here (plan 0059).
@@ -583,6 +777,7 @@ pub(crate) fn open(
         cut: prepared.cut,
         image_load: prepared.image,
         pdf: None,
+        archive: None,
     };
     let pages = match prepared.pdf {
         Some(PdfOpen::Pages(doc)) => {
@@ -613,23 +808,29 @@ pub(crate) fn open(
         None => None,
     };
     let prefix = match prepared.kind {
-        Kind::Image | Kind::Audio | Kind::Video => "/preview/",
-        Kind::Pdf if pages.is_some() => "/pdf/",
-        _ => return Ok(opened),
+        Kind::Image | Kind::Audio | Kind::Video => Some("/preview/"),
+        Kind::Pdf if pages.is_some() => Some("/pdf/"),
+        _ => None,
     };
-    let token = SecretBytes::random(16).map_err(|_| AppError::Unavailable)?;
-    let mut route = Zeroizing::new(String::with_capacity(41));
-    route.push_str(prefix);
-    for byte in token.expose_secret() {
-        route.push(char::from(b"0123456789abcdef"[usize::from(byte >> 4)]));
-        route.push(char::from(b"0123456789abcdef"[usize::from(byte & 15)]));
+    // Nothing to serve and no archive to keep: no source at all.
+    if prefix.is_none() && archive.is_none() {
+        return Ok(opened);
     }
-    // The in-process `qvmedia` scheme (plan 0071, 0003 §6.4).
-    #[cfg(feature = "desktop")]
-    let route = crate::bridge::media::url(&route);
-    match opened.pdf.as_mut() {
-        Some(view) => view.base = Some(route),
-        None => opened.src = Some(route),
+    let token = SecretBytes::random(16).map_err(|_| AppError::Unavailable)?;
+    if let Some(prefix) = prefix {
+        let mut route = Zeroizing::new(String::with_capacity(41));
+        route.push_str(prefix);
+        for byte in token.expose_secret() {
+            route.push(char::from(b"0123456789abcdef"[usize::from(byte >> 4)]));
+            route.push(char::from(b"0123456789abcdef"[usize::from(byte & 15)]));
+        }
+        // The in-process `qvmedia` scheme (plan 0071, 0003 §6.4).
+        #[cfg(feature = "desktop")]
+        let route = crate::bridge::media::url(&route);
+        match opened.pdf.as_mut() {
+            Some(view) => view.base = Some(route),
+            None => opened.src = Some(route),
+        }
     }
     let source = Arc::new(Source {
         session,
@@ -637,10 +838,17 @@ pub(crate) fn open(
         total: size,
         mime: prepared.mime,
         revoked: AtomicBool::new(false),
-        allowed: AtomicBool::new(prepared.image.is_none()),
+        // A source with no route (an archive's listing, a text file in it)
+        // serves nothing.
+        allowed: AtomicBool::new(prefix.is_some() && prepared.image.is_none()),
         pdf: pages,
+        memory,
     });
-    *ACTIVE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Active { token, source });
+    *ACTIVE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Active {
+        token,
+        source,
+        archive,
+    });
     Ok(opened)
 }
 /// Revoke all cloned streams before dropping their protected token/state.
@@ -660,7 +868,10 @@ pub(crate) fn close() {
 pub(crate) fn allow_image(handle: qv_core::AttachmentHandle) -> Result<(), AppError> {
     let active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
     let source = &active.as_ref().ok_or(AppError::PreviewUnavailable)?.source;
+    // Only an image waits for consent; a source without a route (an
+    // archive's listing) never starts serving this way.
     if source.handle != handle
+        || !source.mime.starts_with("image/")
         || source.revoked.load(Ordering::SeqCst)
         || source.session.upgrade().is_none_or(|s| s.is_locked())
     {
@@ -972,7 +1183,7 @@ pub(crate) fn image_dimensions(bytes: &[u8], mime: &str) -> Option<(u32, u32)> {
     (width != 0 && height != 0).then_some((width, height))
 }
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     use super::*;
 
@@ -1025,12 +1236,26 @@ mod tests {
         );
         // Only at the start: a later `%PDF-` is not a PDF.
         assert_eq!(sniff(b" %PDF-1.7").0, Kind::Text);
+        // Archives are listed by the app's reader (plan 0089).
+        let mut tar = vec![b'a'; 512];
+        tar[257..262].copy_from_slice(b"ustar");
+        for archive in [
+            &b"PK\x03\x04...."[..],
+            b"PK\x05\x06",
+            b"\x1f\x8b\x08\0",
+            b"\xfd7zXZ\0",
+            b"BZh91AY&SY",
+            b"\x28\xb5\x2f\xfd",
+            &tar,
+        ] {
+            assert_eq!(sniff(archive).0, Kind::Archive, "{archive:?}");
+        }
         for refused in [
             &b"\0\0\0\x20ftypqt  "[..],
             b"\0\0\0\x18ftypqt  \0\0\0\0qt  isom",
             // A compatible brand past the box size does not count.
             b"\0\0\0\x14ftyp3gp4\0\0\0\x003gp4isom",
-            b"PK\x03\x04....",
+            b"PK\x01\x02....",
             b"\x89PNG",
             b"RIFF\0\0\0\0AVI ",
             b"text\0with nul",
@@ -1096,7 +1321,7 @@ mod tests {
         assert!(prefix.finish(3).unwrap().image.is_some());
     }
     /// A small PDF with a 200 × 100 and a 100 × 100 page.
-    fn two_page_pdf() -> Vec<u8> {
+    pub(crate) fn two_page_pdf() -> Vec<u8> {
         let objects = [
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",

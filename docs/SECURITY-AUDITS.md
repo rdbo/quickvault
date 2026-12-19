@@ -106,7 +106,11 @@ yet is under [Not yet audited](#not-yet-audited).
   clears `FLAG_SECURE` on request and changes the lock watcher's
   protection rule) and the PDF viewer (0086: hostile PDFs parsed and
   rendered in the app process by `hayro`, whose SIMD and codec dependencies
-  use `unsafe`). Their fresh-context reviews are pending.
+  use `unsafe`) and archive browsing (0089: hostile ZIP and TAR archives
+  parsed by QuickVault's own readers and decompressed in the app process
+  by `flate2`, `lzma-rust2`, `ruzstd` and `libbz2-rs-sys`, which use
+  `unsafe`; files added to Files from an archive). Their fresh-context
+  reviews are pending.
 - **Dependencies** with no audit for the pinned version: the OPAQUE family
   (`opaque-ke`), `libcrux-kem` (X-Wing), `rusqlite` with its bundled SQLite,
   and the RustCrypto AEAD, hash, HKDF and Argon2 crates.

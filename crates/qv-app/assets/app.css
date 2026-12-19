@@ -1067,6 +1067,29 @@ body:has(.pop-scrim) .toasts,body:has(.pop-scrim) .receipt{z-index:29}
 .v-none{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:380px;text-align:center}
 .v-none-glyph{width:84px;height:84px;border-radius:24px;display:grid;place-items:center;background:rgba(255,255,255,.07);color:rgba(238,242,243,.75)}
 .v-none span{color:rgba(238,242,243,.65);font-size:13px;line-height:1.5}
+/* Archives (plan 0089): one folder at a time, with the path back and Add to Files. */
+.v-arch{align-self:stretch;width:min(760px,100%);margin:0 auto;display:flex;flex-direction:column;min-height:0;border:1px solid rgba(255,255,255,.1);border-radius:16px;background:rgba(255,255,255,.035);overflow:hidden;animation:imgIn .3s ease-out}
+.v-arch-head{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.08)}
+.v-arch-path{display:flex;align-items:center;gap:2px;flex:1;min-width:0;overflow:hidden}
+.v-crumb{display:flex;align-items:center;gap:6px;min-width:0;max-width:240px;padding:5px 7px;border:0;border-radius:7px;background:none;color:rgba(238,242,243,.7);font:inherit;font-size:13px;cursor:pointer}
+.v-crumb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v-crumb:hover{background:rgba(255,255,255,.09);color:#eef2f3}
+.v-crumb[aria-current]{color:#eef2f3;font-weight:600}
+.v-crumb .ico{flex:none;color:var(--t)}
+.v-crumb-sep{flex:none;color:rgba(238,242,243,.35)}
+.v-arch-sum{flex:none;font-size:12px;color:rgba(238,242,243,.55);font-variant-numeric:tabular-nums;white-space:nowrap}
+.v-arch-head .v-btn{flex:none}
+.v-arch-list{flex:1;min-height:0;margin:0;padding:6px;list-style:none;overflow:auto;overscroll-behavior:contain}
+.v-arch-row{display:flex;align-items:center;gap:12px;width:100%;padding:8px 10px;border:0;border-radius:10px;background:none;color:inherit;font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.v-arch-row:hover:not(:disabled){background:rgba(255,255,255,.07)}
+.v-arch-row:focus-visible{outline:2px solid var(--t);outline-offset:-2px}
+.v-arch-row:disabled{cursor:default;opacity:.5}
+.v-arch-ico{flex:none;width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:rgba(255,255,255,.07);color:rgba(238,242,243,.8)}
+.v-arch-row.folder .v-arch-ico{color:var(--t)}
+.v-arch-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v-arch-detail{flex:none;font-size:12px;color:rgba(238,242,243,.55);font-variant-numeric:tabular-nums;white-space:nowrap}
+.v-arch-empty{padding:28px 12px;text-align:center;font-size:13px;color:rgba(238,242,243,.55)}
+.v-arch-note{margin:0;padding:9px 14px 11px;border-top:1px solid rgba(255,255,255,.07);font-size:12px;line-height:1.5;color:rgba(238,242,243,.55)}
 .v-nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);color:inherit;display:grid;place-items:center;z-index:2}
 .v-nav:hover{background:rgba(255,255,255,.16)}
 .v-nav.prev{left:12px}.v-nav.next{right:12px}
@@ -1091,6 +1114,13 @@ body:has(.pop-scrim) .toasts,body:has(.pop-scrim) .receipt{z-index:29}
   .v-pdf-bar .v-zoom{display:none}
   .viewer:not(.full) .v-stage:has(>.v-nav)>.v-pdf-bar{bottom:6px}
   .v-find{margin:0 10px 6px}
+  .v-arch{border-radius:12px}
+  .v-arch-head{flex-wrap:wrap;gap:6px 8px;padding:8px 8px 8px 6px}
+  .v-arch-path{flex-basis:100%;order:0}
+  .v-arch-sum{order:1;flex:1;padding-left:7px}
+  .v-arch-head .v-btn{order:2}
+  .v-arch-head .v-btn .v-lbl{display:inline}
+  .v-crumb{max-width:150px}
   .v-img img,.v-video .v-player{max-height:calc(100vh - 200px)}
   .v-volume{display:none}
   .shelf-row{grid-template-columns:repeat(2,minmax(0,1fr))}

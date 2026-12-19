@@ -169,6 +169,9 @@ pub enum AppError {
     NameRequired,
     /// A folder cannot move into itself or a folder inside it (0016 §6.3).
     FolderLoop,
+    /// An archive holds more than Add to Files takes at once (0016 §6.3,
+    /// plan 0089).
+    ArchiveTooBig,
     /// A vault name that cannot be a file name (0009 §1.8).
     VaultName,
     /// A vault with this file name is already in the folder.
@@ -287,6 +290,9 @@ impl AppError {
             }
             Self::NameRequired => "Give the item a title, and every field a name, before saving.",
             Self::FolderLoop => "A folder can't move into itself or into a folder inside it.",
+            Self::ArchiveTooBig => {
+                "This archive holds more than 5,000 files or 2,000 folders, more than Add to Files takes at once."
+            }
             Self::VaultName if cfg!(windows) => {
                 "Use a name of 1 to 64 characters, without / \\ < > : \" | ? * or a device name such as CON, that does not start or end with a dot."
             }

@@ -347,7 +347,25 @@ with the folder each is in.
 - *Open*: a file opens in the viewer (0003 §6.4) with Save a copy; a folder
   opens it. The viewer shows images, PDFs (page by page, owner request
   2026-12-17), audio, video and text. On Android, Save a copy asks where with the system's document
-  picker, suggesting the file's name, and then saves there.
+  picker, suggesting the file's name, and then saves there. An archive
+  (0003 §6.4; owner request 2026-12-19) opens as a folder in the viewer:
+  one archive folder at a time, folders first, then files, by name
+  ignoring case, with a path from the archive's name whose parts lead
+  back. A file in it opens in the viewer as a file would, with Back to
+  the listing; ← and → step between the files of that archive folder;
+  Save a copy saves that one file (where the platform has a save dialog
+  or document picker).
+- *Add to Files* (owner request, 2026-12-19): from an open archive, its
+  folders and files become a new folder named after the archive without
+  its archive extension (`photos.tar.gz` → `photos`, `Archive` when
+  nothing is left), in the shown Files folder, or at the top level of
+  Files when the archive is a Vault item's attachment. Each folder and
+  each file is its own transaction, as *Add* stores files: a file that
+  cannot be read, is password-protected, uses an unsupported method or is
+  over the attachment limit is skipped and the others are added; a
+  cancel or a failure keeps what was added, and the notice says so. It
+  takes at most 5,000 files and 2,000 folders, and over 256 MiB in total
+  it asks first, as *Add* does.
 - *Rename* and *Move to…* (a chooser of folders; a folder cannot move into
   itself or below itself), from a tile's menu (the ⋯ button, a right-click
   or a long press).
@@ -507,7 +525,15 @@ unlocked, and it is not kept in the searchable view cache (§7.2).
     key (a re-executed helper with resource limits on Linux, an isolated
     service on Android), so a renderer bug cannot reach the unlocked
     session and a hostile PDF cannot exhaust the app's memory (0003 §6.4
-    limits). Recommendation: do it before the next outside audit.
+    limits). Recommendation: do it before the next outside audit. The
+    same applies to archive decompression (0003 §6.4, plan 0089).
+14. Archives: 7z (with password-protected 7z), the next format to open
+    (owner-approved order, 2026-12-19).
+15. Exporting a folder as an archive, with or without a password (owner
+    idea, 2026-12-19): ZIP and `.tar.gz` without one; with one, 7z with
+    encrypted names is recommended over ZIP's AES method (names stay
+    visible, weak password stretching), and ZIP's legacy encryption is
+    never offered.
 
 ## Changelog
 
@@ -553,3 +579,7 @@ unlocked, and it is not kept in the searchable view cache (§7.2).
   isolation).
 - 2026-12-17: Open Question 12 no longer covers search: PDFs have Find
   (0003 §6.4, plan 0087).
+- 2026-12-19: §6.3 *Open* shows archives as folders and a new *Add to
+  Files* action (owner request, design delegated; 0003 §6.4, plan 0089).
+  Open Question 13 covers archive decompression; new Open Questions 14
+  (7z) and 15 (exporting a folder as an archive).

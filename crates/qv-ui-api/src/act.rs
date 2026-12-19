@@ -545,6 +545,14 @@ pub enum WsAct {
     LoadPreview(Ref),
     PreviewStep(i8),
     ClosePreview,
+    /// List a folder of the open archive (plan 0089).
+    ArchiveFolder(Ref, u32),
+    /// Open a file of the open archive.
+    ArchiveOpen(Ref, u32),
+    /// Back from an archive's file to its listing.
+    ArchiveBack,
+    /// Add the open archive's folders and files to Files.
+    ArchiveToFiles(Ref),
     EmptyTrash,
     PurgeExpired,
     RestoreHistory(Ref, String, bool),
@@ -781,6 +789,8 @@ pub enum Pick {
     AddAttachment(Ref),
     /// Where to save an attachment, then save it.
     SaveAttachment(Ref),
+    /// Where to save a file of the open archive, then save it (plan 0089).
+    SaveArchiveFile(Ref, u32),
     /// Where to restore a snapshot, then restore it.
     RestoreSnapshot(String),
     /// A folder to export an archive into (with the password slot or not).
@@ -807,6 +817,8 @@ pub enum AndroidPick {
     OpenMany,
     /// Where to save a copy of this attachment, named as it is.
     SaveCopy(Ref),
+    /// Where to save a copy of a file of the open archive (plan 0089).
+    SaveArchiveFile(Ref, u32),
 }
 
 /// Popovers whose content the backend reads, so their open state lives in

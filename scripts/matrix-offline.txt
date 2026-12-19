@@ -22,6 +22,7 @@ Snapshot disk growth
 Impossible generator
 Ambiguous trust boundary
 Hostile PDF attachments
+Hostile archive attachments
 Hostile files from sync folders
 Exchange-file password guessing
 Password-slot partitioning oracle

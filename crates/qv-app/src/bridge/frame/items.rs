@@ -853,6 +853,7 @@ pub(super) fn viewer(ctx: &mut Ctx<'_>) -> Option<Box<api::Viewer>> {
         Kind::Video => ("video", "Video"),
         Kind::Text => ("text", "Text"),
         Kind::Pdf => ("pdf", "PDF"),
+        Kind::Archive => ("archive", "Archive"),
         Kind::Unsupported => ("file", "File"),
     };
     let direct = direct_files();
@@ -860,8 +861,13 @@ pub(super) fn viewer(ctx: &mut Ctx<'_>) -> Option<Box<api::Viewer>> {
         ctx.c.screen(ctx.epoch),
         Some(crate::workspace::Screen::Files(_))
     );
+    // Each archive file remounts the viewer, as each attachment does.
+    let key = match p.archive.as_ref().and_then(|a| a.open) {
+        Some(i) => format!("{}/{i}", p.handle.version_hex()),
+        None => p.handle.version_hex(),
+    };
     Some(Box::new(api::Viewer {
-        key: p.handle.version_hex(),
+        key,
         id: ctx.refs.issue(Target::Attachment(p.handle)),
         entry: ctx.refs.issue(Target::Entry(p.entry)),
         name: Z::from(p.name.clone()),
@@ -906,5 +912,72 @@ pub(super) fn viewer(ctx: &mut Ctx<'_>) -> Option<Box<api::Viewer>> {
                 }),
             }
         }),
+        archive: p.archive.as_ref().map(archive_view),
     }))
+}
+
+/// An archive's listing for the viewer (plan 0089).
+fn archive_view(a: &crate::archive::ArchiveView) -> api::ArchiveView {
+    use qv_archive::State;
+    let count = |n: usize, one: &str, many: &str| {
+        format!(
+            "{} {}",
+            crate::archive::grouped(n),
+            if n == 1 { one } else { many }
+        )
+    };
+    let mut summary = count(a.files, "file", "files");
+    if a.folders > 0 {
+        summary.push_str(" · ");
+        summary.push_str(&count(a.folders, "folder", "folders"));
+    }
+    if a.bytes > 0 {
+        summary.push_str(" · ");
+        summary.push_str(&views::human_size(a.bytes));
+    }
+    api::ArchiveView {
+        name: Z::from(a.name.clone()),
+        folder: a.folder,
+        path: a
+            .path
+            .iter()
+            .map(|(id, n)| (*id, Z::from(n.clone())))
+            .collect(),
+        rows: a
+            .rows
+            .iter()
+            .map(|r| api::ArchiveRow {
+                id: r.id,
+                name: Z::from(r.name.clone()),
+                folder: r.folder,
+                detail: if r.folder {
+                    count(r.items, "item", "items")
+                } else {
+                    r.size.map(views::human_size).unwrap_or_default()
+                },
+                state: match r.state {
+                    State::Ok => api::ArchiveState::Ok,
+                    State::Protected => api::ArchiveState::Protected,
+                    State::Unsupported => api::ArchiveState::Unsupported,
+                },
+                kind: match crate::files::FileKind::of(&r.name) {
+                    crate::files::FileKind::Image => api::FileKind::Image,
+                    crate::files::FileKind::Video => api::FileKind::Video,
+                    crate::files::FileKind::Audio => api::FileKind::Audio,
+                    crate::files::FileKind::Text => api::FileKind::Text,
+                    crate::files::FileKind::Other => api::FileKind::Other,
+                },
+            })
+            .collect(),
+        more: a.more,
+        summary,
+        hidden: a.hidden,
+        cut: a.cut,
+        open: a.open,
+        too_large: a.too_large,
+        problem: a.problem.map(|p| match p {
+            crate::archive::ArchiveProblem::Damaged => api::ArchiveProblem::Damaged,
+            crate::archive::ArchiveProblem::Split => api::ArchiveProblem::Split,
+        }),
+    }
 }

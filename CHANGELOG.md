@@ -7,6 +7,17 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-12-19: Added (owner request, design delegated, 0003 §6.4, 0016
+  §6.3, plan 0089): archives open as folders in the viewer. ZIP and TAR
+  archives (plain, or compressed with gzip, xz, bzip2 or zstd) and single
+  compressed files list one folder at a time with a path back; a file
+  inside opens in the viewer (images, PDFs, audio, video and text, up to
+  64 MB), with Back and ←/→ between the files of its folder; Save a copy
+  saves one file; Add to Files turns the archive into a Files folder.
+  Password-protected ZIP entries, split archives and archives inside
+  archives are listed but not opened; RAR is not supported (owner
+  decision). New key-free crate `qv-archive` with QuickVault's own ZIP and
+  TAR readers, bounded and fuzzed.
 - 2026-12-18: Fixed and added (owner feedback, design delegated, spec 0009
   §1.8, plan 0088): PDF viewer. Ctrl+scroll now zooms, keeping the spot
   under the pointer in place; pinch zoom's result now reaches the page.

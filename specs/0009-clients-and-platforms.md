@@ -411,7 +411,9 @@ release, but no longer gates the feature.
   width or fit page, by buttons, keys, Ctrl+wheel and pinch, keeping the
   point in view; rotation in quarter turns; previous/next page and a page
   number field with the current page; Find with highlighted matches,
-  0003 §6.4). Other types offer only
+  0003 §6.4), archives (one folder at a time with a path back, a file
+  opened in the viewer with Back, Save a copy of one file and Add to
+  Files, 0003 §6.4, 0016 §6.3). Other types offer only
   saving a copy. Verify through bounded protected chunks and serve authenticated
   ranges through an unguessable per-preview token on the app's in-process
   `qvmedia` scheme (0003 §6.4, 0008 §4), never a plaintext file or whole-media
@@ -772,6 +774,7 @@ does not establish input cleanup, keystore enforcement or autofill-origin trust.
 
 ## Changelog
 
+- 2026-12-19: §1.8: archives in the viewer (owner request, plan 0089).
 - 2026-12-18: §1.8: the PDF viewer's reader controls (page navigation,
   fit page, rotation, Ctrl+wheel zoom; owner request, plan 0088).
 - 2026-12-15: §1.8: the preferences file records whether screenshots are

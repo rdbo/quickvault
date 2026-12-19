@@ -370,6 +370,11 @@ pub(crate) fn run(
         | WsAction::FileTextSave
         | WsAction::FileCapture(..)
         | WsAction::FileAddPaths(..) => crate::file_ops::run(c, epoch, action),
+        WsAction::ArchiveFolder(..)
+        | WsAction::ArchiveOpen(..)
+        | WsAction::ArchiveBack
+        | WsAction::SaveArchiveFile(..)
+        | WsAction::ArchiveToFiles(_) => crate::archive::run(c, epoch, action),
         WsAction::NoteNew
         | WsAction::NotePin(..)
         | WsAction::NoteColour(..)
@@ -1137,6 +1142,20 @@ pub(crate) fn run(
                         Ok(o) => {
                             // Each preview starts without a Find query.
                             ws.inputs.remove(&WsField::PdfQuery);
+                            let archive = o.archive.map(|a| match a {
+                                Ok(open) => crate::archive::ArchiveView::new(
+                                    &open,
+                                    name.clone(),
+                                    size,
+                                    (index, count),
+                                ),
+                                Err(p) => crate::archive::ArchiveView::problem(
+                                    name.clone(),
+                                    size,
+                                    (index, count),
+                                    p,
+                                ),
+                            });
                             ws.preview = Some(crate::preview::PreviewView {
                                 handle,
                                 entry,
@@ -1149,6 +1168,7 @@ pub(crate) fn run(
                                 cut: o.cut,
                                 image_load: o.image_load,
                                 pdf: o.pdf,
+                                archive,
                                 index,
                                 count,
                             })
@@ -1170,6 +1190,10 @@ pub(crate) fn run(
                 Ok(())
             })
             .ok_or(AppError::InvalidInput)?,
+        // Inside an archive, ← and → step through the open file's folder.
+        WsAction::PreviewStep(step) if crate::archive::stepping(c, epoch) => {
+            crate::archive::step(c, epoch, step, over_budget)
+        }
         WsAction::PreviewStep(step) => {
             let (entry, index) = c
                 .peek(epoch, |ws| {

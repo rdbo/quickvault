@@ -28,6 +28,7 @@ path = "src/main.rs"
 required-features = ["desktop"]
 [dependencies]
 qv-core.workspace = true
+qv-archive.workspace = true
 qv-pdf.workspace = true
 ctutils.workspace = true
 zeroize.workspace = true

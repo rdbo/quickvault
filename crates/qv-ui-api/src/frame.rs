@@ -1304,6 +1304,73 @@ pub struct Viewer {
     pub pick_save: bool,
     /// A PDF's pages (plan 0086).
     pub pdf: Option<PdfPages>,
+    /// An archive's listing, also while one of its files is shown (kind is
+    /// then the file's; plan 0089).
+    pub archive: Option<ArchiveView>,
+}
+
+/// An archive in the viewer, one folder at a time (plan 0089).
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct ArchiveView {
+    /// The archive's name.
+    pub name: Z,
+    /// The folder listed (0: the top).
+    pub folder: u32,
+    /// From the top to the folder listed: (folder, name).
+    pub path: Vec<(u32, Z)>,
+    /// The folder's contents: folders first, then files.
+    pub rows: Vec<ArchiveRow>,
+    /// Rows not listed.
+    pub more: usize,
+    /// "12 files · 3 folders · 48.2 MB" for the whole archive.
+    pub summary: String,
+    /// Entries not listed (links, devices, unsafe names).
+    pub hidden: usize,
+    /// The listing stopped at a bound.
+    pub cut: bool,
+    /// The file shown, if one is open.
+    pub open: Option<u32>,
+    /// The file asked for is too large to show here.
+    pub too_large: bool,
+    /// Why there is no listing.
+    pub problem: Option<ArchiveProblem>,
+}
+
+/// One row of an archive folder.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct ArchiveRow {
+    /// The folder's or the file's number, for the acts.
+    pub id: u32,
+    /// Its name.
+    pub name: Z,
+    /// A folder row.
+    pub folder: bool,
+    /// A file's size text, or a folder's item count text.
+    pub detail: String,
+    /// Whether a file can be opened.
+    pub state: ArchiveState,
+    /// A file's kind, from its name, for the icon.
+    pub kind: FileKind,
+}
+
+/// Whether an archive's file can be opened.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub enum ArchiveState {
+    /// It can.
+    Ok,
+    /// Password-protected.
+    Protected,
+    /// A compression method or type the reader does not support.
+    Unsupported,
+}
+
+/// Why an archive shows no listing.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub enum ArchiveProblem {
+    /// Damaged or using features the reader does not support.
+    Damaged,
+    /// One part of a split archive.
+    Split,
 }
 
 /// A PDF in the viewer: page images are `<base>/<index>/<width>` on the

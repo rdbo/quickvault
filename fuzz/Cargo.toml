@@ -14,6 +14,7 @@ cargo-fuzz = true
 
 [dependencies]
 qv-app = { path = "../crates/qv-app", version = "=2.2.0" }
+qv-archive = { path = "../crates/qv-archive", version = "=2.2.0" }
 qv-core = { path = "../crates/qv-core", version = "=2.2.0" }
 libfuzzer-sys = "=0.4.13"
 qv-crypto = { path = "../crates/qv-crypto", version = "=2.2.0" }
@@ -109,6 +110,13 @@ bench = false
 [[bin]]
 name = "pdf_render"
 path = "fuzz_targets/pdf_render.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "zip_tar_read"
+path = "fuzz_targets/zip_tar_read.rs"
 test = false
 doc = false
 bench = false

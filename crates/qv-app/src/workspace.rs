@@ -501,6 +501,16 @@ pub enum WsAction {
     LoadPreview(AttachmentHandle),
     /// Preview the previous (-1) or next (+1) attachment of the entry.
     PreviewStep(i8),
+    /// List a folder of the open archive (plan 0089).
+    ArchiveFolder(AttachmentHandle, u32),
+    /// Open a file of the open archive in the viewer.
+    ArchiveOpen(AttachmentHandle, u32),
+    /// Back from an archive's file to its listing.
+    ArchiveBack,
+    /// Save a copy of a file of the open archive, where the save choice says.
+    SaveArchiveFile(AttachmentHandle, u32),
+    /// Add the open archive's folders and files to Files.
+    ArchiveToFiles(AttachmentHandle),
     /// Close the preview, wiping its content.
     ClosePreview,
     /// Permanently delete all non-conflicted trash.
@@ -1873,6 +1883,10 @@ impl Controller {
                 })?))
             }
             WsAction::SaveAttachment(_) => Some(ConfirmKind::SaveAttachment),
+            WsAction::SaveArchiveFile(..) => Some(ConfirmKind::SaveAttachment),
+            WsAction::ArchiveToFiles(handle) => crate::archive::declared(*handle)
+                .filter(|&n| n > crate::documents::LARGE_ATTACHMENT)
+                .map(ConfirmKind::LargeAttachment),
             WsAction::FileDelete(_) => {
                 crate::file_ops::confirm(self, epoch, action).map(ConfirmKind::DeleteFolder)
             }
