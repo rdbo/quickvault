@@ -7,6 +7,17 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-12-19: Fixed: saving a file from the viewer (Save a copy, or an
+  archive row's save button) seemed to do nothing. Its confirmation was
+  drawn beneath the viewer, so the save waited on a question that could
+  not be seen. Confirmations now show above the viewer and the capture
+  sheet, and the "Working…" notice shows above the viewer too.
+- 2026-12-19: Fixed (plan 0089): Add to Files from an archive over
+  64 KiB froze the app (the worker deadlocked on the session lock). Each
+  file is now read into protected memory before it is stored; files over
+  256 MiB are left out, and the notice says to use Save a copy. Added
+  (owner request, 0016 §6.3): a save button on each file row of an archive
+  listing saves that file to disk without opening it.
 - 2026-12-19: Added (owner request, design delegated, 0003 §6.4, 0016
   §6.3, plan 0089): archives open as folders in the viewer. ZIP and TAR
   archives (plain, or compressed with gzip, xz, bzip2 or zstd) and single

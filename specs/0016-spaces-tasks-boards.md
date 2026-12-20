@@ -353,8 +353,10 @@ with the folder each is in.
   ignoring case, with a path from the archive's name whose parts lead
   back. A file in it opens in the viewer as a file would, with Back to
   the listing; ← and → step between the files of that archive folder;
-  Save a copy saves that one file (where the platform has a save dialog
-  or document picker).
+  Save a copy saves that one file, and each readable file's row in the
+  listing has a save button that does the same without opening it (owner
+  request, 2026-12-19), where the platform has a save dialog or document
+  picker.
 - *Add to Files* (owner request, 2026-12-19): from an open archive, its
   folders and files become a new folder named after the archive without
   its archive extension (`photos.tar.gz` → `photos`, `Archive` when
@@ -362,7 +364,10 @@ with the folder each is in.
   Files when the archive is a Vault item's attachment. Each folder and
   each file is its own transaction, as *Add* stores files: a file that
   cannot be read, is password-protected, uses an unsupported method or is
-  over the attachment limit is skipped and the others are added; a
+  over 256 MiB is skipped and the others are added (each file is read
+  whole into protected memory before it is stored, since the vault
+  cannot read the archive while it stores a file; larger files are saved
+  with Save a copy, and the notice names that case); a
   cancel or a failure keeps what was added, and the notice says so. It
   takes at most 5,000 files and 2,000 folders, and over 256 MiB in total
   it asks first, as *Add* does.
@@ -583,3 +588,7 @@ unlocked, and it is not kept in the searchable view cache (§7.2).
   Files* action (owner request, design delegated; 0003 §6.4, plan 0089).
   Open Question 13 covers archive decompression; new Open Questions 14
   (7z) and 15 (exporting a folder as an archive).
+- 2026-12-19 (later): §6.3 archive rows save a file to disk directly
+  (owner request); *Add to Files* takes files up to 256 MiB, each read
+  into protected memory first (fixes a freeze on archives over 64 KiB,
+  plan 0089).

@@ -22,8 +22,12 @@ use crate::workspace::{Screen, WsAction, WsField, on_ws};
 pub(crate) const ENTRY_PREVIEW_MAX: u64 = 64 * 1024 * 1024;
 /// Rows listed per archive folder (the Files space lists as many files).
 pub(crate) const ROWS_MAX: usize = 5_000;
-/// A file saved or added from an archive is at most this large (0003 §6.3).
+/// A file saved from an archive is at most this large (0003 §6.3).
 pub(crate) const FILE_MAX: u64 = 2 * 1024 * 1024 * 1024;
+/// A file Add to Files stores is at most this large: each is read into
+/// protected memory first, because the vault cannot read the archive while
+/// it stores a file (both take the one session lock).
+pub(crate) const ADD_MAX: u64 = 256 * 1024 * 1024;
 
 /// `Read + Seek` over an attachment's individually authenticated 64 KiB
 /// ranges; the current chunk is kept in protected memory.
@@ -435,6 +439,35 @@ impl Gather {
         }
         out
     }
+    /// The gathered bytes in order, read in place.
+    fn reader(&self) -> Slices<'_> {
+        let parts = match &self.exact {
+            Some((bytes, at)) => vec![&bytes.expose_secret()[..*at]],
+            None => {
+                let n = self.pieces.len();
+                self.pieces
+                    .iter()
+                    .enumerate()
+                    .map(|(k, p)| &p.expose_secret()[..if k + 1 == n { self.last } else { PIECE }])
+                    .collect()
+            }
+        };
+        Slices(parts.into())
+    }
+}
+/// Reads a run of slices one after another.
+struct Slices<'a>(std::collections::VecDeque<&'a [u8]>);
+impl Read for Slices<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        while let Some(front) = self.0.front_mut() {
+            if front.is_empty() {
+                self.0.pop_front();
+                continue;
+            }
+            return front.read(buf);
+        }
+        Ok(0)
+    }
 }
 impl std::io::Write for Gather {
     fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
@@ -550,7 +583,7 @@ pub(crate) fn declared(handle: AttachmentHandle) -> Option<u64> {
             .iter()
             .filter(|f| f.state == State::Ok)
             .filter_map(|f| f.size)
-            .filter(|n| *n <= FILE_MAX)
+            .filter(|n| *n <= ADD_MAX)
             .fold(0, u64::saturating_add),
     )
 }
@@ -761,7 +794,7 @@ pub(crate) fn run(c: &Controller, epoch: FormEpoch, action: WsAction) -> Result<
             let wanted = index
                 .files()
                 .iter()
-                .filter(|f| f.state == State::Ok && f.size.is_none_or(|n| n <= FILE_MAX))
+                .filter(|f| f.state == State::Ok && f.size.is_none_or(|n| n <= ADD_MAX))
                 .count();
             if wanted > files::MAX_FILES || index.folders().len() > files::MAX_FOLDERS {
                 return Err(AppError::ArchiveTooBig);
@@ -771,7 +804,10 @@ pub(crate) fn run(c: &Controller, epoch: FormEpoch, action: WsAction) -> Result<
                 let outcome = add_to_files(s, &archive, into, &name, token)?;
                 Ok(on_ws(move |ws| {
                     ws.notice = Some(match outcome.end {
-                        End::Done if outcome.failed == 0 => "Added to Files.",
+                        End::Done if outcome.failed == 0 && outcome.big == 0 => "Added to Files.",
+                        End::Done if outcome.failed == 0 => {
+                            "Added to Files; files over 256 MB were left out. Save those with Save a copy."
+                        }
                         End::Done => "Added to Files; some items couldn't be added.",
                         End::Stopped => "Adding stopped; what was added stays in Files.",
                     });
@@ -793,6 +829,8 @@ enum End {
 struct Added {
     added: Vec<qv_core::EntryHandle>,
     failed: usize,
+    /// Files over [`ADD_MAX`], left out.
+    big: usize,
     end: End,
 }
 /// Why a pass over the archive stopped early.
@@ -844,7 +882,12 @@ fn add_to_files(
     let mut failed = index
         .files()
         .iter()
-        .filter(|f| f.state != State::Ok || f.size.is_some_and(|n| n > FILE_MAX))
+        .filter(|f| f.state != State::Ok)
+        .count();
+    let big = index
+        .files()
+        .iter()
+        .filter(|f| f.state == State::Ok && f.size.is_some_and(|n| n > ADD_MAX))
         .count();
     let mut added = Vec::new();
     // A folder of the archive as a Files folder, its parents first.
@@ -869,6 +912,7 @@ fn add_to_files(
             return Ok(Added {
                 added,
                 failed,
+                big,
                 end: End::Stopped,
             });
         }
@@ -876,11 +920,18 @@ fn add_to_files(
     }
     let mut reader = AttachmentReader::new(s, archive.handle, archive.total, Some(token));
     let stop = || token.is_cancelled();
-    let pass = index.each::<_, Halt>(&mut reader, FILE_MAX, &stop, &mut |i, r| {
+    let pass = index.each::<_, Halt>(&mut reader, ADD_MAX, &stop, &mut |i, r| {
         if token.is_cancelled() {
             return Err(Halt::Cancelled);
         }
         let file = &index.files()[i];
+        // The whole file first: storing it holds the session lock, which
+        // reading the archive's ranges also takes.
+        let mut whole = Gather::new(file.size);
+        if std::io::copy(r, &mut whole).is_err() {
+            failed += 1;
+            return Ok(());
+        }
         let parent = folder_for(file.folder).map_err(|_| Halt::Archive)?;
         let title = file_name(index, i, name);
         match crate::file_ops::create_file(
@@ -888,7 +939,7 @@ fn add_to_files(
             parent,
             &title,
             "application/octet-stream",
-            &mut &mut *r,
+            &mut whole.reader(),
             token,
         ) {
             Ok(entry) => added.push(entry),
@@ -905,7 +956,12 @@ fn add_to_files(
             End::Done
         }
     };
-    Ok(Added { added, failed, end })
+    Ok(Added {
+        added,
+        failed,
+        big,
+        end,
+    })
 }
 
 #[cfg(test)]

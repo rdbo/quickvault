@@ -204,7 +204,9 @@ the stored MIME or name, and only an allow-list is rendered:
   decompressed into one protected buffer of at most 64 MiB, its declared
   size and (ZIP) CRC-32 checked, and held only while it is shown (a second
   bounded exception to "never collect"); its type is then identified and
-  shown under this allow-list. An archive inside an archive, a
+  shown under this allow-list. *Add to Files* (0016 §6.3) likewise
+  decompresses each file, at most 256 MiB, into protected memory before
+  storing it, one file at a time. An archive inside an archive, a
   password-protected ZIP entry, a split archive and ZIP methods other than
   stored and deflate are not opened. ZIP-based documents (a top-level
   `[Content_Types].xml`, or a first entry named `mimetype`) are not
@@ -350,6 +352,8 @@ searchable. Paging MUST NOT silently omit records, fields or conflicts.
 
 ## Changelog
 
+- 2026-12-19 (later): §6.4: *Add to Files* reads each file, at most
+  256 MiB, into protected memory before storing it (plan 0089).
 - 2026-12-19: §6.4: archives (ZIP, TAR plain or compressed, single
   compressed files) are previewed as folders; a file inside opens in
   protected memory up to 64 MiB; bounds and limits; RAR is not supported

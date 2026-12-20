@@ -596,6 +596,28 @@ parsing run in the app process (as for PDFs; 0016 Open Question 13).
   (`allow_image`) now also requires an image source, so a route-less
   source (an archive's listing) can never start serving. A pass of Add to
   Files that ends on damaged stream data counts as a failed item.
+- 2026-12-19 (owner report after commit): *Add to Files* froze the app
+  on archives over 64 KiB. `add_attachment_saving` reads its source
+  inside the session's mutation, holding the session mutex, and the
+  source read the archive through `attachment_range`, which takes the
+  same mutex: a self-deadlock of the worker thread (lock and every later
+  operation waited behind it). The tests used archives within one 64 KiB
+  range, already cached before the first store. Fix: each file is read
+  whole into protected memory (`Gather`, read in place by `Slices`, no
+  joined copy) and stored from there, so no archive read happens under
+  the lock. That bounds a file Add to Files stores at 256 MiB (`ADD_MAX`,
+  owner-delegated: the large-total question's threshold, and one buffer
+  at a time); larger files are left out and the notice points to Save a
+  copy. Streaming larger files would need a qv-core API that stages an
+  attachment without holding the session lock during source reads
+  (storage and secret handling: its own plan). Spec 0003 §6.4 and 0016
+  §6.3 amended.
+- 2026-12-19 (owner request): each readable file's row in an archive
+  listing has a save button (download icon) that saves that file to disk
+  through the save dialog or Android's picker, with the same confirmation
+  as Save a copy, without opening it first; hidden where neither exists
+  (Decision 7). Reuses `Pick`/`AndroidPick::SaveArchiveFile`; no backend
+  change.
 
 ## Execution log
 
@@ -675,3 +697,29 @@ parsing run in the app process (as for PDFs; 0016 Open Question 13).
   tests, fuzzing. Not tested: the real window and phone (owner's build),
   a cancel in the middle of Add to Files, Android's document-picker save
   of an archive file.
+- 2026-12-19 (after the owner's commit): Add to Files freeze fixed and
+  row saves added (see Revisions). New test
+  `add_to_files_stores_files_past_the_first_range` (files of 200 KB and
+  150 KB, several 64 KiB ranges each, plus a declared 300 MiB entry left
+  out). Checks: `cargo test -j 1 --locked -p qv-app --features desktop
+  --lib archive` 8 passed; qv-app `--features validation --all-targets`
+  Clippy ok; page Clippy (wasm32) ok after one fix; `build.sh` ok;
+  `cargo fmt --check`, `check-spdx.sh`, `check-matrix.sh` ok; the mock
+  with the row buttons looks right at desktop and phone widths. Not run
+  locally (CI): full workspace tests. Not tested: the real window and
+  phone.
+- 2026-12-19 (owner report: saving to Downloads did nothing): the save
+  confirmation (`ConfirmView`, `.layer`, z-index 50) was drawn beneath
+  the viewer (`.viewer`, z-index 60), so after the save dialog the save
+  waited on an invisible question. This affected Save a copy from the
+  viewer for any file, not only archive files; no test covered it (the
+  real-window flow's host has no save dialog, so its viewer save goes to
+  the Files screen). Fix: the confirmation layer is `.layer.ask`
+  (z-index 62, above the viewer and the capture sheet), and the
+  "Working…" toast now comes after the viewer in the DOM (same z-index,
+  so it shows above it). Escape in the dialog does not reach the
+  viewer's handler (the dialog is outside the viewer and takes focus
+  through app.js's autofocus). Checks: page Clippy (wasm32) ok,
+  `build.sh` ok, `cargo fmt --check` ok; a mock of the archive viewer
+  with the dialog hit-tests the dialog on top. Not tested: the real
+  window (owner's build).

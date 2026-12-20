@@ -1533,7 +1533,7 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
                     </div>
                 }.into_any()
             } else if let Some(a) = archive.clone().filter(|a| p.kind == "archive" && a.open.is_none()) {
-                archive_stage(id, a)
+                archive_stage(id, a, direct, android)
             } else if let Some(desc) = p.image_load.clone() {
                 view! {
                     <div class="v-none" on:click=stop>
@@ -1806,7 +1806,15 @@ pub(crate) fn Viewer(s: Memo<Option<S>>) -> impl IntoView {
 
 /// An archive's listing in the viewer: one folder at a time, a path back,
 /// Add to Files (plan 0089).
-fn archive_stage(id: qv_ui_api::Ref, a: qv_ui_api::ArchiveView) -> AnyView {
+/// An archive's folder: its path, summary, Add to Files and the rows. A
+/// file row saves to disk where a save dialog (`direct`) or Android's
+/// picker exists.
+fn archive_stage(
+    id: qv_ui_api::Ref,
+    a: qv_ui_api::ArchiveView,
+    direct: bool,
+    android: bool,
+) -> AnyView {
     let folder = move |to: u32| {
         move |e: web_sys::MouseEvent| {
             e.stop_propagation();
@@ -1846,8 +1854,18 @@ fn archive_stage(id: qv_ui_api::Ref, a: qv_ui_api::ArchiveView) -> AnyView {
                         (false, qv_ui_api::ArchiveState::Unsupported) => (crate::files::kind_icon(r.kind), "Can't be opened here".to_owned(), false),
                     };
                     let is_folder = r.folder;
+                    let savable = !is_folder && ok && (direct || android);
+                    let label = format!("Save {} to disk", r.name.as_str());
+                    let save = move |e: web_sys::MouseEvent| {
+                        e.stop_propagation();
+                        ui().act(if direct {
+                            Act::Pick(qv_ui_api::Pick::SaveArchiveFile(id, row))
+                        } else {
+                            Act::AndroidPick(qv_ui_api::AndroidPick::SaveArchiveFile(id, row))
+                        });
+                    };
                     view! {
-                        <li>
+                        <li class="v-arch-item">
                             <button class=if is_folder { "v-arch-row folder" } else { "v-arch-row" } type="button" disabled=!ok
                                 on:click=move |e: web_sys::MouseEvent| {
                                     e.stop_propagation();
@@ -1857,6 +1875,9 @@ fn archive_stage(id: qv_ui_api::Ref, a: qv_ui_api::ArchiveView) -> AnyView {
                                 <span class="v-arch-name">{r.name.to_string()}</span>
                                 <span class="v-arch-detail">{detail}</span>
                             </button>
+                            {savable.then(|| view! {
+                                <button class="v-btn icon v-arch-save" type="button" aria-label=label title="Save to disk" on:click=save><Svg icon=Icon::Download/></button>
+                            })}
                         </li>
                     }
                 }).collect_view()}

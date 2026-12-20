@@ -755,7 +755,7 @@ fn ConfirmView(s: Memo<Option<S>>) -> impl IntoView {
             let weak = c.weak;
             let seconds = c.seconds;
             view! {
-                <div class="layer">
+                <div class="layer ask">
                     <button class="scrim" aria-label="Cancel" on:click=act(WsAct::Answer(false))></button>
                     <div class="dialog" role="alertdialog" aria-modal="true" aria-label="Confirmation">
                         <h3>{if weak { "Weak password".to_owned() } else if c.heading.is_empty() { "Are you sure?".to_owned() } else { c.heading.clone() }}</h3>
@@ -950,14 +950,15 @@ pub(crate) fn Shell() -> impl IntoView {
         <Show when=move || space_open.get() && !busy.get()>
             <SpaceMenu open=space_open current=space editing hover=Signal::derive(move || slide.get()) class="space-sheet"/>
         </Show>
-        {move || busy_shown.get().map(|_| view! {
-            <div class="toasts"><div class=leave("toast busy-toast", busy_leaving) role="status">"Working… other actions wait until this finishes."</div></div>
-        })}
         <LanPanel source=LanSource::Unlocked/>
         <Show when=move || scanning.get()><ScanPanel totp=scanning_totp/></Show>
         <Show when=move || sheet.get() && !busy.get()><VaultCards s open=sheet/></Show>
         {move || viewer_key.get().map(|_| view! { <items::Viewer s/> })}
         {move || capture_key.get().map(|_| view! { <crate::capture::CaptureSheet s/> })}
+        // After the viewer, so its equal z-index shows it above an open file.
+        {move || busy_shown.get().map(|_| view! {
+            <div class="toasts"><div class=leave("toast busy-toast", busy_leaving) role="status">"Working… other actions wait until this finishes."</div></div>
+        })}
         <Show when=move || !busy.get()><ConfirmView s/></Show>
         <Show when=move || !busy.get()>
             <div class="toasts">

@@ -387,6 +387,54 @@ fn add_to_files_makes_the_tree_and_skips_what_cannot_be_read() {
 }
 
 #[test]
+fn add_to_files_stores_files_past_the_first_range() {
+    let _k = KDF.lock().unwrap_or_else(PoisonError::into_inner);
+    let env = Env::unlocked();
+    // Files spanning several 64 KiB ranges: storing one must not read the
+    // archive under the session lock (it froze the app).
+    let one: Vec<u8> = (0..200_000u32).map(|i| (i * 7 % 251) as u8).collect();
+    let two: Vec<u8> = (0..150_000u32).map(|i| (i * 13 % 241) as u8).collect();
+    let bytes = zip(&[
+        Item("one.bin", &one, 0, None),
+        Item("two.bin", &two, 0, None),
+        // Declares more than Add to Files reads into memory: left out.
+        Item("huge.bin", b"tiny", 0, Some(300 << 20)),
+    ]);
+    let h = with_archive(&env, "spans.zip", &bytes);
+    env.act(WsAction::Preview(h));
+    env.act(WsAction::ArchiveToFiles(h));
+    assert_eq!(
+        env.notice(),
+        Some("Added to Files; files over 256 MB were left out. Save those with Save a copy.")
+    );
+    let space =
+        env.read(|s| crate::files::load(s, None, "", &qv_core::CancelToken::new()).map(|(l, _)| l));
+    let folder = space
+        .folders
+        .iter()
+        .find(|f| f.title.as_str() == "spans")
+        .expect("the new folder")
+        .handle;
+    let inside = env.read(|s| {
+        crate::files::load(s, Some(folder), "", &qv_core::CancelToken::new()).map(|(l, _)| l)
+    });
+    let mut stored: Vec<(String, Vec<u8>)> = inside
+        .files
+        .iter()
+        .map(|f| {
+            let mut out = Vec::new();
+            env.read(|s| s.save_attachment(f.content.unwrap(), &mut out, None));
+            (f.title.to_string(), out)
+        })
+        .collect();
+    stored.sort();
+    assert_eq!(
+        stored,
+        [("one.bin".to_owned(), one), ("two.bin".to_owned(), two)]
+    );
+}
+
+#[test]
 fn add_to_files_refuses_archives_over_its_limits_and_saving_asks_first() {
     let _k = KDF.lock().unwrap_or_else(PoisonError::into_inner);
     let env = Env::unlocked();
