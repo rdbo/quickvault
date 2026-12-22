@@ -317,3 +317,59 @@ fn notes_from_elsewhere_keep_their_fields_follow_sync_open_read_only_and_save_on
         .handle;
     assert_eq!(stored(&env, odd).1, "typed before the lock");
 }
+
+#[test]
+fn formatting_is_marked_and_plain_notes_keep_their_exact_text() {
+    let env = Env::unlocked();
+    let format = |note: EntryHandle| {
+        env.read(|s| s.edit_entry(note))
+            .entry()
+            .fields
+            .iter()
+            .filter(|f| f.name.expose() == notes::FORMAT)
+            .count()
+    };
+    // A note from before formatting whose text looks like marks.
+    let plain = "- 2 * 3\n# rm *.log\n1. C:\\dir";
+    let old = env.read(|s| {
+        let mut d = s.new_entry(s.root()?, notes::HINT, "Old")?;
+        d.entry_mut().notes = Some(Text::new(plain).unwrap());
+        s.save_entry(d)
+    });
+    env.c.navigate(env.epoch(), Screen::Notes);
+    assert_eq!(rows(&env, "")[0].start.as_str(), plain);
+    env.c.navigate(env.epoch(), Screen::Note(Some(old)));
+    let shown = input(&env, WsField::NoteText);
+    assert_eq!(shown, "\\- 2 \\* 3\n\\# rm \\*.log\n1\\. C:\\\\dir");
+    // Saving other parts, or more plain text, leaves it plain.
+    env.act(WsAction::NoteEditPin(true));
+    save_now(&env);
+    assert_eq!(stored(&env, old).1, plain);
+    env.put(WsField::NoteText, &format!("{shown}\nmore"));
+    save_now(&env);
+    assert_eq!(stored(&env, old).1, format!("{plain}\nmore"));
+    assert_eq!(format(old), 0);
+
+    // Formatting marks the note; cards and search see no marks.
+    let marked = "# Trip\n- [ ] pass**port**\n- [x] tickets";
+    env.put(WsField::NoteText, marked);
+    save_now(&env);
+    assert_eq!(env.error(), None);
+    assert_eq!(stored(&env, old).1, marked);
+    assert_eq!(format(old), 1);
+    assert_eq!(
+        rows(&env, "passport")[0].start.as_str(),
+        "Trip\n☐ passport\n☑ tickets"
+    );
+    assert!(rows(&env, "**").is_empty());
+    env.c.navigate(env.epoch(), Screen::Notes);
+    env.c.navigate(env.epoch(), Screen::Note(Some(old)));
+    assert_eq!(input(&env, WsField::NoteText), marked);
+
+    // Without formatting it is a plain note again.
+    env.put(WsField::NoteText, "a \\* b");
+    save_now(&env);
+    assert_eq!(stored(&env, old).1, "a * b");
+    assert_eq!(format(old), 0);
+    assert!(rows(&env, "")[0].pinned);
+}

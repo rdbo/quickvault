@@ -213,9 +213,9 @@ pub(crate) enum Kind {
 /// The echo rule's state: the values typed that Rust has not shown back
 /// yet, oldest first, and whether a keyboard is composing (IME).
 #[derive(Clone, Default)]
-struct Echo {
+pub(crate) struct Echo {
     typed: Rc<RefCell<std::collections::VecDeque<zeroize::Zeroizing<String>>>>,
-    composing: Rc<std::cell::Cell<bool>>,
+    pub(crate) composing: Rc<std::cell::Cell<bool>>,
 }
 
 /// The most typed values kept for the echo rule: a value Rust refused is
@@ -224,7 +224,7 @@ const ECHO_MAX: usize = 64;
 
 impl Echo {
     /// Remembers a typed value until Rust shows it back.
-    fn typed(&self, v: &str) {
+    pub(crate) fn typed(&self, v: &str) {
         let mut t = self.typed.borrow_mut();
         if t.len() == ECHO_MAX {
             t.pop_front();
@@ -235,7 +235,7 @@ impl Echo {
     /// Whether Rust's value `v` is the echo of something typed: then it and
     /// everything typed before it are settled, and the control, which holds
     /// newer typing, stays as it is. Anything else is Rust's own change.
-    fn echoes(&self, v: &str) -> bool {
+    pub(crate) fn echoes(&self, v: &str) -> bool {
         let mut t = self.typed.borrow_mut();
         match t.iter().position(|x| x.as_str() == v) {
             Some(i) => {

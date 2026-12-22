@@ -15,7 +15,7 @@ ui = ["qv-platform/gtk"]
 # Synthetic validation fixtures.
 fixture = ["ui"]
 # The app: Tauri 2 backend for the Leptos page (plan 0071).
-desktop = ["ui", "dep:tauri", "dep:tauri-runtime", "dep:tauri-build", "dep:qv-ui-api", "dep:serde_json", "dep:webkit2gtk"]
+desktop = ["ui", "dep:tauri", "dep:tauri-runtime", "dep:tauri-build", "dep:serde_json", "dep:webkit2gtk"]
 mobile = ["desktop"]
 validation = ["desktop", "fixture"]
 [lib]
@@ -38,7 +38,8 @@ tauri = { version = "=2.12.5", optional = true, default-features = false, featur
 # Only for `ResizeDirection` (window resize from the app's own edges), which
 # tauri does not re-export.
 tauri-runtime = { version = "=2.12.3", optional = true }
-qv-ui-api = { workspace = true, optional = true }
+# The page protocol; without `desktop`, only the note text model (0016 §7.6).
+qv-ui-api.workspace = true
 serde_json = { workspace = true, optional = true }
 getrandom.workspace = true
 # Android: the activity's methods through JNI, at the version both webview

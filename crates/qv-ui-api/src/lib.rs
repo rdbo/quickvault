@@ -11,6 +11,7 @@
 mod act;
 pub mod capture;
 mod frame;
+pub mod richtext;
 
 pub use act::*;
 pub use frame::*;

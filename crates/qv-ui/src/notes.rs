@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The Notes space (0016 §7): note cards (pinned first) with search and a
-//! card menu, and the note page, whose title and text go to Rust as they
+//! card menu, and the note page, whose title and text (richtext.rs) go to Rust as they
 //! are typed and are saved there. Cards and the open note come from the
 //! frame; the page keeps only which menu is open.
 use crate::icons::{Icon, Svg};
 use crate::input::{Input, Kind};
+use crate::richtext::{RichText, RichView};
 use crate::tasks::{short_date, swatch_row};
 use crate::ui;
 use leptos::prelude::*;
 use qv_ui_api::{
     Act, ItemRef, Note, NoteCard, NoteState, Notes, PageBody, Ref, Screen, WsAct, WsField,
 };
-use wasm_bindgen::JsCast;
 
 fn ws(a: WsAct) {
     ui().act(Act::Ws(a));
@@ -279,20 +279,16 @@ pub(crate) fn note(body: Memo<Option<PageBody>>) -> impl IntoView {
                 </button>
             </div>
             {move || read_only.get().map(|m| view! { <p class="banner warn">{m}</p> })}
-            <div class=hue on:input=move |e: web_sys::Event| {
-                if e.target().and_then(|t| t.dyn_into::<web_sys::HtmlTextAreaElement>().ok()).is_some() {
-                    bytes.set(event_target_value(&e).len());
-                }
-            }>
+            <div class=hue>
                 {move || if read_only.with(Option::is_some) {
                     view! {
                         <h1 class="note-ro-title">{move || title.get()}</h1>
-                        <pre class="note-ro">{move || text.get()}</pre>
+                        <RichView value=text/>
                     }.into_any()
                 } else {
                     view! {
                         <Input field=WsField::NoteTitle label="Title" kind=Kind::Line bare=true value=title placeholder="Title" class="note-title-in"/>
-                        <Input field=WsField::NoteText label="Note" kind=Kind::Multi bare=true value=text placeholder="Note" class="note-text-in"/>
+                        <RichText value=text opening=Signal::derive(move || opening.get().map(|o| o.0)) bytes=bytes max=max/>
                         <Show when=near>
                             <p class=move || if over() { "text-size warn" } else { "text-size" }>
                                 {move || format!("{} of {} KB", bytes.get().div_ceil(1024), max / 1024)}

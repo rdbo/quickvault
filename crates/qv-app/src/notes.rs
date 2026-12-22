@@ -2,14 +2,17 @@
 
 //! The Notes space (0016 §7): the note convention over ordinary entries, the
 //! card list and the open note, saved as the user types. A note is an entry
-//! hinted `memo`: its title, its text in `notes`, its colour token and a
-//! `Pinned` field. Edits change only those parts.
+//! hinted `memo`: its title, its text in `notes`, its colour token, a `Pinned`
+//! field and, when the text is marked (0016 §7.6), a `Format` field. Edits
+//! change only those parts. The page always works on marked text; it is
+//! converted here, so a note without formatting is stored as plain text.
 use crate::controller::AppError;
 use crate::workspace::{Screen, Workspace, WsField};
 use qv_core::{
     CancelToken, CoreError, EntryDraft, EntryHandle, FieldKind, FieldValue, ItemFilter, PageLimit,
     Session, Text, Timestamp,
 };
+use qv_ui_api::richtext::Doc;
 use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
@@ -19,9 +22,13 @@ pub const HINT: &str = "memo";
 pub const PINNED: &str = "Pinned";
 /// The pin field's value, as the app writes it.
 const YES: &str = "Yes";
+/// The field that says the text is marked (0016 §7.1).
+pub const FORMAT: &str = "Format";
+/// Its value, as the app writes it.
+pub const MARKED: &str = "Markdown";
 /// The most notes the Notes space reads (0016 §7.2).
 pub const MAX_NOTES: usize = 2000;
-/// The longest text the note page edits, in UTF-8 bytes (0016 §7.5).
+/// The longest marked text the note page edits, in UTF-8 bytes (0016 §7.5).
 pub const TEXT_MAX: usize = 32 * 1024;
 /// The longest title the note page edits, in UTF-8 bytes.
 pub const TITLE_MAX: usize = crate::workspace::LINE_MAX;
@@ -77,17 +84,27 @@ pub fn pins(value: &str) -> bool {
     value.trim().eq_ignore_ascii_case(YES)
 }
 
-/// Whether a draft is pinned.
-pub fn pinned_of(draft: &EntryDraft) -> bool {
+/// Whether a stored `Format` value says the text is marked.
+fn marks(value: &str) -> bool {
+    value.trim().eq_ignore_ascii_case(MARKED)
+}
+
+/// Whether the first field named `name` has a text value `is` accepts.
+fn flag(draft: &EntryDraft, name: &str, is: fn(&str) -> bool) -> bool {
     draft
         .entry()
         .fields
         .iter()
-        .find(|f| f.name.expose() == PINNED)
+        .find(|f| f.name.expose() == name)
         .is_some_and(|f| match &f.value {
-            FieldValue::Text(t) => pins(t.expose_secret()),
+            FieldValue::Text(t) => is(t.expose_secret()),
             FieldValue::Bytes(_) => false,
         })
+}
+
+/// Whether a draft is pinned.
+pub fn pinned_of(draft: &EntryDraft) -> bool {
+    flag(draft, PINNED, pins)
 }
 
 /// Pins (the first `Pinned` field says `Yes`, or a new one does) or unpins
@@ -97,15 +114,21 @@ pub fn set_pinned(draft: &mut EntryDraft, on: bool) -> Result<(), CoreError> {
     if pinned_of(draft) == on {
         return Ok(());
     }
+    set_flag(draft, PINNED, YES, on)
+}
+
+/// Writes `value` to the first field named `name`, or a new one; off, that
+/// field goes.
+fn set_flag(draft: &mut EntryDraft, name: &str, value: &str, on: bool) -> Result<(), CoreError> {
     let fields = &mut draft.entry_mut().fields;
-    let at = fields.iter().position(|f| f.name.expose() == PINNED);
+    let at = fields.iter().position(|f| f.name.expose() == name);
     match (on, at) {
         (true, Some(i)) => {
-            fields[i].value = FieldValue::text(YES).map_err(|_| CoreError::InvalidInput)?;
+            fields[i].value = FieldValue::text(value).map_err(|_| CoreError::InvalidInput)?;
         }
         (true, None) => {
-            let value = FieldValue::text(YES).map_err(|_| CoreError::InvalidInput)?;
-            draft.add_field(PINNED, FieldKind::Text, value)?;
+            let text = FieldValue::text(value).map_err(|_| CoreError::InvalidInput)?;
+            draft.add_field(name, FieldKind::Text, text)?;
         }
         (false, Some(i)) => {
             fields.remove(i);
@@ -122,6 +145,25 @@ fn cut(text: &str, max: usize) -> &str {
         end -= 1;
     }
     &text[..end]
+}
+
+/// A stored text as the page edits it: marked.
+fn as_marked(stored: &str, marked: bool) -> Zeroizing<String> {
+    if marked {
+        Zeroizing::new(stored.to_owned())
+    } else {
+        Doc::from_plain(stored).source()
+    }
+}
+
+/// The page's text as it is stored: marked only when it has formatting.
+fn as_stored(text: &str) -> (Zeroizing<String>, bool) {
+    let doc = Doc::parse(text);
+    if doc.is_plain() {
+        (doc.plain(), false)
+    } else {
+        (doc.source(), true)
+    }
 }
 
 /// The start of a text as a card shows it (0016 §7.2).
@@ -157,6 +199,7 @@ pub fn load(
 ) -> Result<(Vec<NoteRow>, bool, u64), CoreError> {
     let mut rows: Vec<NoteRow> = Vec::new();
     let mut titles: Vec<Zeroizing<String>> = Vec::new();
+    let mut marked: Vec<bool> = Vec::new();
     let mut cursor = None;
     let mut revision;
     let mut more = false;
@@ -181,6 +224,12 @@ pub fn load(
                 .iter()
                 .find(|f| f.name.expose() == PINNED)
                 .is_some_and(|f| pins(f.value.expose()));
+            marked.push(
+                e.fields
+                    .iter()
+                    .find(|f| f.name.expose() == FORMAT)
+                    .is_some_and(|f| marks(f.value.expose())),
+            );
             titles.push(Zeroizing::new(e.title.expose().to_owned()));
             rows.push(NoteRow {
                 handle: e.handle,
@@ -204,6 +253,12 @@ pub fn load(
         let (Some(row), Some(title)) = (rows.get_mut(i), titles.get(i)) else {
             return;
         };
+        // Cards and search see the text without its marks (0016 §7.2).
+        let plain = marked
+            .get(i)
+            .is_some_and(|m| *m)
+            .then(|| Doc::parse(text).plain());
+        let text = plain.as_ref().map_or(text, |p| p.as_str());
         (row.title, row.start) = shown(title, text);
         if !wanted.is_empty() {
             keep[i] = title.to_lowercase().contains(wanted.as_str())
@@ -327,11 +382,13 @@ pub(crate) fn edit(s: &Session, note: EntryHandle) -> Result<EntryDraft, AppErro
 /// Writes a note's shown parts into a draft; `true` when anything changed.
 fn apply(draft: &mut EntryDraft, c: &Content) -> Result<bool, AppError> {
     let title = c.title.trim();
-    let text = (!c.text.is_empty()).then_some(c.text.as_str());
+    let (stored, marked) = as_stored(&c.text);
+    let text = (!stored.is_empty()).then_some(stored.as_str());
     let same = draft.entry().title.expose() == title
         && draft.entry().notes.as_ref().map(Text::expose) == text
         && crate::tasks::colour_of(draft) == c.colour
-        && pinned_of(draft) == c.pinned;
+        && pinned_of(draft) == c.pinned
+        && flag(draft, FORMAT, marks) == marked;
     if same {
         return Ok(false);
     }
@@ -343,6 +400,9 @@ fn apply(draft: &mut EntryDraft, c: &Content) -> Result<bool, AppError> {
         crate::tasks::set_colour(draft, c.colour)?;
     }
     set_pinned(draft, c.pinned)?;
+    if flag(draft, FORMAT, marks) != marked {
+        set_flag(draft, FORMAT, MARKED, marked)?;
+    }
     Ok(true)
 }
 
@@ -396,7 +456,19 @@ pub(crate) fn read(s: &Session, note: EntryHandle) -> Result<Loaded, AppError> {
         return Err(AppError::InvalidInput);
     }
     let title = Zeroizing::new(e.title.expose().to_owned());
-    let text = Zeroizing::new(e.notes.as_ref().map_or("", Text::expose).to_owned());
+    let field = |name: &str, is: fn(&str) -> bool| {
+        e.fields
+            .iter()
+            .find(|f| f.name.expose() == name)
+            .is_some_and(|f| match &f.value {
+                Some(FieldValue::Text(t)) => is(t.expose_secret()),
+                _ => false,
+            })
+    };
+    let text = as_marked(
+        e.notes.as_ref().map_or("", Text::expose),
+        field(FORMAT, marks),
+    );
     let read_only = if conflict {
         Some(ReadOnly::Conflict)
     } else if title.len() > TITLE_MAX || text.len() > TEXT_MAX || text.contains('\0') {
@@ -404,14 +476,7 @@ pub(crate) fn read(s: &Session, note: EntryHandle) -> Result<Loaded, AppError> {
     } else {
         None
     };
-    let pinned = e
-        .fields
-        .iter()
-        .find(|f| f.name.expose() == PINNED)
-        .is_some_and(|f| match &f.value {
-            Some(FieldValue::Text(t)) => pins(t.expose_secret()),
-            _ => false,
-        });
+    let pinned = field(PINNED, pins);
     Ok(Loaded {
         title,
         text,

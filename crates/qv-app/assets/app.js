@@ -240,7 +240,7 @@ let tallest=0,tallWidth=0;
 const keyboard=()=>{
     if(window.innerWidth!==tallWidth){tallWidth=window.innerWidth;tallest=0;}
     tallest=Math.max(tallest,window.innerHeight);
-    const field=document.activeElement?.matches("input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea");
+    const field=document.activeElement?.matches("input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,[contenteditable=true]");
     document.documentElement.toggleAttribute("data-ime",coarse.matches&&!!field&&window.innerHeight<=tallest*0.8);
 };
 window.addEventListener("resize",keyboard,{passive:true});
@@ -262,7 +262,8 @@ for(const name of ["focusin","focusout"])document.addEventListener(name,()=>setT
 // Clipboard commands must go from Rust to the OS with bounded ownership:
 // shown values copy through the app's clearing clipboard. Text the user
 // selects in a plain field being edited may be copied or cut; password
-// inputs never copy (plan 0069).
+// inputs never copy (plan 0069). A note's text puts its own plain text on
+// the clipboard event, which this leaves in place (plan 0090).
 const plainField=t=>t instanceof HTMLTextAreaElement||(t instanceof HTMLInputElement&&t.type!=="password");
 for(const name of ["copy","cut"])document.addEventListener(name,event=>{if(!plainField(event.target))event.preventDefault()});
 // A popover menu opens below its control; one that would run past the

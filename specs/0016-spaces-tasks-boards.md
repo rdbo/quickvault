@@ -9,7 +9,7 @@
 The app shows one vault through five *spaces*: **Vault** (the password
 manager as before), **Tasks** (a Kanban task tracker), **Canvas**
 (whiteboards), **Files** (folders of encrypted files with thumbnails) and
-**Notes** (plain-text notes that save as you type).
+**Notes** (notes with light formatting that save as you type).
 Tasks, boards, folders, files and notes are ordinary entries told apart by their
 type hint, so the 1.0 formats do not change (0015): each is encrypted,
 synced, trashed, versioned and restored like any item, and older apps show
@@ -428,25 +428,32 @@ surface (0003 §6.4).
 
 7.1. **Entry convention.** A note is an entry with type hint `memo`:
 - `title`: the note's title, which may be empty;
-- `notes`: its text, plain UTF-8 (no formatting);
+- `notes`: its text: plain UTF-8, or marked text (§7.6) when the note has
+  formatting;
+- a field named `Format` (kind text, not protected) whose value is
+  `Markdown` says that the text is marked. Without it, or with any other
+  value, the text is plain and nothing in it is read as formatting. The app
+  writes the field when it saves a note with formatting and removes it when
+  it saves one without;
 - its colour: the entry's colour token, with the labels of §3.5;
 - a field named `Pinned` (kind text, not protected) whose value is `Yes`
   pins it. The app matches the value ignoring case and surrounding spaces,
   writes exactly `Yes`, and removes the first `Pinned` field on unpin; any
   other value is shown as not pinned and kept.
 
-When it changes a note, the app edits only the title, text, colour token
-and `Pinned`, and keeps every other field (a protected one included),
-unknown keys and conflicts' rules as they are. The first `Pinned` field
-counts; later ones are kept untouched.
+When it changes a note, the app edits only the title, text, colour token,
+`Pinned` and `Format`, and keeps every other field (a protected one included),
+unknown keys and conflicts' rules as they are. The first `Pinned`
+and the first `Format` field count; later ones are kept untouched.
 
 7.2. **List.** The Notes space shows the notes as cards: the title, when
 there is one, the start of the text (at most 300 bytes, cut at a
-character), the colour, a pin mark and the date of the last change; a note
+character; marked text without its marks, list items with a bullet, number
+or box), the colour, a pin mark and the date of the last change; a note
 with neither title nor text shows "Untitled note". Pinned notes come first, under "Pinned",
 then the others; each part is ordered by last change (newest first), then
-title (ignoring case), then record ID. Search matches titles and text,
-ignoring case. The space reads at most 2,000 notes (by title order) and
+title (ignoring case), then record ID. Search matches titles and text
+as the card would show it, ignoring case. The space reads at most 2,000 notes (by title order) and
 says so when there are more. Reading a note's text decrypts its entry
 inside the unlocked session; the text never enters the view cache's
 searchable views (0004 §7.3) and only the cards' starts are kept.
@@ -465,6 +472,13 @@ searchable views (0004 §7.3) and only the cards' starts are kept.
 - A shown note that has no unsaved change follows changes from elsewhere
   (sync); one with unsaved changes is saved over them, and the version it
   replaces stays in the note's history.
+- *Format*: bold, italic, strikethrough, two larger text sizes, and
+  bulleted, numbered and check lists, from a toolbar over the text, with
+  Ctrl+B, Ctrl+I and Ctrl+Shift+X, or by starting a line with `# `, `## `,
+  `- `, `1. ` or `[] `. A click on an item's box, or Ctrl+Enter, checks it.
+  Undo and redo cover typing and formatting while the note is open. Copy
+  puts plain text only on the clipboard; pasted back while the same page is
+  open, it keeps its formatting.
 - *Pin* or *Unpin*, a *colour*, and *Delete* (to the trash, with Undo), also
   from a card's menu (the ⋯ button, a right-click or a long press).
 
@@ -474,8 +488,22 @@ read-only until the conflict is resolved by keeping one version (0005
 edit here"); both say why. Neither is ever saved from the Notes space.
 
 7.5. **Bounds.** A title is at most 1 KiB and a text at most 32 KiB, the
-page's input limits; longer ones from elsewhere are shown, never cut by a
+page's input limits (for the text, in the marked form of §7.6, in which a
+plain text's literal `*`, `~` and `\` take one more byte); longer ones from elsewhere are shown, never cut by a
 save (§7.4). A note is bounded otherwise by the entry limits (0004 §4.1).
+
+7.6. **Marked text.** A small part of Markdown, line by line:
+- `# ` starts a heading and `## ` a subheading; `- ` a bulleted item;
+  digits (at most nine) and `. ` a numbered item; `- [ ] ` and `- [x] ` an
+  open and a checked item. Any other line is text. Items do not nest, and
+  numbers are shown and written counting from 1.
+- Within a line, `**` turns bold on or off, `*` italic and `~~`
+  strikethrough; each ends with its line. Headings carry no bold.
+- `\` before an ASCII punctuation character makes it literal.
+Reading never fails: whatever is not a mark is text. The page builds the
+formatted view from elements and text nodes, never from markup (0008 §4.2).
+Links, images and HTML are not formatting; they show as typed. Versions
+before 2.3 show and edit marked text as it is stored.
 
 ## Security Considerations
 
@@ -518,8 +546,8 @@ unlocked, and it is not kept in the searchable view cache (§7.2).
    Notes page shows only the title and text, so a protected field would be
    out of sight; a recommendation is to offer the move only for secure
    notes without protected fields.
-10. Notes: checklists or light formatting (Markdown) in the text, and
-    sorting the list by title.
+10. Notes: sorting the list by title; nested lists and links in the text
+    (formatting itself is §7.6, plan 0090).
 11. Tasks: the total time spent in Doing across several stints, and a log
     of a task's past moves (each move would grow the entry, which syncs
     and versions whole).
@@ -592,3 +620,7 @@ unlocked, and it is not kept in the searchable view cache (§7.2).
   (owner request); *Add to Files* takes files up to 256 MiB, each read
   into protected memory first (fixes a freeze on archives over 64 KiB,
   plan 0089).
+- 2026-12-22: Notes have light formatting (owner request, design delegated;
+  plan 0090): §7.1 the `Format` field, §7.2 cards and search without marks,
+  §7.3 *Format*, §7.5, new §7.6 (marked text). Open Question 10 keeps
+  sorting, nested lists and links.

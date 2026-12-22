@@ -1709,6 +1709,31 @@ html.qv-cover .qv{visibility:hidden}
 .note-sheet .text-size.warn{color:var(--danger)}
 .note-ro-title{margin:4px 0;font-size:22px;overflow-wrap:anywhere}
 .note-ro{flex:1;min-height:0;overflow:auto;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:15px;line-height:1.6}
+/* Formatted note text (plan 0090): one div per line, list marks drawn here. */
+.qv .rich{position:relative;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;user-select:text;-webkit-user-select:text;counter-reset:item}
+.qv .rich.note-ro{cursor:default}
+.rich[data-blank]::before{content:attr(data-placeholder);position:absolute;color:var(--text3);pointer-events:none}
+.rich>div{position:relative;min-height:1.6em}
+.rich>div:not([data-b=number]){counter-reset:item}
+.rich>[data-b=heading]{font-size:1.6em;font-weight:700;line-height:1.35;min-height:1.35em;margin:.25em 0 .1em;letter-spacing:-.01em}
+.rich>[data-b=subheading]{font-size:1.25em;font-weight:650;line-height:1.4;min-height:1.4em;margin:.2em 0 .05em}
+.rich>[data-b=bullet],.rich>[data-b=number],.rich>[data-b=open],.rich>[data-b=done]{padding-left:28px}
+.rich>[data-b=bullet]::before,.rich>[data-b=number]::before,.rich>[data-b=open]::before,.rich>[data-b=done]::before{position:absolute;left:0;top:0;color:var(--text2)}
+.rich>[data-b=bullet]::before{content:"•";left:9px}
+.rich>[data-b=number]{counter-increment:item}
+.rich>[data-b=number]::before{content:counter(item) ".";min-width:22px;text-align:right}
+.rich>[data-b=open]::before,.rich>[data-b=done]::before{content:"";left:2px;top:.8em;width:17px;height:17px;margin-top:-8.5px;border-radius:5px;border:1.5px solid var(--text3);cursor:pointer}
+.rich>[data-b=done]::before{border-color:var(--accent);background:var(--accent)}
+.rich>[data-b=done]::after{content:"";position:absolute;left:8px;top:.8em;width:5px;height:9px;margin-top:-6.5px;border:solid var(--ink);border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+.rich>[data-b=done]{color:var(--text3);text-decoration:line-through}
+.rich b{font-weight:700}
+.rich-bar{display:flex;align-items:center;gap:2px;flex:none;overflow-x:auto;scrollbar-width:none;padding:2px 0 6px;border-bottom:1px solid var(--line)}
+.rich-bar .icon-btn{flex:none;font-size:15px}
+.rich-bar .icon-btn.on{color:var(--accent);background:var(--soft)}
+.rich-bar .sep{flex:none;width:1px;height:18px;margin:0 5px;background:var(--line)}
+.rich-bar .g-big{font-size:18px;font-weight:700}
+.rich-bar .g-mid{font-size:14px;font-weight:650}
+.rich-bar .g-it{font-family:Georgia,"DejaVu Serif",serif}
 @container app (max-width: 640px){
   .page-inner:has(>.nspace){padding:20px 16px 24px}
   .nspace .tasks-head h1{font-size:28px;font-weight:700;letter-spacing:-.02em}
@@ -1722,4 +1747,7 @@ html.qv-cover .qv{visibility:hidden}
   .page-inner:has(>.note-page){padding:8px 10px 10px}
   .note-sheet{padding:10px 14px 10px;border-radius:14px}
   .icon-btn.note-tool{width:40px;height:40px}
+  /* Every tool fits a phone's width. */
+  .rich-bar .icon-btn{flex:1 1 0;min-width:30px;max-width:44px;height:40px}
+  .rich-bar .sep{margin:0 2px}
 }

@@ -68,7 +68,7 @@ that only ever sees ciphertext) but is not planned for now.
 |---|---|
 | 🔐 **Encrypted vault** | One SQLite file of encrypted objects. Argon2id key derivation, XChaCha20-Poly1305, an authenticated manifest and rollback anchors. |
 | 🗂️ **Organize** | Nested groups; logins, secure notes, cards, Wi-Fi networks and custom items; custom fields; colors; fast full search over non-secret fields. |
-| 🧭 **Spaces** | Beside the Vault, the same encrypted vault holds a **Tasks** Kanban board, **Canvas** whiteboards, **Files** (folders of files with small thumbnails, made when a photo or video is added) and **Notes** that save as you type. They sync, version and trash like any item. |
+| 🧭 **Spaces** | Beside the Vault, the same encrypted vault holds a **Tasks** Kanban board, **Canvas** whiteboards, **Files** (folders of files with small thumbnails, made when a photo or video is added) and **Notes** with formatting and checklists that save as you type. They sync, version and trash like any item. |
 | 📎 **Attachments** | Files up to 2 GiB, stored in encrypted, padded 64 KiB chunks, with in-memory previews for images and media. |
 | ⏱️ **Two-factor codes** | Set up from a scanned QR code, a typed setup key or a pasted `otpauth://` link. The current code shows at a glance and copies from the list; the setup key never shows. |
 | 🎲 **Generator** | Random passwords and word passphrases with strength estimates. |
@@ -140,7 +140,7 @@ that only ever sees ciphertext) but is not planned for now.
   <img src="docs/images/desktop-notes.png" alt="Notes space: note cards with colors, pinned notes first" width="660">
   <img src="docs/images/phone-notes.png" alt="Phone layout: the Notes space" width="200">
   <br>
-  <em>Notes: plain-text notes that save as you type, with pins, colors and search across titles and text. Switch spaces with the button next to the vault name, Ctrl+1 to Ctrl+5, or the first tab on a phone.</em>
+  <em>Notes: notes that save as you type, with bold, italic, larger text, lists and checklists, pins, colors and search across titles and text. Switch spaces with the button next to the vault name, Ctrl+1 to Ctrl+5, or the first tab on a phone.</em>
 </p>
 
 All screenshots show a throwaway demo vault filled with made-up data.

@@ -15,6 +15,7 @@ mod items;
 mod locked;
 mod notes;
 mod pages;
+mod richtext;
 mod shell;
 mod tasks;
 

@@ -98,7 +98,9 @@ Other details:
   `crates/qv-ui/src/files.rs`; thumbnails are drawn by `assets/player.js`.
 - Notes (plan 0083): `src/notes.rs` (convention, cards, the open note),
   `src/note_ops.rs` (actions, the pump's autosave, saving on lock), page
-  `crates/qv-ui/src/notes.rs`.
+  `crates/qv-ui/src/notes.rs`. Formatted text (plan 0090): the model and its
+  marked form are `crates/qv-ui-api/src/richtext.rs`, the editor
+  `crates/qv-ui/src/richtext.rs`.
 - Validation builds accept `QV_UI_SIZE=WxH` for layout screenshots
   ([examples](../../plans/0040-app-design/screenshots/)).
 

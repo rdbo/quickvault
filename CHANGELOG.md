@@ -7,6 +7,16 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-12-22: Added (owner request, design delegated, 0016 §7.6, plan
+  0090): formatted notes. The Notes page shows bold, italic,
+  strikethrough, two larger text sizes, and bulleted, numbered and check
+  lists as you type, from a toolbar, Ctrl+B, Ctrl+I and Ctrl+Shift+X, or
+  by starting a line with `# `, `## `, `- `, `1. ` or `[] `. A click on a
+  checklist box ticks it. Undo and Redo cover formatting too. Formatted
+  text is stored as light Markdown in the note's text, marked by a
+  `Format` field; storage formats are unchanged, notes without formatting
+  stay plain text, and existing notes keep their exact text. Versions up
+  to 2.2 show a formatted note as its Markdown text.
 - 2026-12-19: Fixed: saving a file from the viewer (Save a copy, or an
   archive row's save button) seemed to do nothing. Its confirmation was
   drawn beneath the viewer, so the save waited on a question that could

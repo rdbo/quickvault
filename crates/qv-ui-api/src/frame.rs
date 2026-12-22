@@ -89,6 +89,8 @@ pub enum Icon {
     Redo,
     Calendar,
     Link,
+    Bullets,
+    Numbers,
     Pin,
     FitPage,
     Rotate,
