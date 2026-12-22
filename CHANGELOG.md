@@ -7,6 +7,19 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+## 2.3.0 — 2026-12-22
+
+- 2026-12-22: Version 2.3.0 (release notes: `docs/release-notes/2.3.0.md`):
+  PDFs open in the viewer (plans 0086–0088), archives open as folders
+  (0089), formatted notes (0090), and the fixes below. The vault, archive
+  and snapshot formats are unchanged (spec 0015). Android version code
+  20300.
+- 2026-12-22: Dependencies (plan 0091): `serde_json` 1.0.157, `url` 2.5.9
+  and `cookie` 0.18.4 fix published advisories; `serde` 1.0.230 and
+  `pin-project-lite` 0.2.19 replace yanked versions. `deny.toml` ignores
+  RUSTSEC-2026-0620 (`curve25519-dalek`'s AVX-512 backend) with its reason:
+  only nightly compilers build that backend, and QuickVault ships stable
+  builds.
 - 2026-12-22: Added (owner request, design delegated, 0016 §7.6, plan
   0090): formatted notes. The Notes page shows bold, italic,
   strikethrough, two larger text sizes, and bulleted, numbered and check

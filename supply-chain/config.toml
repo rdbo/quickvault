@@ -387,9 +387,9 @@ criteria = "safe-to-deploy"
 notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.cookie]]
-version = "0.18.2"
+version = "0.18.4"
 criteria = "safe-to-deploy"
-notes = "Plan 0030: owner-delegated app dependency development baseline (2026-11-01); unperformed audit recorded as debt, not certification or release/security approval."
+notes = "Plan 0091: was 0.18.2 (RUSTSEC-2026-0594). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.core-foundation]]
 version = "0.10.1"
@@ -708,6 +708,11 @@ notes = "Plan 0086: PDF previews, hayro 0.10.0 dependency tree (or a version it 
 version = "0.2.4"
 criteria = "safe-to-deploy"
 notes = "Plan 0030: owner-delegated app dependency development baseline (2026-11-01); unperformed audit recorded as debt, not certification or release/security approval."
+
+[[exemptions.form_urlencoded]]
+version = "1.2.3"
+criteria = "safe-to-deploy"
+notes = "Plan 0091: url 2.5.9 needs it (RUSTSEC-2026-0592); the imported audits cover 1.2.2. Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.futures]]
 version = "0.3.34"
@@ -1686,8 +1691,9 @@ criteria = "safe-to-deploy"
 notes = "Plan 0030: owner-delegated app dependency development baseline (2026-11-01); unperformed audit recorded as debt, not certification or release/security approval."
 
 [[exemptions.pin-project-lite]]
-version = "0.2.17"
+version = "0.2.19"
 criteria = "safe-to-deploy"
+notes = "Plan 0091: was 0.2.17 (0.2.17 was yanked). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.plist]]
 version = "1.10.4"
@@ -1986,9 +1992,9 @@ criteria = "safe-to-deploy"
 notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.serde]]
-version = "1.0.229"
+version = "1.0.230"
 criteria = "safe-to-deploy"
-notes = "Plan 0029: owner-delegated Linux D-Bus dependency baseline; audit debt, not an audit or release/security approval. See plans/0029-linux-platform/DEPENDENCIES.md."
+notes = "Plan 0091: was 1.0.229 (1.0.229 was yanked). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.serde-untagged]]
 version = "0.1.9"
@@ -1996,12 +2002,14 @@ criteria = "safe-to-deploy"
 notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.serde_core]]
-version = "1.0.229"
+version = "1.0.230"
 criteria = "safe-to-deploy"
+notes = "Plan 0091: was 1.0.229 (1.0.229 was yanked). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.serde_derive]]
-version = "1.0.229"
+version = "1.0.230"
 criteria = "safe-to-deploy"
+notes = "Plan 0091: was 1.0.229 (1.0.229 was yanked). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.serde_derive_internals]]
 version = "0.29.1"
@@ -2009,9 +2017,9 @@ criteria = "safe-to-deploy"
 notes = "Plan 0071: Tauri 2 / Leptos UI dependency tree (or a version it selects). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.serde_json]]
-version = "1.0.154"
+version = "1.0.157"
 criteria = "safe-to-deploy"
-notes = "Plan 0030: owner-delegated app dependency development baseline (2026-11-01); unperformed audit recorded as debt, not certification or release/security approval."
+notes = "Plan 0091: was 1.0.154 (RUSTSEC-2026-0649, -0650 and -0659). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.serde_qs]]
 version = "0.15.0"
@@ -2441,9 +2449,9 @@ criteria = "safe-to-deploy"
 notes = "Plan0050: Poly1305 interfaces. Exact-version development exemption inherited from the approved baseline, not an independent crate/composition audit. Review and current advisory reachability remain release debt under specs/0012 section3 and plans/0048-security-release-validation/DEPENDENCY-REVIEW.md."
 
 [[exemptions.url]]
-version = "2.5.8"
+version = "2.5.9"
 criteria = "safe-to-deploy"
-notes = "Plan 0030: owner-delegated app dependency development baseline (2026-11-01); unperformed audit recorded as debt, not certification or release/security approval."
+notes = "Plan 0091: was 2.5.8 (RUSTSEC-2026-0592). Exact-version development exemption, not an audit; review remains release debt under specs/0012 section 3."
 
 [[exemptions.urlpattern]]
 version = "0.6.0"
