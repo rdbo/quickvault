@@ -7,6 +7,10 @@ Dates are ISO 8601. Newest first within each section.
 
 ## Unreleased
 
+- 2026-12-30: Fixed: the Windows desktop app no longer opens a console window
+  beside its own window in release builds. The `qv` command-line tool is
+  unchanged.
+
 ## 2.3.0 — 2026-12-22
 
 - 2026-12-22: Version 2.3.0 (release notes: `docs/release-notes/2.3.0.md`):
